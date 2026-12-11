@@ -323,28 +323,30 @@ function TransferModal({ open, onClose, onSaved, accounts, sharedAccounts, partn
   // Build option groups
   // FROM: my personal + my shared
   // TO:   my personal + my shared + partner's personal accounts
-  const fromOptions = [
+  const accountGroups = (allowCredit) => [
     { group: 'Mis cuentas', items: accounts
-        .filter(a => a.accountType !== 'CREDIT')  // crédito no puede enviar
-        .map(a => ({
-          val: `personal::${a.id}`,
-          label: `${a.name}${a.accountType==='INVESTMENT'?' ':''}`,
-        }))},
+        .filter(account => allowCredit || account.accountType !== 'CREDIT')
+        .map(account => ({
+          val: `personal::${account.id}`,
+          label: account.name + (account.accountType === 'CREDIT' ? ' (tarjeta de crédito)' : ''),
+        })) },
     { group: 'Compartidas', items: sharedAccounts
-        .filter(a => a.accountType !== 'CREDIT')
-        .map(a => ({
-          val: `shared::${a.id}`,
-          label: `${a.name}  (con ${a.partner?.name})`,
-        }))},
-  ].filter(g => g.items.length > 0);
+        .filter(account => allowCredit || account.accountType !== 'CREDIT')
+        .map(account => ({
+          val: `shared::${account.id}`,
+          label: account.name + (account.accountType === 'CREDIT' ? ' (tarjeta de crédito)' : '') +
+            (account.partner?.name ? ` (con ${account.partner.name})` : ''),
+        })) },
+  ].filter(group => group.items.length > 0);
 
+  const fromOptions = accountGroups(false);
   const toOptions = [
-    ...fromOptions,
-    partnerAccounts.length > 0 ? { group: 'Cuentas del partner', items: partnerAccounts.map(a => ({
-        val: `personal::${a.id}`,
-        label: `${a.name} (${a.ownerName})${a.accountType==='INVESTMENT'?' ':a.accountType==='CREDIT'?' ':''}`,
-    }))} : null,
-  ].filter(Boolean);
+    ...accountGroups(true),
+    ...(partnerAccounts.length ? [{ group: 'Cuentas del partner', items: partnerAccounts.map(account => ({
+      val: `personal::${account.id}`,
+      label: `${account.name} (${account.ownerName})` + (account.accountType === 'CREDIT' ? ' (tarjeta de crédito)' : ''),
+    })) }] : []),
+  ];
 
   const renderGroups = (groups) => groups.map(g => (
     <optgroup key={g.group} label={g.group}>
@@ -430,11 +432,11 @@ function PayCreditModal({ open, onClose, onSaved, creditAccount, creditIsShared,
   const sourceAccounts = [
     ...myAccounts.filter(a => a.accountType !== 'CREDIT').map(a => ({
       val: `personal::${a.id}`,
-      label: `${a.name}${a.accountType==='INVESTMENT'?' ':''} — ${fmtARS(a.currentBalance)}`,
+      label: `${a.name} — ${form.currency === 'USD' ? fmtUSD(a.currentBalanceUSD) : fmtARS(a.currentBalance)}`,
     })),
     ...sharedAccounts.filter(a => a.accountType !== 'CREDIT').map(a => ({
       val: `shared::${a.id}`,
-      label: `${a.name}  — ${fmtARS(a.currentBalance)}`,
+      label: `${a.name} — ${form.currency === 'USD' ? fmtUSD(a.currentBalanceUSD) : fmtARS(a.currentBalance)}`,
     })),
   ];
 
@@ -456,7 +458,7 @@ function PayCreditModal({ open, onClose, onSaved, creditAccount, creditIsShared,
         currency: form.currency,
         comment: form.comment || undefined,
       });
-      onSaved(); onClose();
+      onSaved();
     } catch(err) {
       setIsBalErr(err.response?.data?.code === 'INSUFFICIENT_BALANCE');
       setError(err.response?.data?.error || 'Error al procesar el pago');
@@ -643,7 +645,7 @@ function AccountDetail({ account, isShared, onClose, onEdit, onDelete, onExchang
     setLoadError(''); setLoading(true);
     try {
       const param = isShared ? `sharedAccountId=${account.id}` : `accountId=${account.id}`;
-      const { data } = await api.get(`/transactions?${param}&page=${pg}&limit=15&sortBy=date&sortOrder=desc`, { signal: request.signal });
+      const { data } = await api.get(`/transactions?${param}&includeTransfers=true&page=${pg}&limit=15&sortBy=date&sortOrder=desc`, { signal: request.signal });
       request.check();
       setTransactions(data.data); setPages(data.pagination.pages);
       setTotal(data.pagination.total); setPage(pg);
@@ -734,7 +736,9 @@ function AccountDetail({ account, isShared, onClose, onEdit, onDelete, onExchang
                   innerTab===v?'bg-accent text-[var(--on-primary)]':'text-[var(--muted)] hover:text-[var(--text)]'}`}>{l}</button>
             ))}
           </div>
-          <button onClick={onNewTransfer} className="btn-primary text-xs py-1.5 px-3 whitespace-nowrap">+ Nueva Transferencia</button>
+          {account.accountType !== 'CREDIT' && (
+            <button onClick={onNewTransfer} className="btn-primary text-xs py-1.5 px-3 whitespace-nowrap">+ Nueva Transferencia</button>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto">
@@ -1365,7 +1369,14 @@ export default function AccountsPage() {
         myAccounts={accounts}
         sharedAccounts={sharedAccounts}
         onClose={() => setPayCreditTarget(null)}
-        onSaved={() => { fetchAll(); setPayCreditTarget(null); }}
+        onSaved={async () => {
+          const target = payCreditTarget;
+          setPayCreditTarget(null);
+          const fresh = await fetchAll();
+          const list = target?.isShared ? fresh?.sharedAccounts : fresh?.accounts;
+          const account = list?.find(item => item.id === target?.account.id);
+          if (account) setDetail({ account, isShared: target.isShared });
+        }}
       />
     </div>
   );

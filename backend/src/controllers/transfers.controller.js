@@ -268,10 +268,10 @@ const payCreditCard = async (req, res, next, prisma) => {
     const targetCreditId       = creditAccountId || null;
     const targetSharedCreditId = creditSharedAccountId || null;
 
-    if (!targetCreditId && !targetSharedCreditId)
-      return res.status(400).json({ error: 'creditAccountId requerido' });
-    if (!sourceAccountId && !sourceSharedAccountId)
-      return res.status(400).json({ error: 'Seleccioná una cuenta origen para el pago' });
+    if ([targetCreditId, targetSharedCreditId].filter(Boolean).length !== 1)
+      return res.status(400).json({ error: 'Seleccioná exactamente una tarjeta de destino' });
+    if ([sourceAccountId, sourceSharedAccountId].filter(Boolean).length !== 1)
+      return res.status(400).json({ error: 'Seleccioná exactamente una cuenta origen para el pago' });
     if (!amount || parseFloat(amount) <= 0)
       return res.status(400).json({ error: 'Monto debe ser mayor a 0' });
 

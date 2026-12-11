@@ -287,3 +287,60 @@ test('PostgreSQL: analysis SQL series accepts shared report filters and keeps cu
   assert.equal(month.expense,0.1);assert.equal(month.expenseUSD,0.2);
   assert.equal(result.recentActivity.length,2);
 });
+
+test('PostgreSQL: payments credit the card and appear in its account movements', async () => {
+  const source = await account(300);
+  const card = await prisma.account.create({
+    data: { userId: user.id, name: randomUUID(), accountType: 'CREDIT', initialBalance: -200 },
+  });
+  const payment = await call(transfers.create, transfer(source, card, 80));
+  assert.equal(payment.statusCode, 201);
+  assert.equal((await balances(source.id)).currentBalance, 220);
+  assert.equal((await balances(card.id)).currentBalance, -120);
+
+  const details = response();
+  await transactions.list({
+    userId: user.id, query: { accountId: card.id, includeTransfers: 'true' },
+  }, details, next);
+  assert.equal(details.body.data.length, 1);
+  assert.equal(details.body.data[0].type, 'INCOME');
+  assert.equal(details.body.data[0].transferId, payment.body.id);
+  const report = response();
+  await transactions.list({ userId: user.id, query: { accountId: card.id } }, report, next);
+  assert.equal(report.body.data.length, 0);
+
+  const rejected = await call(transfers.payCreditCard, {
+    sourceAccountId: source.id, creditAccountId: card.id, amount: 500, currency: 'ARS',
+  });
+  assert.equal(rejected.statusCode, 400);
+  assert.equal((await balances(source.id)).currentBalance, 220);
+  assert.equal((await balances(card.id)).currentBalance, -120);
+});
+
+test('PostgreSQL: dedicated card payments credit a shared card in the selected currency', async () => {
+  const partner = await prisma.user.create({
+    data: { email: `${randomUUID()}@test.invalid`, name: 'Payment partner', passwordHash: 'not-a-real-login' },
+  });
+  try {
+    const card = await prisma.sharedAccount.create({
+      data: { name: randomUUID(), accountType: 'CREDIT', userAId: partner.id, userBId: user.id,
+        initialBalance: -120, initialBalanceUSD: -100 },
+    });
+    const source = await prisma.account.create({
+      data: { userId: user.id, name: randomUUID(), initialBalance: 300, initialBalanceUSD: 80 },
+    });
+    const payment = await call(transfers.payCreditCard, {
+      sourceAccountId: source.id, creditSharedAccountId: card.id, amount: 60, currency: 'USD',
+    });
+    assert.equal(payment.statusCode, 201);
+    assert.equal((await balances(source.id)).currentBalanceUSD, 20);
+    assert.deepEqual(calcBalances(await prisma.sharedAccount.findUnique({
+      where: { id: card.id }, include: { transactions: true, exchangesFrom: true },
+    })), { currentBalance: -120, currentBalanceUSD: -40 });
+    const movements = await prisma.transaction.findMany({ where: { transferId: payment.body.id } });
+    assert.equal(movements.length, 2);
+    assert.equal(movements.find(movement => movement.type === 'INCOME').sharedAccountId, card.id);
+  } finally {
+    await prisma.user.delete({ where: { id: partner.id } });
+  }
+});
