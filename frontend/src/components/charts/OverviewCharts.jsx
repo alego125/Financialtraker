@@ -1,12 +1,10 @@
 import { useEffect, useId, useState } from 'react';
-import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import api from '../../services/api';
 import { formatCurrency } from '../../utils/format';
 
-const tones = ['--chart-category-1', '--chart-category-2', '--chart-category-3', '--chart-category-4', '--chart-category-5'];
 const compact = new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 });
 const monthName = new Intl.DateTimeFormat('es-AR', { month: 'short', timeZone: 'UTC' });
-const fill = token => `var(${token})`;
 
 function sequence(end) {
   return Array.from({ length: 6 }, (_, index) => {
@@ -27,7 +25,7 @@ function ChartTooltip({ active, payload, label }) {
 export function OverviewCharts({ month, categories = [] }) {
   const gradient = useId().replace(/:/g, '');
   const [range, setRange] = useState(6);
-  const [mode, setMode] = useState('balance');
+  const [mode, setMode] = useState('flow');
   const [history, setHistory] = useState({ month: null, rows: null, error: false });
   useEffect(() => {
     const controller = new AbortController();
@@ -55,6 +53,8 @@ export function OverviewCharts({ month, categories = [] }) {
   const remainder = categories.slice(5).reduce((sum, row) => sum + Number(row.value), 0);
   const slices = remainder ? [...top, { name: 'Resto de categorías', value: remainder }] : top;
   const expense = slices.reduce((sum, row) => sum + Number(row.value), 0);
+  const largest = Math.max(0, ...slices.map(row => Number(row.value)));
+  const share = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
   const axis = { stroke: 'var(--muted)', tickLine: false, axisLine: false, fontSize: 11 };
   const chartAnimation = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const labels = mode === 'balance' ? 'Flujo neto acumulado' : 'Ingresos y gastos';
@@ -62,7 +62,7 @@ export function OverviewCharts({ month, categories = [] }) {
   return <div className="overview-grid">
     <section className="card overview-panel">
       <div className="overview-panel-head">
-        <div><h2>{labels}</h2><p>{mode === 'balance' ? 'Flujo neto de los últimos seis meses en ARS' : 'Comparación mensual en ARS'}</p></div>
+        <div><h2>{labels}</h2><p>{'Comparación mensual en ARS'}</p></div>
         <div className="overview-controls">
           <select className="input" aria-label="Tipo de gráfico" value={mode} onChange={event => setMode(event.target.value)}>
             <option value="balance">Flujo neto acumulado</option><option value="flow">Ingresos y gastos</option>
@@ -72,6 +72,9 @@ export function OverviewCharts({ month, categories = [] }) {
           </select>
         </div>
       </div>
+      {mode === 'flow' && <div className="overview-series" aria-label="Series del gráfico">
+        <span><i />Ingresos</span><span><i />Gastos</span>
+      </div>}
       {rows ? <div className="overview-chart" role="img" aria-label={labels}>
         <ResponsiveContainer width="100%" height="100%">
           {mode === 'balance'
@@ -100,20 +103,16 @@ export function OverviewCharts({ month, categories = [] }) {
     <section className="card overview-panel">
       <div className="overview-panel-head"><div><h2>Gastos por categoría</h2><p>Distribución del período en ARS</p></div></div>
       {expense > 0 ? <>
-        <div className="overview-donut" role="img" aria-label="Distribución de gastos por categoría">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart><Pie data={slices} dataKey="value" nameKey="name" innerRadius="77%" outerRadius="92%" stroke="var(--surface2)" strokeWidth={2} isAnimationActive={chartAnimation}>
-              {slices.map((row, index) => <Cell key={row.name} fill={fill(tones[index % tones.length])} />)}
-            </Pie><Tooltip content={<ChartTooltip />} /></PieChart>
-          </ResponsiveContainer>
-          <div className="overview-donut-total"><span>Total</span><strong>{formatCurrency(expense)}</strong></div>
-        </div>
-        <ul className="overview-legend">
-          {slices.map((row, index) => <li key={row.name}>
-            <span aria-hidden="true" style={{ background: fill(tones[index % tones.length]) }} />
-            <span>{row.name}</span><strong>{formatCurrency(row.value)}</strong>
+        <div className="spending-total"><span>Total del período</span><strong>{formatCurrency(expense)}</strong></div>
+        <ol className="spending-rank">
+          {slices.map(row => <li key={row.name}>
+            <div><span>{row.name}</span><strong>{formatCurrency(row.value)}</strong></div>
+            <div className="spending-row-mark">
+              <span className="spending-track" aria-hidden="true"><span style={{ width: `${Number(row.value) / largest * 100}%` }} /></span>
+              <small>{share.format(Number(row.value) / expense)}</small>
+            </div>
           </li>)}
-        </ul>
+        </ol>
       </> : <p className="overview-empty">Todavía no hay gastos en ARS para este período.</p>}
     </section>
   </div>;

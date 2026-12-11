@@ -148,33 +148,36 @@ export default function DashboardPage() {
   return (
     <div className="overview-page p-4 sm:p-6 lg:p-8 space-y-6">
       {error && <div role="alert" className="text-red-500">{error}</div>}
-      <div className="flex items-start justify-between gap-3 flex-wrap">
+      <div className="dashboard-heading">
         <div>
           <h1 className="text-2xl sm:text-3xl font-display font-bold text-[var(--text)]">Resumen</h1>
           <p className="text-[var(--muted)] text-sm mt-0.5">Tus cuentas, ingresos y gastos en un solo lugar.</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           <button onClick={handleGeneratePDF} disabled={!!generating || loading} className="btn-secondary text-sm py-2 px-3">
-            <Icon name="file" size={16} />{generating==='pdf'?'Generando...':'PDF'}
+            <Icon name="download" size={16} />{generating==='pdf'?'Generando...':'PDF'}
           </button>
           <button onClick={handleGenerateExcel} disabled={!!generating || loading} className="btn-secondary text-sm py-2 px-3">
-            <Icon name="file" size={16} />{generating==='excel'?'Generando...':'CSV'}
+            <Icon name="download" size={16} />{generating==='excel'?'Generando...':'CSV'}
           </button>
-          <button onClick={()=>setExportPanel(true)} className="btn-secondary text-sm py-2 px-3 border-accent/40 text-accent-light hover:bg-accent/10"><Icon name="arrow" size={16} />Exportar datos</button>
+          <button onClick={()=>setExportPanel(true)} className="btn-secondary text-sm py-2 px-3 border-accent/40 text-accent-light hover:bg-accent/10"><Icon name="download" size={16} />Exportar datos</button>
           <button onClick={()=>setTxModal({open:true,tx:null})} className="btn-primary text-sm py-2 px-4"><Icon name="plus" size={16} />Nuevo movimiento</button>
         </div>
       </div>
 
-      <DashboardPosition liquidity={liquidity} refreshKey={dashData} />
+      <div className="dashboard-brief">
+        <DashboardPosition liquidity={liquidity} refreshKey={dashData} />
 
       {kpis && (
-        <div className="overview-kpis grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <section className="dashboard-stats" aria-label="Indicadores financieros">
+          <h2>Indicadores del período</h2>
           <div className="dashboard-balance"><KpiCard label={accountTotals ? "Saldo total de tus cuentas" : "Flujo neto del período"} sub={formatCurrency(accountTotals?.usd ?? kpis.balanceUSD, 'USD')} value={formatCurrency(accountTotals?.ars ?? kpis.balance)}           color="accent" icon="" /></div>
           <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)}      color="income"  icon="↑" trend={kpis.incomeVariation} />
           <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)}      color="expense" icon="↓" trend={kpis.expenseVariation} />
           <KpiCard label="Ahorro neto ARS" sub={formatCurrency(kpis.totalIncomeUSD - kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalIncome - kpis.totalExpense)} color="neutral" icon="target" />
-        </div>
+        </section>
       )}
+      </div>
 
       <DashboardFilters filters={filters} onChange={setFilters} showAccountFilter={true} />
 

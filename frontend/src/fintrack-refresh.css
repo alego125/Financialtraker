@@ -1,5 +1,5 @@
 /* Hallmark v2.0.0 · shape: app screen · theme: FinancialTracker · redesign: full · scope: app · copy: verbatim */
-/* critique: use a white ledger, clear separators, blue control states and a single strong figure. */
+/* critique: pair the headline balance with the indicators, and give spending an ordered comparison. */
 @font-face {
   font-family: "IBM Plex Sans";
   src: url('/ibm-plex-sans-400.woff2') format('woff2');
@@ -26,46 +26,53 @@
 }
 
 :root {
-  --surface: #f4f6f8;
+  --surface: #eff4ef;
+  --summary-ink: #f1fbf3;
+  --summary-muted: #bfd5c5;
+  --summary-bg: #214737;
+  --summary-line: #4b6e5b;
+  --summary-focus: #c4f5c8;
+  --summary-asset: #aee6ba;
+  --summary-investment: #9abcb4;
   --brand-blue: #007fff;
   --warm-note: #fffbe5;
   --dark-warm-note: #392f1d;
   --ui-radius: 10px;
   --app-gutter: 24px;
   --surface2: #ffffff;
-  --surface3: #eef2f6;
+  --surface3: #e8f0e9;
   --sidebar: #ffffff;
-  --primary: #0066c9;
-  --primary-hover: #0054a8;
-  --accent-rgb: 0 102 201;
-  --accent-pale: #e5f2ff;
-  --gold: #0066c9;
-  --gold-pale: #e5f2ff;
-  --gold-border: #b8d7f5;
-  --text: #1c1e21;
-  --text2: #344255;
-  --muted: #536171;
-  --subtle: #586675;
-  --border: #dce3eb;
-  --border2: #9ba9ba;
+  --primary: #146649;
+  --primary-hover: #0e5139;
+  --accent-rgb: 20 102 73;
+  --accent-pale: #e3f2e7;
+  --gold: #146649;
+  --gold-pale: #e3f2e7;
+  --gold-border: #c4ddcb;
+  --text: #172a23;
+  --text2: #2e473c;
+  --muted: #50665a;
+  --subtle: #556b60;
+  --border: #d4e2d7;
+  --border2: #9bad9f;
   --income: #137b3a;
-  --expense: #a53046;
-  --dark-primary: #83bfff;
-  --dark-primary-hover: #a4d0ff;
-  --dark-accent-pale: #233b55;
-  --dark-on-primary: #132336;
-  --dark-gold-border: #567696;
+  --expense: #ad4638;
+  --dark-primary: #a6e7b1;
+  --dark-primary-hover: #c7f4d0;
+  --dark-accent-pale: #264537;
+  --dark-on-primary: #123022;
+  --dark-gold-border: #567764;
   --font-ui: "IBM Plex Sans", system-ui, sans-serif;
-  --rail-bg: #ffffff;
-  --rail-text: #1c1e21;
-  --rail-muted: #4f5f71;
-  --rail-hover: #f0f5fa;
-  --rail-active: #e5f2ff;
-  --rail-accent: #005db9;
-  --field-border: #7e8da0;
+  --rail-bg: #172a23;
+  --rail-text: #f1fbf3;
+  --rail-muted: #b1c8b7;
+  --rail-hover: #243d31;
+  --rail-active: #304e3b;
+  --rail-accent: #bdf2c1;
+  --field-border: #688275;
   --control-disabled: #e8edf3;
-  --chart-rule: #dce3eb;
-  --chart-blue: #007fff;
+  --chart-rule: #d7e5db;
+  --chart-blue: #187b59;
   --chart-partner: #476ba0;
   --chart-secondary: #7187a4;
   --chart-mark-text: #18253a;
@@ -82,35 +89,35 @@
   --chart-area-opacity: .12;
   --panel-tint: #e5f2ff;
   --panel-shadow: #1b334009;
-  --chart-green: #168444;
+  --chart-green: #197449;
   --chart-gold: #965907;
-  --chart-red: #ad3b4e;
-  --focus-ring: #0066c9;
+  --chart-red: #ad4638;
+  --focus-ring: #146649;
 
-  --dark-surface: #111922;
-  --dark-surface2: #192430;
-  --dark-surface3: #223043;
-  --dark-sidebar: #15202c;
-  --dark-border: #364556;
-  --dark-border2: #586c83;
-  --dark-text: #edf4ff;
-  --dark-text2: #d4e1ee;
-  --dark-muted: #afc1d5;
-  --dark-subtle: #a1b4c9;
+  --dark-surface: #131f1a;
+  --dark-surface2: #1a2c23;
+  --dark-surface3: #263d31;
+  --dark-sidebar: #172a23;
+  --dark-border: #3a5545;
+  --dark-border2: #597564;
+  --dark-text: #f1fbf3;
+  --dark-text2: #dfede2;
+  --dark-muted: #b1c8b7;
+  --dark-subtle: #a9bfaf;
   --dark-income: #63d68b;
-  --dark-expense: #ff9eab;
-  --dark-rail-bg: #15202c;
-  --dark-rail-text: #edf4ff;
-  --dark-rail-muted: #afc1d5;
-  --dark-rail-hover: #223043;
-  --dark-rail-active: #233b55;
-  --dark-rail-accent: #a4d0ff;
-  --dark-field-border: #8399b0;
-  --dark-control-disabled: #293c53;
-  --dark-chart-rule: #364556;
-  --dark-chart-blue: #83bfff;
+  --dark-expense: #ffae98;
+  --dark-rail-bg: #172a23;
+  --dark-rail-text: #f1fbf3;
+  --dark-rail-muted: #b1c8b7;
+  --dark-rail-hover: #243d31;
+  --dark-rail-active: #304e3b;
+  --dark-rail-accent: #bdf2c1;
+  --dark-field-border: #88a992;
+  --dark-control-disabled: #30493a;
+  --dark-chart-rule: #3a5545;
+  --dark-chart-blue: #9cdfac;
   --dark-chart-partner: #75a6d7;
-  --dark-chart-secondary: #6989ad;
+  --dark-chart-secondary: #a0beb1;
   --dark-chart-mark-text: #111922;
   --dark-chart-category-1: #83bfff;
   --dark-chart-category-2: #6399d1;
@@ -122,13 +129,13 @@
   --dark-chart-category-8: #b0c8dc;
   --dark-chart-category-9: #bacfe3;
   --dark-chart-category-10: #c4d7e8;
-  --dark-chart-green: #63d68b;
-  --dark-chart-red: #ff9eab;
+  --dark-chart-green: #9cdfac;
+  --dark-chart-red: #ffae98;
   --dark-chart-gold: #dfa94f;
   --dark-chart-area-opacity: .13;
-  --dark-panel-tint: #20374e;
+  --dark-panel-tint: #264537;
   --dark-panel-shadow: transparent;
-  --dark-focus-ring: #a4d0ff;
+  --dark-focus-ring: #bdf2c1;
 }
 
 :root.dark {
@@ -138,7 +145,7 @@
   --primary-hover: var(--dark-primary-hover);
   --accent-pale: var(--dark-accent-pale);
   --on-primary: var(--dark-on-primary);
-  --accent-rgb: 0 102 201;
+  --accent-rgb: 20 102 73;
   --gold: var(--dark-primary);
   --gold-pale: var(--dark-accent-pale);
   --gold-border: var(--dark-gold-border);
@@ -433,3 +440,67 @@ body { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
 .bank-kpi-trend { display: flex; align-items: baseline; gap: 4px; }
 .bank-kpi-trend svg { flex: none; align-self: center; }
 .bank-kpi-trend-down { transform: scaleY(-1); }
+
+
+.dashboard-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dashboard-heading h1 { font-size: clamp(1.875rem,3.2vw,2.75rem); line-height: 1.08; }
+.dashboard-brief { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(0,1fr); gap: 16px; align-items: stretch; }
+.dashboard-brief > * { min-width: 0; }
+.dashboard-brief .wealth-overview { border: 0; background: var(--summary-bg); color: var(--summary-ink); }
+.dashboard-brief .wealth-overview-head, .dashboard-brief .wealth-overview-grid,
+.dashboard-brief .wealth-section + .wealth-section { background: var(--summary-bg); border-color: var(--summary-line); }
+.dashboard-brief .wealth-overview-head { padding: 20px; }
+.dashboard-brief .wealth-section { padding: 16px; }
+.dashboard-brief .wealth-overview-grid { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); }
+.dashboard-brief .wealth-overview-head h2, .dashboard-brief .wealth-overview-head p,
+.dashboard-brief .wealth-breakdown dt, .dashboard-brief .wealth-results dt, .dashboard-brief .plan-month { color: var(--summary-muted); }
+.dashboard-brief .wealth-link { color: var(--summary-focus); }
+.dashboard-brief .wealth-overview :focus-visible { outline-color: var(--summary-focus); }
+.dashboard-brief .finance-allocation span { background: var(--summary-asset); }
+.dashboard-brief .finance-allocation span + span { background: var(--summary-investment); }
+.dashboard-brief .finance-negative { color: var(--dark-expense); }
+.dashboard-stats { border-radius: var(--ui-radius); border: 1px solid var(--border); background: var(--surface2); padding: 12px 20px; }
+.dashboard-stats h2 { font-size: 1rem; margin-block: 4px; font-weight: 650; }
+.dashboard-stats .bank-kpi { min-height: 0; padding: 8px 0; gap: 4px; border: 0; border-radius: 0; background: var(--surface2); }
+.dashboard-stats .bank-kpi + .bank-kpi, .dashboard-stats .dashboard-balance + .bank-kpi { border-top: 1px solid var(--border); }
+.dashboard-stats .bank-kpi > div:first-child { justify-content: flex-start; }
+.dashboard-stats .bank-kpi > div:first-child svg { order: -1; }
+.dashboard-stats .bank-kpi-value { font-size: clamp(1.125rem,2.1vw,1.55rem); }
+.bank-nav-glyph { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 8px; background: var(--rail-hover); }
+.bank-nav-glyph svg { width: 16px; height: 16px; }
+.bank-nav-link.is-active .bank-nav-glyph { background: var(--summary-asset); color: var(--summary-bg); }
+.bank-nav-link.is-active .bank-nav-glyph svg { color: inherit; }
+.bank-sidebar :focus-visible, .bank-mobile-header :focus-visible, .bank-bottom :focus-visible { outline-color: var(--summary-focus); }
+.overview-series { display: flex; gap: 12px; color: var(--muted); font-size: .8rem; margin-top: 12px; }
+.overview-series span { display: inline-flex; align-items: center; gap: 4px; }
+.overview-series i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--chart-green); }
+.overview-series span + span i { background: var(--chart-red); }
+.spending-total { display: grid; color: var(--muted); font-size: .8rem; gap: 4px; margin-block: 12px; }
+.spending-total strong { font-size: 1.45rem; color: var(--text); }
+.spending-rank { display: grid; gap: 8px; }
+.spending-rank li { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.spending-rank li:last-child { border-bottom: 0; }
+.spending-rank li > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: .8rem; }
+.spending-rank li > div:first-child > span { min-width: 0; overflow-wrap: anywhere; }
+.spending-rank li strong { flex: none; }
+.spending-rank .spending-row-mark { align-items: center; margin-top: 4px; }
+.spending-row-mark small { font-size: .75rem; min-width: 44px; text-align: end; color: var(--muted); }
+.spending-track { display: block; flex: 1; background: var(--surface3); height: 6px; border-radius: 4px; overflow: clip; }
+.spending-track > span { display: block; height: 100%; background: var(--chart-blue); }
+@media (max-width: 1100px) {
+  .dashboard-brief { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 520px) {
+  .dashboard-brief .wealth-overview-grid { grid-template-columns: minmax(0,1fr); }
+  .dashboard-brief .wealth-section + .wealth-section { border-top: 1px solid var(--summary-line); border-left: 0; }
+  .dashboard-brief .wealth-overview-head { padding: 16px; }
+  .bank-bottom .bank-nav-glyph { width: 20px; height: 20px; }
+}
+.dashboard-stats { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); align-content: start; padding: 12px 16px; }
+.dashboard-stats h2 { grid-column: 1 / -1; padding-bottom: 8px; }
+.dashboard-stats .bank-kpi { padding: 8px 8px 12px; height: 100%; }
+.dashboard-stats .bank-kpi-value { font-size: clamp(1rem, 1.7vw, 1.375rem); }
+.dashboard-stats .dashboard-balance + .bank-kpi { border-top: 0; }
+.dashboard-stats .bank-kpi:nth-child(odd) { border-left: 1px solid var(--border); }
+.dashboard-stats .bank-kpi > div:first-child { gap: 4px; }
+.dashboard-stats .bank-kpi > div:first-child svg { width: 14px; height: 14px; flex: none; }
