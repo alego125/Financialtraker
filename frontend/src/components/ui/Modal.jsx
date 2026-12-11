@@ -94,7 +94,7 @@ export default function Modal({ open, onClose, title, children, size = 'md' }) {
           padding: '16px', gap: '12px', borderBottom: '1.5px solid var(--border)', flexShrink: 0,
         }}>
           <h2 id={titleId} style={{
-            fontSize: '1rem', fontFamily: 'DM Sans, sans-serif',
+            fontSize: '1rem', fontFamily: 'var(--font-ui)',
             fontWeight: 700, color: 'var(--text)', margin: 0, minWidth: 0, flex: 1, overflowWrap: 'anywhere',
           }}>{title}</h2>
           <button type="button" aria-label="Cerrar diálogo" onClick={onClose} style={{

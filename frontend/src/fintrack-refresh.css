@@ -1,120 +1,144 @@
-/* Hallmark v2.0.0 · shape: app screen · theme: Patrimonio · redesign: restyle · scope: app · copy: verbatim */
-/* critique: lead with the net position, reserve lavender for assets, and keep liabilities visually distinct. */
+/* Hallmark v2.0.0 · shape: app screen · theme: FinancialTracker · redesign: full · scope: app · copy: verbatim */
+/* critique: use a white ledger, clear separators, blue control states and a single strong figure. */
 @font-face {
-  font-family: Inter;
-  src: url('/inter.woff2') format('woff2');
-  font-weight: 100 900;
+  font-family: "IBM Plex Sans";
+  src: url('/ibm-plex-sans-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url('/ibm-plex-sans-500.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url('/ibm-plex-sans-600.woff2') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url('/ibm-plex-sans-700.woff2') format('woff2');
+  font-weight: 700;
   font-display: swap;
 }
 
 :root {
-  --surface: #f0eff7;
-  --surface2: #fcfbff;
-  --surface3: #e9e7f2;
-  --sidebar: #f4f2fa;
-  --primary: #5e439a;
-  --primary-hover: #4d337f;
-  --accent-rgb: 94 67 154;
-  --accent-pale: #ece5f6;
-  --gold: #5e439a;
-  --gold-pale: #ece5f6;
-  --gold-border: #c6badc;
-  --text: #26233b;
-  --text2: #343251;
-  --muted: #5a5774;
-  --subtle: #605d78;
-  --border: #dedbef;
-  --border2: #aca5c4;
-  --income: #087e60;
-  --expense: #a64834;
-  --dark-primary: #c3b0ff;
-  --dark-primary-hover: #d8caff;
-  --dark-accent-pale: #282542;
-  --dark-on-primary: #211739;
-  --dark-gold-border: #4a5574;
-  --font-ui: Inter, system-ui, sans-serif;
-  --rail-bg: #faf8fd;
-  --rail-text: #26233b;
-  --rail-muted: #5a5774;
-  --rail-hover: #eeeaf6;
-  --rail-active: #e8e0f6;
-  --rail-accent: #5e439a;
-  --field-border: #7a7498;
-  --control-disabled: #e8e5f1;
-  --chart-rule: #dedbef;
-  --chart-blue: #6749aa;
-  --chart-partner: #727eaa;
-  --chart-secondary: #6376ae;
-  --chart-mark-text: #f7f5ff;
-  --chart-category-1: #6749aa;
-  --chart-category-2: #7967ad;
-  --chart-category-3: #777fae;
-  --chart-category-4: #687897;
-  --chart-category-5: #575978;
-  --chart-category-6: #646887;
-  --chart-category-7: #727795;
-  --chart-category-8: #7a83a3;
-  --chart-category-9: #858eac;
-  --chart-category-10: #9099b4;
+  --surface: #f4f6f8;
+  --brand-blue: #007fff;
+  --warm-note: #fffbe5;
+  --dark-warm-note: #392f1d;
+  --ui-radius: 10px;
+  --app-gutter: 24px;
+  --surface2: #ffffff;
+  --surface3: #eef2f6;
+  --sidebar: #ffffff;
+  --primary: #0066c9;
+  --primary-hover: #0054a8;
+  --accent-rgb: 0 102 201;
+  --accent-pale: #e5f2ff;
+  --gold: #0066c9;
+  --gold-pale: #e5f2ff;
+  --gold-border: #b8d7f5;
+  --text: #1c1e21;
+  --text2: #344255;
+  --muted: #536171;
+  --subtle: #586675;
+  --border: #dce3eb;
+  --border2: #9ba9ba;
+  --income: #137b3a;
+  --expense: #a53046;
+  --dark-primary: #83bfff;
+  --dark-primary-hover: #a4d0ff;
+  --dark-accent-pale: #233b55;
+  --dark-on-primary: #132336;
+  --dark-gold-border: #567696;
+  --font-ui: "IBM Plex Sans", system-ui, sans-serif;
+  --rail-bg: #ffffff;
+  --rail-text: #1c1e21;
+  --rail-muted: #4f5f71;
+  --rail-hover: #f0f5fa;
+  --rail-active: #e5f2ff;
+  --rail-accent: #005db9;
+  --field-border: #7e8da0;
+  --control-disabled: #e8edf3;
+  --chart-rule: #dce3eb;
+  --chart-blue: #007fff;
+  --chart-partner: #476ba0;
+  --chart-secondary: #7187a4;
+  --chart-mark-text: #18253a;
+  --chart-category-1: #0066c9;
+  --chart-category-2: #4985bd;
+  --chart-category-3: #6298ca;
+  --chart-category-4: #819ebd;
+  --chart-category-5: #667d96;
+  --chart-category-6: #748aa3;
+  --chart-category-7: #7f98b1;
+  --chart-category-8: #899eb4;
+  --chart-category-9: #9aacc2;
+  --chart-category-10: #aebccf;
   --chart-area-opacity: .12;
-  --panel-tint: #ece6f8;
-  --panel-shadow: #1d1a360c;
-  --chart-green: #087e60;
-  --chart-gold: #a3660d;
-  --chart-red: #a64834;
-  --focus-ring: #6749aa;
+  --panel-tint: #e5f2ff;
+  --panel-shadow: #1b334009;
+  --chart-green: #168444;
+  --chart-gold: #965907;
+  --chart-red: #ad3b4e;
+  --focus-ring: #0066c9;
 
-  --dark-surface: #111526;
-  --dark-surface2: #1b2236;
-  --dark-surface3: #252e46;
-  --dark-sidebar: #151a2c;
-  --dark-border: #363e58;
-  --dark-border2: #4a5574;
-  --dark-text: #f3f2ff;
-  --dark-text2: #e0e2f5;
-  --dark-muted: #b1bad5;
-  --dark-subtle: #a6b2ce;
-  --dark-income: #77d9ba;
-  --dark-expense: #ffbe8f;
-  --dark-rail-bg: #151a2c;
-  --dark-rail-text: #f3f2ff;
-  --dark-rail-muted: #b1bad5;
-  --dark-rail-hover: #252e46;
-  --dark-rail-active: #282542;
-  --dark-rail-accent: #c3b0ff;
-  --dark-field-border: #7883a6;
-  --dark-control-disabled: #313951;
-  --dark-chart-rule: #363e58;
-  --dark-chart-blue: #c3b0ff;
-  --dark-chart-partner: #899bd0;
-  --dark-chart-secondary: #768abe;
-  --dark-chart-mark-text: #111526;
-  --dark-chart-category-1: #c3b0ff;
-  --dark-chart-category-2: #8591c0;
-  --dark-chart-category-3: #8b9acc;
-  --dark-chart-category-4: #9aa6cd;
-  --dark-chart-category-5: #a4aed1;
-  --dark-chart-category-6: #aeb9db;
-  --dark-chart-category-7: #b7bfdf;
-  --dark-chart-category-8: #c0c8e4;
-  --dark-chart-category-9: #c8cfe9;
-  --dark-chart-category-10: #d1d7ed;
-  --dark-chart-green: #77d9ba;
-  --dark-chart-red: #ffbe8f;
+  --dark-surface: #111922;
+  --dark-surface2: #192430;
+  --dark-surface3: #223043;
+  --dark-sidebar: #15202c;
+  --dark-border: #364556;
+  --dark-border2: #586c83;
+  --dark-text: #edf4ff;
+  --dark-text2: #d4e1ee;
+  --dark-muted: #afc1d5;
+  --dark-subtle: #a1b4c9;
+  --dark-income: #63d68b;
+  --dark-expense: #ff9eab;
+  --dark-rail-bg: #15202c;
+  --dark-rail-text: #edf4ff;
+  --dark-rail-muted: #afc1d5;
+  --dark-rail-hover: #223043;
+  --dark-rail-active: #233b55;
+  --dark-rail-accent: #a4d0ff;
+  --dark-field-border: #8399b0;
+  --dark-control-disabled: #293c53;
+  --dark-chart-rule: #364556;
+  --dark-chart-blue: #83bfff;
+  --dark-chart-partner: #75a6d7;
+  --dark-chart-secondary: #6989ad;
+  --dark-chart-mark-text: #111922;
+  --dark-chart-category-1: #83bfff;
+  --dark-chart-category-2: #6399d1;
+  --dark-chart-category-3: #729dc8;
+  --dark-chart-category-4: #83a7ca;
+  --dark-chart-category-5: #94b3d0;
+  --dark-chart-category-6: #9bb9d2;
+  --dark-chart-category-7: #a4bfd8;
+  --dark-chart-category-8: #b0c8dc;
+  --dark-chart-category-9: #bacfe3;
+  --dark-chart-category-10: #c4d7e8;
+  --dark-chart-green: #63d68b;
+  --dark-chart-red: #ff9eab;
   --dark-chart-gold: #dfa94f;
   --dark-chart-area-opacity: .13;
-  --dark-panel-tint: #282542;
+  --dark-panel-tint: #20374e;
   --dark-panel-shadow: transparent;
-  --dark-focus-ring: #d8caff;
+  --dark-focus-ring: #a4d0ff;
 }
 
 :root.dark {
   color-scheme: dark;
+  --warm-note: var(--dark-warm-note);
   --primary: var(--dark-primary);
   --primary-hover: var(--dark-primary-hover);
   --accent-pale: var(--dark-accent-pale);
   --on-primary: var(--dark-on-primary);
-  --accent-rgb: 195 176 255;
+  --accent-rgb: 0 102 201;
   --gold: var(--dark-primary);
   --gold-pale: var(--dark-accent-pale);
   --gold-border: var(--dark-gold-border);
@@ -181,7 +205,7 @@ body { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
 }
 .bank-sidebar-footer, .bank-user, .bank-mobile-header { border-color: var(--border); }
 .bank-bottom { display: none; }
-.bank-main > * { max-width: 1440px; margin-inline: auto; }
+.bank-main > * { max-width: 1280px; margin-inline: auto; }
 .bank-brand strong, .bank-user-copy strong { font-size: .875rem; }
 .bank-brand small, .bank-user-copy span { font-size: .75rem; }
 .bank-nav-group + .bank-nav-group { margin-top: 16px; }
@@ -243,7 +267,7 @@ body { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
 .overview-kpis .bank-kpi--featured .bank-kpi-value { color: var(--text); }
 .overview-kpis .bank-kpi--featured .bank-kpi-label,
 .overview-kpis .bank-kpi--featured .bank-kpi-sub { color: var(--muted); }
-.overview-loading { min-height: 260px; border-radius: 16px; background: var(--surface2); animation: loading-pulse .9s infinite alternate; }
+.overview-loading { min-height: 260px; border-radius: var(--ui-radius); background: var(--surface2); animation: loading-pulse .9s infinite alternate; }
 @keyframes loading-pulse { to { opacity: .55; } }
 
 @media (max-width: 1023px) {
@@ -297,7 +321,7 @@ body { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
 }
 
 
-.finance-feature { padding: 20px; border-radius: 16px; background: var(--panel-tint); border: 1px solid var(--border); }
+.finance-feature { padding: 20px; border-radius: var(--ui-radius); background: var(--panel-tint); border: 1px solid var(--border); }
 .finance-feature-head { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; margin-bottom: 16px; }
 .finance-feature-head strong, .finance-budget-summary > div > strong {
   display: block; font-size: clamp(1.5rem, 4vw, 2.5rem); font-weight: 730; letter-spacing: -.045em; overflow-wrap: anywhere;
@@ -332,7 +356,7 @@ body { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
   .finance-feature { padding: 12px; }
 }
 
-.wealth-overview { background: var(--surface2); border: 1px solid var(--border); border-radius: 16px; overflow: clip; }
+.wealth-overview { background: var(--surface2); border: 1px solid var(--border); border-radius: var(--ui-radius); overflow: clip; }
 .wealth-overview-head {
   display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 16px;
   padding: 24px; background: var(--panel-tint);
@@ -362,3 +386,50 @@ body { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
 @media (max-width: 390px) {
   .wealth-breakdown { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
+
+
+.bank-sidebar:not(.bank-drawer) { width: 224px; }
+.bank-shell-compact .bank-sidebar:not(.bank-drawer) { width: 84px; }
+.bank-sidebar { gap: 12px; }
+.bank-brand { gap: 8px; }
+.bank-brand strong { font-size: 1rem; }
+.bank-nav-link { margin-block: 2px; min-height: 40px; }
+.bank-nav-group + .bank-nav-group { padding-top: 12px; border-top: 1px solid var(--border); }
+.bank-nav-link.is-active { box-shadow: none; }
+.bank-nav-link.is-active svg { color: var(--brand-blue); }
+.bank-main > div > header h1, .bank-main > div > div h1 { letter-spacing: -.035em; }
+.card, .bank-main .input, .bank-main .btn-primary, .bank-main .btn-secondary { border-radius: var(--ui-radius); }
+.bank-main .btn-primary, .bank-main .btn-secondary { min-height: 36px; }
+.bank-main .btn-primary:hover { box-shadow: none; }
+.bank-main table thead th { background: var(--surface3); letter-spacing: 0; text-transform: none; }
+.bank-main table td { border-bottom: 1px solid var(--border); }
+.bank-main table tr:last-child td { border-bottom: 0; }
+.bank-main table tbody tr:hover { background: var(--rail-hover); }
+.bank-main .wealth-overview { border-top: 3px solid var(--brand-blue); }
+.bank-main .wealth-overview-head { padding: var(--app-gutter); }
+.wealth-overview-head h2 { color: var(--muted); }
+.wealth-overview-head .plan-month { min-width: 88px; }
+.wealth-overview-grid { background: var(--surface2); }
+.wealth-section .finance-allocation { height: 8px; }
+.wealth-section + .wealth-section { background: var(--rail-hover); }
+.overview-kpis .bank-kpi--featured { background: var(--surface2); }
+.overview-kpis .bank-kpi, .overview-panel { border-radius: var(--ui-radius); }
+.plan-progress-warn { background: var(--warm-note); padding: 8px; border-radius: var(--ui-radius); }
+.auth-screen { font-family: var(--font-ui); }
+.auth-screen h1 { letter-spacing: -.03em; }
+.auth-screen .card { box-shadow: 0 2px 6px var(--panel-shadow); }
+.auth-screen button { min-height: 40px; }
+@media (max-width: 760px) {
+  .bank-main .wealth-overview-head { padding: 16px; }
+  .bank-bottom .bank-nav-link { min-height: 48px; font-size: .7rem; }
+}
+.bank-sidebar :focus-visible, .bank-mobile-header :focus-visible, .bank-bottom :focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.bank-kpi--featured .bank-kpi-label, .bank-kpi--featured .bank-kpi-sub { color: var(--muted); }
+.bank-kpi--featured .bank-kpi-value { color: var(--text); }
+.bank-kpi--featured .bank-kpi-trend { color: var(--income); }
+.bank-kpi-trend { display: flex; align-items: baseline; gap: 4px; }
+.bank-kpi-trend svg { flex: none; align-self: center; }
+.bank-kpi-trend-down { transform: scaleY(-1); }

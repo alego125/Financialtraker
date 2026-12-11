@@ -4,7 +4,7 @@ import App from './App.jsx'
 import './index.css'
 import './fintrack-refresh.css'
 
-document.documentElement.classList.toggle('dark', localStorage.getItem('ft-theme') !== 'light')
+document.documentElement.classList.toggle('dark', localStorage.getItem('ft-theme') === 'dark')
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

@@ -15,7 +15,7 @@ const GROUPS = [
 function useTheme() {
  const [dark, setDark] = useState(() => {
   const saved = localStorage.getItem('ft-theme');
-  return saved ? saved === 'dark' : true;
+  return saved === 'dark';
  });
  useEffect(() => { document.documentElement.classList.toggle('dark', dark); localStorage.setItem('ft-theme', dark ? 'dark' : 'light'); }, [dark]);
  return [dark, setDark];

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 
 export default function ForgotPasswordPage() {
   return (
-    <div className="min-h-screen bg-surface flex items-center justify-center p-4">
+    <div className="auth-screen min-h-screen bg-surface flex items-center justify-center p-4">
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-72 h-72 bg-accent/5 rounded-full blur-3xl" />
       </div>

@@ -5,9 +5,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ['Inter', 'sans-serif'],
-        body:    ['Inter', 'sans-serif'],
-        mono:    ['JetBrains Mono', 'monospace'],
+        display: ['var(--font-ui)'],
+        body:    ['var(--font-ui)'],
+        mono:    ['ui-monospace', 'monospace'],
       },
       colors: {
         // Theme-aware via CSS vars

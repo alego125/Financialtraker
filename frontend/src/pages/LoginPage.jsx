@@ -24,7 +24,7 @@ export default function LoginPage() {
   });
   const [dark, setDarkState]    = useState(() => {
     const saved = localStorage.getItem('ft-theme');
-    const val = saved ? saved === 'dark' : true;
+    const val = saved === 'dark';
     applyTheme(val);
     return val;
   });
@@ -57,7 +57,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div style={{
+    <div className="auth-screen" style={{
       minHeight:'100vh', display:'flex', alignItems:'center', justifyContent:'center',
       padding:'24px', background:'var(--surface)', position:'relative', overflow:'hidden',
     }}>
@@ -75,9 +75,9 @@ export default function LoginPage() {
         <div style={{textAlign:'center',marginBottom:'32px'}}>
           <img src="/pulso.svg" alt="FinancialTracker" style={{
             width:'64px',height:'64px',borderRadius:'20px',objectFit:'cover',
-            boxShadow:'0 8px 32px rgba(30,79,202,0.18)',margin:'0 auto 16px',display:'block',
+            boxShadow:'var(--card-shadow)',margin:'0 auto 16px',display:'block',
           }} />
-          <h1 style={{fontSize:'2rem',fontFamily:'Inter, sans-serif',fontWeight:800,color:'var(--text)',margin:'0 0 6px'}}>
+          <h1 style={{fontSize:'2rem',fontFamily:'var(--font-ui)',fontWeight:700,color:'var(--text)',margin:'0 0 6px'}}>
             Bienvenido
           </h1>
           <p style={{fontSize:'0.875rem',color:'var(--muted)',margin:0}}>
@@ -139,7 +139,7 @@ export default function LoginPage() {
             <div style={{textAlign:'right',marginTop:'-8px'}}>
               <Link to="/forgot-password" style={{
                 fontSize:'0.8rem',color:'var(--primary)',
-                textDecoration:'none',fontWeight:600,fontFamily:'Inter, sans-serif',
+                textDecoration:'none',fontWeight:600,fontFamily:'var(--font-ui)',
               }}>¿Olvidaste tu contraseña?</Link>
             </div>
 
@@ -162,7 +162,7 @@ export default function LoginPage() {
               ¿No tenés cuenta?{' '}
               <Link to="/register" style={{
                 color:'var(--primary)',fontWeight:700,
-                textDecoration:'none',fontFamily:'Inter, sans-serif',
+                textDecoration:'none',fontFamily:'var(--font-ui)',
               }}>Registrate</Link>
             </p>
           </div>

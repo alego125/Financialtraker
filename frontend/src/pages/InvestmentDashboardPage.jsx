@@ -21,7 +21,7 @@ const monthKey = (d) => {
 
 const tooltipStyle = {
   backgroundColor: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: '12px',
-  color: 'var(--text)', fontFamily: 'DM Sans, sans-serif', fontSize: '12px', padding: '10px 14px',
+  color: 'var(--text)', fontFamily: 'var(--font-ui)', fontSize: '12px', padding: '10px 14px',
 };
 
 const ActivityTooltip = ({ active, payload, label, currency }) => {

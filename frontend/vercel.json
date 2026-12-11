@@ -41,6 +41,10 @@
       "destination": "/offline.html"
     },
     {
+      "source": "/(ibm-plex-sans-[0-9]+)\\.woff2",
+      "destination": "/$1.woff2"
+    },
+    {
       "source": "/inter.woff2",
       "destination": "/inter.woff2"
     },
