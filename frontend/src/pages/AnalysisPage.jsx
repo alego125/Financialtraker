@@ -3,6 +3,7 @@ import { getCompleteResponse } from '../utils/pagination';
 import { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import { formatCurrency } from '../utils/format';
+import { sumAccountBalances } from '../utils/accountTotals';
 import KpiCard from '../components/ui/KpiCard';
 import AccountMultiSelect from '../components/ui/AccountMultiSelect';
 import CategoryMultiSelect from '../components/ui/CategoryMultiSelect';
@@ -23,8 +24,8 @@ export default function AnalysisPage() {
   const [partnerships, setPartnerships] = useState([]);
   const [source, setSource] = useState('mine'); // 'mine' | 'partner:<id>' | 'both:<id>'
   const [filters, setFilters] = useState(defaultFilters());
-  const [accounts, setAccounts] = useState([]);
-  const [sharedAccounts, setSharedAccounts] = useState([]);
+  const [accounts, setAccounts] = useState(null);
+  const [sharedAccounts, setSharedAccounts] = useState(null);
   const [categories, setCategories] = useState([]);
   const [selectedAccounts, setSelectedAccounts] = useState([]);
   const [selectedCats, setSelectedCats] = useState([]);
@@ -33,7 +34,7 @@ export default function AnalysisPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState('month'); // 'month' | 'year' | 'range'
-  const [partnerAccounts, setPartnerAccounts] = useState([]);
+  const [partnerBalanceData, setPartnerBalanceData] = useState(null);
   const [partnerCats, setPartnerCats] = useState([]);
 
   useEffect(() => {
@@ -57,11 +58,11 @@ export default function AnalysisPage() {
   // Cuando se mira partner/both, las cuentas y categorías propias no alcanzan:
   // hay que traer también las del partner para no mandar IDs que solo matchean las propias.
   useEffect(() => {
-    if (stype === 'mine' || !pid) { setPartnerAccounts([]); setPartnerCats([]); return; }
+    if (stype === 'mine' || !pid) { setPartnerBalanceData(null); setPartnerCats([]); return; }
     const controller = new AbortController();
     let active = true;
     api.get(`/partnerships/partner/${pid}/accounts`, { signal: controller.signal })
-      .then(r => { if (active) setPartnerAccounts((r.data || []).map(a => ({ id: a.id, name: a.name, color: a.color }))); })
+      .then(r => { if (active) setPartnerBalanceData({ id: pid, accounts: r.data || [] }); })
       .catch(err => { if (active && !isCanceled(err)) setError('No se pudieron cargar los filtros del socio'); });
     getCompleteResponse(api, `/partnerships/partner/${pid}/transactions?page=1&limit=500`, { signal: controller.signal })
       .then(r => {
@@ -75,10 +76,14 @@ export default function AnalysisPage() {
     return () => { active = false; controller.abort(); };
   }, [pid, stype]);
 
-  const sharedOptions = (stype === 'mine' ? sharedAccounts : sharedAccounts.filter(account => account.partner?.id === pid))
-    .map(account => ({ ...account, name: `${account.name} (compartida)` }));
-  const accountOptions = stype === 'mine' ? [...accounts, ...sharedOptions]
-    : stype === 'both' ? [...accounts, ...partnerAccounts, ...sharedOptions] : partnerAccounts;
+  const partnerAccounts = partnerBalanceData?.id === pid ? partnerBalanceData?.accounts : null;
+  const relevantSharedAccounts = stype === 'mine' ? sharedAccounts
+    : sharedAccounts?.filter(account => account.partner?.id === pid);
+  const ownOptions = accounts ?? [];
+  const partnerOptions = partnerAccounts ?? [];
+  const sharedOptions = (relevantSharedAccounts ?? []).map(account => ({ ...account, name: `${account.name} (compartida)` }));
+  const accountOptions = stype === 'mine' ? [...ownOptions, ...sharedOptions]
+    : stype === 'both' ? [...ownOptions, ...partnerOptions, ...sharedOptions] : partnerOptions;
   const categoryOptions = stype === 'mine'
     ? categories.map(c => ({ ...c, owner: 'mine' }))
     : [...categories.map(c => ({ ...c, owner: 'mine' })), ...partnerCats.map(c => ({ ...c, owner: 'partner' }))];
@@ -152,13 +157,27 @@ export default function AnalysisPage() {
   if (loading && !data) return <div className="flex items-center justify-center h-96 text-[var(--subtle)]">Cargando...</div>;
   const kpis = view?.kpis;
   const shared = stype === 'partner' ? null : data?.shared;
-  const balanceARS = (kpis?.balance ?? 0) + (shared?.totalBalance ?? 0);
-  const balanceUSD = (kpis?.balanceUSD ?? 0) + (shared?.totalBalanceUSD ?? 0);
-  const balanceScope = shared?.accounts?.length ? 'Incluye cuentas compartidas' : undefined;
-  const balanceAccounts = [
+  const hasAccountBalances = stype === 'partner' ? partnerAccounts !== null
+    : accounts !== null && sharedAccounts !== null && (stype !== 'both' || partnerAccounts !== null);
+  const currentAccounts = [
+    ...(stype === 'partner' ? [] : ownOptions.map(account => ({ ...account, owner: 'mine' }))),
+    ...(stype === 'mine' ? [] : partnerOptions.map(account => ({ ...account, owner: 'partner' }))),
+    ...(stype === 'partner' ? [] : (relevantSharedAccounts ?? []).map(account => ({ ...account, owner: 'shared' }))),
+  ].filter(account => !selectedAccounts.length || selectedAccounts.includes(account.id));
+  const currentTotals = hasAccountBalances ? sumAccountBalances(currentAccounts) : null;
+  const balanceARS = currentTotals?.ars ?? ((kpis?.balance ?? 0) + (shared?.totalBalance ?? 0));
+  const balanceUSD = currentTotals?.usd ?? ((kpis?.balanceUSD ?? 0) + (shared?.totalBalanceUSD ?? 0));
+  const variationByAccount = new Map((view?.accounts ?? []).map(account => [account.id, account.variationPct]));
+  const balanceAccounts = hasAccountBalances ? currentAccounts.map(account => ({
+    ...account,
+    balance: Number(account.currentBalance || 0),
+    balanceUSD: Number(account.currentBalanceUSD || 0),
+    variationPct: variationByAccount.get(account.id),
+  })) : [
     ...(view?.accounts ?? []),
     ...(shared?.accounts ?? []).map(account => ({ ...account, owner: 'shared' })),
   ];
+  const balanceScope = balanceAccounts.some(account => account.owner === 'shared') ? 'Incluye cuentas compartidas' : undefined;
   // Cuando se filtra solo por USD, la serie ARS queda vacía por diseño (el backend la filtra) —
   // mostramos el breakdown en USD en ese caso si está disponible (no aplica en modo 'both', que no lo trae combinado:
   // en ese caso caemos al categoryBreakdown combinado, que el backend ya filtra en ARS o USD según `currency`).

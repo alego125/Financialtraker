@@ -8,6 +8,7 @@ import { getCompleteResponse } from '../utils/pagination';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../services/api';
 import { formatCurrency } from '../utils/format';
+import { sumAccountBalances } from '../utils/accountTotals';
 import { generatePDF } from '../utils/pdfExport';
 import { generateExcel } from '../utils/excelExport';
 import KpiCard from '../components/ui/KpiCard';
@@ -30,7 +31,10 @@ const INFINITE_LIMIT = 20;
 export default function DashboardPage() {
   const [dashData, setDashData]     = useState(null);
   const liquidity = useLiquidity(dashData);
-  const accountTotals = liquidity.data?.accountTotals;
+  const serverAccountTotals = liquidity.data?.accountTotals;
+  const [fallbackAccountTotals, setFallbackAccountTotals] = useState(null);
+  const needsAccountTotals = !serverAccountTotals && (Boolean(liquidity.data) || liquidity.error);
+  const accountTotals = serverAccountTotals ?? fallbackAccountTotals;
   const [transactions, setTxs]      = useState([]);
   const [page, setPage]             = useState(1);
   const [hasMore, setHasMore]       = useState(true);
@@ -46,6 +50,20 @@ export default function DashboardPage() {
   const requestRef = useRef(null);
   const [error, setError] = useState('');
   const loaderRef = useRef(null);
+
+  useEffect(() => {
+    if (!needsAccountTotals) return;
+    const controller = new AbortController();
+    const config = { signal: controller.signal };
+    Promise.all([api.get('/accounts', config), api.get('/shared-accounts', config)])
+      .then(([{ data: own }, { data: shared }]) => {
+        if (controller.signal.aborted) return;
+        setFallbackAccountTotals(sumAccountBalances([...own, ...shared]));
+      }).catch(() => {
+        if (!controller.signal.aborted) setFallbackAccountTotals(null);
+      });
+    return () => controller.abort();
+  }, [dashData, needsAccountTotals]);
 
   const buildParams = useCallback(() => {
     const params = new URLSearchParams();
