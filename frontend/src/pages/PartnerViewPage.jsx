@@ -1,4 +1,5 @@
 import TransactionLedger from '../components/ui/TransactionLedger';
+import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
 import { getCompleteResponse } from '../utils/pagination';
@@ -145,16 +146,16 @@ export default function PartnerViewPage() {
     }
   };
 
-  const hasExtra = Object.entries(filters).some(([k,v]) => v && !['month','year','dateFrom','dateTo'].includes(k));
+  const activeExtraFilters = ['type', 'categoryId', 'currency'].filter(key => filters[key]).length;
 
   if (loading) return <div className="flex items-center justify-center h-96 text-[var(--subtle)]">Cargando...</div>;
   if (error) return (
-    <div className="p-4 sm:p-8">
+    <div className="partner-finances p-4 sm:p-8">
       <div className="card p-8 text-center max-w-sm mx-auto">
-        <div className="text-4xl mb-3">🔒</div>
+        <div className="mx-auto mb-3 grid size-11 place-items-center border border-[var(--text)] bg-surface3"><Icon name="key" /></div>
         <div className="text-[var(--text)] font-display font-bold mb-1">Sin acceso</div>
         <div className="text-[var(--muted)] text-sm mb-5">{error}</div>
-        <Link to="/partnerships" className="btn-primary text-sm">Ver vínculos</Link>
+        <Link to="/partnerships" className="btn-primary gap-2 text-sm"><Icon name="users" size={17} /> Ver vínculos</Link>
       </div>
     </div>
   );
@@ -171,21 +172,20 @@ export default function PartnerViewPage() {
       value: c.value ?? c.amount ?? 0,
     })),
   };
-  const typeBadge = { INVESTMENT:'', CREDIT:'' };
 
   return (
-    <div className="min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 lg:p-8 space-y-6">
+    <div className="partner-finances min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 lg:p-8 space-y-6">
 
       {/* Header */}
-      <div className="flex items-start justify-between gap-3 flex-wrap">
+      <header className="flex items-end justify-between gap-3 flex-wrap border-b border-[var(--text)] pb-4">
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-2 text-xs flex-wrap">
-            <Link to="/" className="text-[var(--subtle)] hover:text-[var(--text2)]">← Dashboard</Link>
-            <span className="text-[var(--subtle)]">/</span>
-            <span className="text-violet-400 font-display font-medium truncate">Solo sus finanzas</span>
+            <Link to="/" className="inline-flex min-h-11 items-center gap-1 text-[var(--muted)] hover:underline"><Icon name="left" size={15} /> Dashboard</Link>
+            <span aria-hidden="true" className="text-[var(--subtle)]">/</span>
+            <span className="font-semibold text-[var(--text)]">Solo sus finanzas</span>
           </div>
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-violet-500/20 border border-violet-500/30 flex items-center justify-center text-violet-400 font-display font-bold text-lg flex-shrink-0">
+            <div aria-hidden="true" className="grid size-11 shrink-0 place-items-center border border-[var(--text)] bg-[var(--primary)] text-lg font-bold text-[var(--on-primary)]">
               {(partner.name||'?').charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
@@ -194,21 +194,22 @@ export default function PartnerViewPage() {
             </div>
           </div>
         </div>
-        <span className="bg-violet-500/10 border border-violet-500/20 rounded-xl px-3 py-1.5 text-xs text-violet-400 font-mono flex-shrink-0">👁️ Solo lectura</span>
-      </div>
+        <span className="inline-flex min-h-9 items-center gap-2 border border-[var(--border2)] bg-surface2 px-3 text-xs font-semibold"><Icon name="eye" size={16} /> Solo lectura</span>
+      </header>
 
       {/* Filtros globales */}
       <div className="space-y-2">
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex gap-1 bg-surface3 p-1 rounded-xl border border-[var(--border)]">
-            {[['month','📅 Mes'],['year','📆 Año'],['range','🗓️ Rango']].map(([v,l]) => (
-              <button key={v} onClick={() => handleModeChange(v)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold transition-all ${filterMode===v?'bg-accent text-[var(--on-primary)]':'text-[var(--muted)] hover:text-[var(--text)]'}`}>{l}</button>
+          <div className="partner-period-switch" role="group" aria-label="Período">
+            {[['month', 'Mes', 'calendar'], ['year', 'Año', 'layers'], ['range', 'Rango', 'transactions']].map(([value, label, icon]) => (
+              <button key={value} type="button" aria-pressed={filterMode === value} onClick={() => handleModeChange(value)}>
+                <Icon name={icon} size={16} /> {label}
+              </button>
             ))}
           </div>
 
           {filterMode === 'month' && (
-            <select className="input text-xs py-2 max-w-[200px]" value={filters.month || currentMonth()}
+            <select className="input text-xs py-2 max-w-[200px]" aria-label="Mes" value={filters.month || currentMonth()}
               onChange={e => applyFilters({ month: e.target.value })}>
               {availMonths.length === 0 && <option value={currentMonth()}>{fmtMonthLabel(currentMonth())}</option>}
               {availMonths.map(m => <option key={m} value={m}>{fmtMonthLabel(m)}</option>)}
@@ -216,7 +217,7 @@ export default function PartnerViewPage() {
           )}
 
           {filterMode === 'year' && (
-            <select className="input text-xs py-2 w-24" value={filters.year || String(new Date().getFullYear())}
+            <select className="input text-xs py-2 w-24" aria-label="Año" value={filters.year || String(new Date().getFullYear())}
               onChange={e => applyFilters({ year: e.target.value })}>
               {availYears.length === 0 && <option value={String(new Date().getFullYear())}>{new Date().getFullYear()}</option>}
               {availYears.map(y => <option key={y} value={y}>{y}</option>)}
@@ -224,27 +225,25 @@ export default function PartnerViewPage() {
           )}
 
           {filterMode === 'range' && (
-            <div className="flex items-center gap-2">
-              <input type="date" className="input text-xs py-2 w-36" value={filters.dateFrom||''}
+            <div className="grid w-full min-w-0 gap-2 min-[400px]:grid-cols-2 sm:w-auto">
+              <input type="date" className="input min-w-0 text-xs py-2 sm:w-36" aria-label="Fecha desde" value={filters.dateFrom||''}
                 onChange={e => applyFilters({...filters, dateFrom:e.target.value, month:undefined, year:undefined})} />
-              <span className="text-[var(--subtle)] text-xs">—</span>
-              <input type="date" className="input text-xs py-2 w-36" value={filters.dateTo||''}
+              <input type="date" className="input min-w-0 text-xs py-2 sm:w-36" aria-label="Fecha hasta" value={filters.dateTo||''}
                 onChange={e => applyFilters({...filters, dateTo:e.target.value, month:undefined, year:undefined})} />
             </div>
           )}
 
-          <button onClick={() => setShowMore(o => !o)}
-            className={`btn-secondary text-xs py-2 px-3 ${showMore||hasExtra ? 'border-accent/40 text-accent-light' : ''}`}>
-             Más{hasExtra ? ` (${Object.entries(filters).filter(([k,v])=>v&&!['month','year','dateFrom','dateTo'].includes(k)).length})` : ''}
+          <button type="button" aria-expanded={showMore} onClick={() => setShowMore(o => !o)} className="btn-secondary gap-2 text-xs py-2 px-3">
+            <Icon name="filter" size={16} /> {showMore ? 'Ocultar filtros' : 'Más filtros'}{activeExtraFilters > 0 ? ` (${activeExtraFilters})` : ''}
           </button>
-          <button onClick={clearFilters} className="text-xs text-[var(--subtle)] hover:text-[var(--text2)] transition-colors">✕ Limpiar</button>
+          <button type="button" onClick={clearFilters} className="btn-secondary gap-2 text-xs py-2 px-3"><Icon name="close" size={16} /> Limpiar</button>
         </div>
 
         {showMore && (
-          <div className="card p-3 border-accent/20 grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="card p-3 grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <label className="label">Tipo</label>
-              <select className="input text-xs" value={filters.type||''}
+              <select className="input text-xs" aria-label="Tipo" value={filters.type||''}
                 onChange={e => applyFilters({...filters, type: e.target.value||undefined})}>
                 <option value="">Todos</option>
                 <option value="INCOME">Ingresos</option>
@@ -253,7 +252,7 @@ export default function PartnerViewPage() {
             </div>
             <div>
               <label className="label">Categoría</label>
-              <select className="input text-xs" value={filters.categoryId||''}
+              <select className="input text-xs" aria-label="Categoría" value={filters.categoryId||''}
                 onChange={e => applyFilters({...filters, categoryId: e.target.value||undefined})}>
                 <option value="">Todas</option>
                 {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -261,7 +260,7 @@ export default function PartnerViewPage() {
             </div>
             <div>
               <label className="label">Moneda</label>
-              <select className="input text-xs" value={filters.currency||''}
+              <select className="input text-xs" aria-label="Moneda" value={filters.currency||''}
                 onChange={e => applyFilters({...filters, currency: e.target.value||undefined})}>
                 <option value="">Todas</option>
                 <option value="ARS">$ ARS</option>
@@ -274,40 +273,39 @@ export default function PartnerViewPage() {
 
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)}  color="income"  icon="↑" />
-        <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)} color="expense" icon="↓" />
+        <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)} color="income" icon="trend" />
+        <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)} color="expense" icon="chart" />
         <KpiCard label="Balance ARS" sub={formatCurrency(kpis.balanceUSD, 'USD')} value={formatCurrency(kpis.balance)}      color={kpis.balance>=0?'income':'expense'} icon="" />
-        <KpiCard label="Tasa Ahorro ARS" sub={`USD: ${kpis.savingsRateUSD ?? 0}%`} value={`${kpis.savingsRate}%`}            color="accent"  icon="" />
+        <KpiCard label="Tasa Ahorro ARS" sub={`USD: ${kpis.savingsRateUSD ?? 0}%`} value={`${kpis.savingsRate}%`} color="accent" />
       </div>
 
       {/* Cuentas del partner */}
       {partnerAccounts.length > 0 && (
         <div>
-          <h2 className="text-sm font-display font-bold text-[var(--text)] mb-3">Cuentas de {partner.name}</h2>
+          <h2 className="mb-3 flex items-center gap-2 text-base text-[var(--text)]"><Icon name="wallet" size={18} /> Cuentas de {partner.name}</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
             {partnerAccounts.map(a => (
               <div key={a.id} className="card p-4 border-[var(--border)]">
                 <div className="flex items-start justify-between mb-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm flex-shrink-0"
-                      style={{backgroundColor:a.color+'33',border:`1px solid ${a.color}88`,color:a.color}}>
-                      {a.name.charAt(0).toUpperCase()}
+                    <div className="grid size-9 shrink-0 place-items-center border border-[var(--border2)] bg-surface3 text-[var(--text)]">
+                      <Icon name={a.accountType === 'INVESTMENT' ? 'trend' : 'wallet'} size={17} />
                     </div>
                     <div className="min-w-0">
                       <div className="text-sm font-display font-semibold text-[var(--text)] truncate">{a.name}</div>
                       {a.accountType && a.accountType !== 'REGULAR' && (
-                        <div className="text-xs text-[var(--subtle)]">{typeBadge[a.accountType]} {a.accountType==='INVESTMENT'?'Inversión':'Crédito'}</div>
+                        <div className="text-xs text-[var(--subtle)]">{a.accountType === 'INVESTMENT' ? 'Inversión' : 'Crédito'}</div>
                       )}
                     </div>
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <div className="flex justify-between">
+                  <div className="flex justify-between gap-2">
                     <span className="text-[var(--muted)] text-xs">ARS</span>
                     <span className={`font-mono font-bold text-sm ${(a.currentBalance||0)>=0?'text-income':'text-expense'}`}>{fmtARS(a.currentBalance)}</span>
                   </div>
                   {(a.currentBalanceUSD||0) !== 0 && (
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-2">
                       <span className="text-[var(--muted)] text-xs">USD</span>
                       <span className={`font-mono font-bold text-sm ${(a.currentBalanceUSD||0)>=0?'text-accent-light':'text-expense'}`}>{fmtUSD(a.currentBalanceUSD)}</span>
                     </div>
@@ -316,10 +314,10 @@ export default function PartnerViewPage() {
               </div>
             ))}
           </div>
-          <div className="mt-2 card p-3 bg-surface3 border-[var(--border2)]">
+          <div className="section-summary mt-3 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-display font-semibold text-[var(--muted)]">Total ARS</span>
-              <span className="font-mono font-bold text-sm text-accent-light">{fmtARS(partnerAccounts.reduce((s,a)=>s+(a.currentBalance||0),0))}</span>
+              <span className="text-sm font-semibold">Total ARS</span>
+              <span className="font-mono font-bold text-sm">{fmtARS(partnerAccounts.reduce((s,a)=>s+(a.currentBalance||0),0))}</span>
             </div>
           </div>
         </div>
@@ -328,14 +326,14 @@ export default function PartnerViewPage() {
       {/* Charts */}
       {charts.monthly?.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="card p-4 sm:p-5"><h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Evolución Mensual</h2><MonthlyLineChart data={charts.monthly} /></div>
-          <div className="card p-4 sm:p-5"><h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Apilado</h2><StackedBarChart data={charts.monthly} /></div>
+          <div className="card min-w-0 p-4 sm:p-5"><h2 className="mb-4 flex items-center gap-2 text-sm"><Icon name="trend" size={17} /> Evolución mensual</h2><MonthlyLineChart data={charts.monthly} /></div>
+          <div className="card min-w-0 p-4 sm:p-5"><h2 className="mb-4 flex items-center gap-2 text-sm"><Icon name="chart" size={17} /> Apilado</h2><StackedBarChart data={charts.monthly} /></div>
         </div>
       )}
       {charts.categoryExpense?.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="card p-4 sm:p-5"><h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Por Categoría</h2><CategoryBarChart data={charts.categoryExpense} /></div>
-          <div className="card p-4 sm:p-5"><h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Distribución</h2><ExpensePieChart data={charts.pie} /></div>
+          <div className="card min-w-0 p-4 sm:p-5"><h2 className="mb-4 flex items-center gap-2 text-sm"><Icon name="category" size={17} /> Por categoría</h2><CategoryBarChart data={charts.categoryExpense} /></div>
+          <div className="card min-w-0 p-4 sm:p-5"><h2 className="mb-4 flex items-center gap-2 text-sm"><Icon name="layers" size={17} /> Distribución</h2><ExpensePieChart data={charts.pie} /></div>
         </div>
       )}
 

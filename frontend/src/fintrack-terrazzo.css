@@ -365,15 +365,16 @@
   border-radius: 0;
 }
 
-.account-view-switch {
+:is(.account-view-switch, .partner-period-switch) {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   width: min(100%, 20rem);
   border: 1px solid var(--text);
   background: var(--surface2);
 }
 
-.account-view-switch button {
+:is(.account-view-switch, .partner-period-switch) button {
   position: relative;
   display: flex;
   align-items: center;
@@ -387,23 +388,45 @@
   transition: background-color .15s, color .15s;
 }
 
-.account-view-switch button + button {
+:is(.account-view-switch, .partner-period-switch) button + button {
   border-inline-start: 1px solid var(--text);
 }
 
-.account-view-switch button svg {
+:is(.account-view-switch, .partner-period-switch) button svg {
   flex: none;
 }
 
-.account-view-switch button:hover {
+:is(.account-view-switch, .partner-period-switch) button:hover {
   background: var(--accent-pale);
 }
 
-.account-view-switch button[aria-pressed="true"] {
+:is(.account-view-switch, .partner-period-switch) button[aria-pressed="true"] {
   background: var(--primary);
   color: var(--on-primary);
 }
 
-.account-view-switch button:focus-visible {
+:is(.account-view-switch, .partner-period-switch) button:focus-visible {
   z-index: 1;
+}
+
+.partner-finances :is(.btn-primary, .btn-secondary, .input) {
+  min-height: 44px;
+}
+
+.partner-finances .btn-secondary {
+  color: var(--text);
+  background: var(--surface2);
+}
+
+.partner-finances .btn-secondary:hover {
+  background: var(--accent-pale);
+}
+
+.partner-finances .btn-secondary[aria-expanded="true"] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.partner-finances .bank-kpi {
+  border: 1px solid var(--text);
 }
