@@ -11,6 +11,7 @@ import { downloadCsv } from '../utils/csv';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { pdfPalette } from '../utils/pdfPalette';
+import { sumAccountBalances } from '../utils/accountTotals';
 
 const PRESET_COLORS = ['#3b82f6','#10b981','#8b5cf6','#f59e0b','#ef4444','#06b6d4','#ec4899','#14b8a6','#f97316','#84cc16','#7c3aed','#6b7280'];
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
@@ -829,48 +830,75 @@ function AccountDetail({ account, isShared, onClose, onEdit, onDelete, onExchang
   );
 }
 
-// ── Account Card ──────────────────────────────────────────────────────────────
-function AccountCard({ account, isShared, onClick }) {
-  const typeBadge = { INVESTMENT:'', CREDIT:'' };
-  const hasUSD = (account.currentBalanceUSD || 0) !== 0 || (account.initialBalanceUSD || 0) !== 0;
-  return (
-    <div onClick={onClick} className="card p-4 border-[var(--border)] hover:border-accent/40 hover:bg-surface3/50 transition-all cursor-pointer group">
-      <div className="flex items-start justify-between mb-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm flex-shrink-0"
-            style={{ backgroundColor: account.color+'33', border: `1px solid ${account.color}88`, color: account.color }}>
-            {account.name.charAt(0).toUpperCase()}
-          </div>
-          <div className="min-w-0">
-            <div className="text-sm font-display font-semibold text-[var(--text)] group-hover:text-accent-light transition-colors truncate">{account.name}</div>
-            {isShared && account.partner && <div className="text-xs text-violet-400 truncate">con {account.partner.name}</div>}
-            <div className="text-xs text-[var(--subtle)] font-mono">{account.transactionCount} transacciones</div>
-          </div>
+function AccountsBalancesTable({ accounts, sharedAccounts, onOpen }) {
+  const rows = [
+    ...accounts.map(account => ({ account, isShared: false })),
+    ...sharedAccounts.map(account => ({ account, isShared: true })),
+  ];
+  const totals = sumAccountBalances(rows.map(row => row.account));
+  const tableAmount = formatted => formatted.replace(/\s/g, ' ');
+  const accountTypes = { REGULAR: 'Cuenta bancaria', INVESTMENT: 'Inversión', CREDIT: 'Tarjeta de crédito' };
+  const totalItems = [
+    ['Saldo neto en ARS', fmtARS(totals.ars)],
+    ['Saldo neto en USD', fmtUSD(totals.usd)],
+    ['Cuentas compartidas', `${sharedAccounts.length} de ${rows.length}`],
+  ];
+
+  if (!rows.length) return <p className="card p-8 text-center text-[var(--muted)]">Todavía no hay cuentas.</p>;
+
+  return <div className="space-y-5">
+    <dl className="grid grid-cols-2 sm:grid-cols-3 bg-[var(--summary-bg)] text-[var(--summary-ink)] border border-[var(--summary-line)]">
+      {totalItems.map(([label, value], index) => (
+        <div key={label} className={`min-w-0 p-3 sm:p-4 ${index === 2 ? 'col-span-2 sm:col-span-1 border-t sm:border-t-0 sm:border-l' : index === 1 ? 'border-l' : ''} border-[var(--summary-line)]`}>
+          <dt className="text-xs sm:text-sm text-[var(--summary-muted)]">{label}</dt>
+          <dd className="mt-1 text-base sm:text-xl lg:text-2xl font-semibold [overflow-wrap:anywhere]">{value}</dd>
         </div>
-        <div className="flex flex-col items-end gap-1 flex-shrink-0">
-          {isShared && <span className="text-xs bg-violet-500/20 text-violet-400 border border-violet-500/30 px-2 py-0.5 rounded-full"><Icon name="users" size={30} /></span>}
-          {account.accountType && account.accountType !== 'REGULAR' && (
-            <span className="text-xs bg-surface3 text-[var(--muted)] border border-[var(--border2)] px-2 py-0.5 rounded-full">{typeBadge[account.accountType]}</span>
-          )}
-        </div>
+      ))}
+    </dl>
+
+    <section className="card" aria-labelledby="account-balances-title">
+      <div className="flex items-baseline justify-between gap-3 px-3 sm:px-5 py-4">
+        <h2 id="account-balances-title" className="text-lg sm:text-xl">Todas las cuentas</h2>
+        <span className="text-xs text-[var(--muted)]">{rows.length} {rows.length === 1 ? 'cuenta' : 'cuentas'}</span>
       </div>
-      <div className="space-y-1">
-        <div className="flex flex-wrap justify-between gap-2 text-sm">
-          <span className="text-[var(--muted)]">ARS</span>
-          <span className={`font-mono font-bold ${(account.currentBalance||0)>=0?'text-income':'text-expense'}`}>{fmtARS(account.currentBalance)}</span>
-        </div>
-        {hasUSD && (
-          <div className="flex flex-wrap justify-between gap-2 text-sm">
-            <span className="text-[var(--muted)]">USD</span>
-            <span className={`font-mono font-bold ${(account.currentBalanceUSD||0)>=0?'text-accent-light':'text-expense'}`}>{fmtUSD(account.currentBalanceUSD||0)}</span>
-          </div>
-        )}
-      </div>
-      <div className="mt-3 pt-2 border-t border-[var(--border)] text-xs text-[var(--subtle)] group-hover:text-[var(--muted)] transition-colors flex items-center gap-1">
-        <span>Ver detalle</span><span>→</span>
-      </div>
-    </div>
-  );
+      <table aria-labelledby="account-balances-title" className="w-full table-fixed text-xs sm:text-sm">
+        <thead>
+          <tr>
+            <th scope="col" className="w-[38%] sm:w-[40%] p-2 sm:px-5 text-left">Cuenta</th>
+            <th scope="col" className="hidden sm:table-cell w-[20%] p-2 sm:px-5 text-left">Titularidad</th>
+            <th scope="col" className="p-2 sm:px-5 text-right">Saldo ARS</th>
+            <th scope="col" className="p-2 sm:px-5 text-right">Saldo USD</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ account, isShared }) => {
+            const owner = isShared ? 'Compartida' : 'Propia';
+            const accountType = accountTypes[account.accountType] ?? accountTypes.REGULAR;
+            return <tr key={account.id}>
+              <th scope="row" className="p-2 sm:px-5 text-left font-normal border-b border-[var(--border)]">
+                <button type="button" className="flex w-full min-h-11 items-center gap-3 text-left hover:underline" onClick={() => onOpen({ account, isShared })}>
+                  <span className="hidden sm:grid size-8 shrink-0 place-items-center bg-[var(--surface3)] text-[var(--muted)]" aria-hidden="true">
+                    <Icon name={account.accountType === 'INVESTMENT' ? 'trend' : 'wallet'} size={17} />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-semibold">{account.name}</span>
+                    <span className="block text-xs text-[var(--muted)]">
+                      {accountType}<span className="sm:hidden"> / {owner}</span>
+                    </span>
+                  </span>
+                </button>
+              </th>
+              <td className="hidden sm:table-cell p-2 sm:px-5 text-[var(--muted)]">
+                {owner}{isShared && account.partner && <span className="block text-xs">Con {account.partner.name}</span>}
+              </td>
+              <td className={`p-2 sm:px-5 text-right font-semibold [overflow-wrap:break-word] ${account.currentBalance < 0 ? 'text-expense' : ''}`}>{tableAmount(fmtARS(account.currentBalance))}</td>
+              <td className={`p-2 sm:px-5 text-right font-semibold [overflow-wrap:break-word] ${account.currentBalanceUSD < 0 ? 'text-expense' : ''}`}>{tableAmount(fmtUSD(account.currentBalanceUSD))}</td>
+            </tr>;
+          })}
+        </tbody>
+      </table>
+    </section>
+  </div>;
 }
 
 // ── Edit Transfer Date Modal ──────────────────────────────────────────────────
@@ -1246,34 +1274,7 @@ export default function AccountsPage() {
 
       {activeTab === 'accounts' && (
         loading ? <div className="text-center py-20 text-[var(--subtle)]">Cargando...</div> : (
-          <div className="space-y-6">
-            {[
-              { title:'Mis Cuentas', list:accounts, isShared:false },
-              { title:'Cuentas Compartidas', list:sharedAccounts, isShared:true },
-            ].map(({ title, list, isShared }) => (
-              <div key={title}>
-                <h2 className="text-sm font-display font-bold text-[var(--text)] mb-3">{title}</h2>
-                {list.length === 0 ? (
-                  <div className="card p-8 text-center">
-                    <div className="text-3xl mb-3">{isShared?'':''}</div>
-                    <div className="text-[var(--muted)] text-sm mb-4">
-                      {isShared && partners.length===0
-                        ? 'Primero vinculá con alguien en Vínculos'
-                        : `Sin ${isShared?'cuentas compartidas':'cuentas'} todavía`}
-                    </div>
-                    <button onClick={() => setModal({open:true, account:null, isShared:false})} className="btn-primary text-sm">Crear cuenta</button>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-                    {list.map(a => (
-                      <AccountCard key={a.id} account={a} isShared={isShared}
-                        onClick={() => setDetail({ account:a, isShared })} />
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+          <AccountsBalancesTable accounts={accounts} sharedAccounts={sharedAccounts} onOpen={setDetail} />
         )
       )}
 
