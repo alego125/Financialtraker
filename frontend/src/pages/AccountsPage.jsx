@@ -637,6 +637,7 @@ function AccountDetail({ account, isShared, onClose, onEdit, onDelete, onExchang
   const [page, setPage]                 = useState(1);
   const [pages, setPages]               = useState(1);
   const [total, setTotal]               = useState(0);
+  const [newTransactionOpen, setNewTransactionOpen] = useState(false);
   const [txEdit, setTxEdit]             = useState(null); // transacción en edición
   const [transferEdit, setTransferEdit] = useState(null); // transferencia en edición
   const [refreshKey, setRefreshKey]     = useState(0);
@@ -663,6 +664,12 @@ function AccountDetail({ account, isShared, onClose, onEdit, onDelete, onExchang
     await fetchTx(page);
     setRefreshKey(k => k + 1);
     if (onRefreshAccount) onRefreshAccount();
+  };
+
+  const handleTransactionCreated = () => {
+    setInnerTab('movements');
+    fetchTx(1);
+    onRefreshAccount?.();
   };
 
   // Una fila de Movimientos de tipo transferencia solo tiene el transferId — hay que
@@ -719,13 +726,16 @@ function AccountDetail({ account, isShared, onClose, onEdit, onDelete, onExchang
           </div>
           <div className="flex flex-wrap gap-2">
             {isCredit ? (
-              <button type="button" onClick={onPayCredit} className="btn-primary gap-2 px-3 text-xs"><Icon name="wallet" size={16} /> Pagar tarjeta</button>
+              <button type="button" onClick={onPayCredit} className="btn-secondary gap-2 px-3 text-xs"><Icon name="wallet" size={16} /> Pagar tarjeta</button>
             ) : (
               <>
                 <button type="button" onClick={onExchange} className="btn-secondary gap-2 px-3 text-xs"><Icon name="transactions" size={16} /> Comprar USD</button>
-                <button type="button" onClick={onNewTransfer} className="btn-primary gap-2 px-3 text-xs"><Icon name="plus" size={16} /> Nueva transferencia</button>
+                <button type="button" onClick={onNewTransfer} className="btn-secondary gap-2 px-3 text-xs"><Icon name="plus" size={16} /> Nueva transferencia</button>
               </>
             )}
+            <button type="button" onClick={() => setNewTransactionOpen(true)} className="btn-primary gap-2 px-3 text-xs">
+              <Icon name="plus" size={16} /> Nueva transacción
+            </button>
           </div>
         </div>
 
@@ -788,10 +798,12 @@ function AccountDetail({ account, isShared, onClose, onEdit, onDelete, onExchang
       </div>
 
       <TransactionModal
-        open={!!txEdit}
+        ledgerLayout
+        open={newTransactionOpen || !!txEdit}
         transaction={txEdit}
-        onClose={() => setTxEdit(null)}
-        onSaved={handleSaved}
+        fixedAccount={newTransactionOpen ? { account, isShared } : undefined}
+        onClose={() => { setTxEdit(null); setNewTransactionOpen(false); }}
+        onSaved={newTransactionOpen ? handleTransactionCreated : handleSaved}
       />
       <TransferModal
         open={!!transferEdit}
@@ -1319,6 +1331,7 @@ export default function AccountsPage() {
             const targetId = detail.account.id;
             const targetShared = detail.isShared;
             const fresh = await fetchAll();
+            if (!fresh) return;
             const list = targetShared ? fresh.sharedAccounts : fresh.accounts;
             const account = list.find(a => a.id === targetId);
             if (!account) return;

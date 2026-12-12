@@ -13,7 +13,7 @@ const getDefaultForm = () => ({
   paymentType: '', currency: 'ARS', isReimbursement: false,
 });
 
-export default function TransactionModal({ open, onClose, onSaved, transaction, ledgerLayout = false }) {
+export default function TransactionModal({ open, onClose, onSaved, transaction, fixedAccount, ledgerLayout = false }) {
   const formId = useId();
   const [form, setForm]             = useState(getDefaultForm);
   const [categories, setCategories] = useState([]);
@@ -49,9 +49,12 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
       setForm(getDefaultForm());
     }
     setError('');
+    setIsBalanceError(false);
     setShowCalc(false);
   }, [transaction, open]);
 
+  const accountContext = transaction ? null : fixedAccount;
+  const creditExpenseOnly = accountContext?.account.accountType === 'CREDIT';
   const filteredCategories = categories.filter(c => c.type === form.type);
 
   const handleSubmit = async (e) => {
@@ -59,14 +62,16 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
     if (!form.amount || parseFloat(form.amount) <= 0) return setError('Monto debe ser mayor a 0');
     if (!form.date) return setError('Fecha requerida');
     if (!form.categoryId) return setError('Categoría requerida');
-    if (!form.accountId && !form.sharedAccountId) return setError('Seleccioná una cuenta');
+    if (!accountContext && !form.accountId && !form.sharedAccountId) return setError('Seleccioná una cuenta');
     setError(''); setLoading(true);
     try {
+      const accountId = accountContext ? (accountContext.isShared ? null : accountContext.account.id) : form.accountId || null;
+      const sharedAccountId = accountContext ? (accountContext.isShared ? accountContext.account.id : null) : form.sharedAccountId || null;
       const payload = {
         ...form,
         amount: parseFloat(form.amount),
-        accountId: form.accountId || null,
-        sharedAccountId: form.sharedAccountId || null,
+        accountId,
+        sharedAccountId,
         paymentType: form.type === 'EXPENSE' ? (form.paymentType || null) : null,
       };
       if (transaction) await api.put(`/transactions/${transaction.id}`, payload);
@@ -142,7 +147,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
         <div className={ledgerLayout ? 'border border-[var(--border)] bg-surface3 p-3' : undefined}>
           <span className="label" id={`${formId}-type`}>Tipo</span>
           <div role="group" aria-labelledby={`${formId}-type`} className={ledgerLayout ? 'grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2' : 'grid grid-cols-2 gap-2'}>
-            {['INCOME','EXPENSE'].map(t => (
+            {(creditExpenseOnly ? ['EXPENSE'] : ['INCOME', 'EXPENSE']).map(t => (
               <button key={t} type="button" aria-pressed={form.type === t} onClick={() => set('type', t)}
                 className={`py-2.5 rounded-xl text-sm font-display font-semibold border transition-all ${
                   form.type === t
@@ -221,7 +226,15 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
         )}
 
         {/* Account */}
-        <div>
+        {accountContext ? (
+          <div>
+            <p className="label">Cuenta</p>
+            <p className="border border-[var(--border)] bg-surface3 px-3 py-2 text-sm [overflow-wrap:anywhere]">
+              {accountContext.account.name}
+              {accountContext.isShared && <span className="ml-2 text-xs text-[var(--muted)]">Compartida</span>}
+            </p>
+          </div>
+        ) : <div>
           <label htmlFor={`${formId}-account`} className="label">Cuenta</label>
           <select id={`${formId}-account`} className="input" value={accountSelectValue} onChange={handleAccountSelect} required>
             <option value="">Seleccionar cuenta...</option>
@@ -247,7 +260,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
           {availableAccounts.length === 0 && sharedAccounts.length === 0 && (
             <p className="text-xs text-[var(--subtle)] mt-1.5">No tenés cuentas. Creá una en <strong className="text-[var(--text2)]">Cuentas</strong>.</p>
           )}
-        </div>
+        </div>}
 
         {/* Comment */}
         <div>
