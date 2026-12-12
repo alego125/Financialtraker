@@ -1,3 +1,4 @@
+import InvestmentPositions from '../components/ui/InvestmentPositions';
 import WealthPanel from '../components/charts/WealthPanel';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
@@ -9,7 +10,7 @@ import {
 } from 'recharts';
 import api from '../services/api';
 import { portfolioInCurrency } from '../utils/portfolio';
-import { formatCurrency, formatQuantity, formatMonth } from '../utils/format';
+import { formatCurrency, formatMonth } from '../utils/format';
 import KpiCard from '../components/ui/KpiCard';
 import { ExpensePieChart } from '../components/charts/Charts';
 
@@ -256,43 +257,7 @@ export default function InvestmentDashboardPage() {
             )}
           </div>
 
-          <div>
-            <h2 className="text-sm font-display font-bold text-[var(--text)] mb-2">Ranking de Rendimiento por Activo</h2>
-            <div className="card overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead><tr className="border-b border-[var(--border)]">
-                    {['Activo', 'Cantidad', 'Invertido', 'Valor Actual', 'Ganancia No Real.', 'Ganancia Realizada', ''].map((h, i) => (
-                      <th key={i} className={`px-3 py-3 text-xs font-display font-semibold text-[var(--subtle)] uppercase whitespace-nowrap ${i >= 1 && i <= 5 ? 'text-right' : 'text-left'}`}>{h}</th>
-                    ))}
-                  </tr></thead>
-                  <tbody className="divide-y divide-[var(--border)]">
-                    {ranking.map(a => (
-                      <tr key={a.assetId} className="hover:bg-surface3/50">
-                        <td className="px-3 py-3 text-[var(--text2)] font-semibold">{a.assetName}</td>
-                        <td className="px-3 py-3 text-right font-mono">{formatQuantity(a.quantity)}</td>
-                        <td className="px-3 py-3 text-right font-mono">{formatCurrency(a.invested, a.currency)}</td>
-                        <td className="px-3 py-3 text-right font-mono">{formatCurrency(a.currentValue, a.currency)}</td>
-                        <td className={`px-3 py-3 text-right font-mono font-semibold ${a.unrealizedGain >= 0 ? 'text-income' : 'text-expense'}`}>
-                          {a.unrealizedGain >= 0 ? '+' : ''}{formatCurrency(a.unrealizedGain, a.currency)} ({a.unrealizedGain >= 0 ? '+' : ''}{a.unrealizedGainPct.toFixed(1)}%)
-                        </td>
-                        <td className="px-3 py-3 text-right text-xs text-[var(--subtle)]">
-                          {a.realizedGain !== 0 ? `${a.realizedGain >= 0 ? '+' : ''}${formatCurrency(a.realizedGain, a.currency)}` : '—'}
-                        </td>
-                        <td className="px-3 py-3 text-right whitespace-nowrap">
-                          {a.assetId === bestId && <span className="text-xs bg-income/10 text-income px-2 py-0.5 rounded-full">Mejor</span>}
-                          {a.assetId === worstId && <span className="text-xs bg-expense/10 text-expense px-2 py-0.5 rounded-full">Peor</span>}
-                        </td>
-                      </tr>
-                    ))}
-                    {ranking.length === 0 && (
-                      <tr><td colSpan={7} className="px-3 py-6 text-center text-[var(--subtle)] text-sm">Sin posiciones activas</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
+          <InvestmentPositions title="Ranking de rendimiento por activo" positions={ranking} bestId={bestId} worstId={worstId} />
 
           <div>
             <h2 className="text-sm font-display font-bold text-[var(--text)] mb-2">Resumen por Cuenta</h2>

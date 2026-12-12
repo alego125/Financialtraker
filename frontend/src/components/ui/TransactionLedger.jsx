@@ -1,40 +1,14 @@
 import { formatCurrency, formatDate } from '../../utils/format';
-import Icon from './Icon';
+import RowActions from './RowActions';
 
 const paymentLabels = { EFECTIVO: 'Efectivo', DEBITO: 'Débito', CREDITO: 'Crédito', TRANSFERENCIA: 'Transferencia' };
 const sortable = { date: 'Fecha', type: 'Tipo', amount: 'Monto' };
 
 function TransactionActions({ transaction, onEdit, onDelete }) {
-  const close = (details) => {
-    details.open = false;
-    details.querySelector('summary')?.focus();
-  };
-  const select = (event, action) => {
-    close(event.currentTarget.closest('details'));
-    action(transaction);
-  };
-  return (
-    <details name="transaction-ledger-actions" className="relative ml-auto w-fit text-left"
-      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}
-      onKeyDown={event => {
-        if (event.key !== 'Escape' || !event.currentTarget.open) return;
-        event.preventDefault();
-        event.stopPropagation();
-        close(event.currentTarget);
-      }}>
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 whitespace-nowrap border border-[var(--field-border)] px-2 text-xs hover:bg-surface3 [&::-webkit-details-marker]:hidden">
-        <Icon name="more" size={16} /> Acciones
-      </summary>
-      <div className="mt-1 min-w-40 border border-[var(--text)] bg-surface2 md:absolute md:right-0 md:top-full md:z-20 md:shadow-[var(--card-shadow2)]">
-        <button type="button" className="flex min-h-11 w-full items-center gap-2 px-3 text-xs hover:bg-surface3" onClick={event => select(event, onEdit)}>
-          <Icon name="edit" size={16} /> Editar movimiento
-        </button>
-        <button type="button" className="flex min-h-11 w-full items-center gap-2 border-t border-[var(--border)] px-3 text-xs text-expense hover:bg-surface3" onClick={event => select(event, onDelete)}>
-          <Icon name="trash" size={16} /> Eliminar movimiento
-        </button>
-      </div>
-    </details>
-  );
+  return <RowActions name="transaction-ledger-actions" actions={[
+    { label: 'Editar movimiento', icon: 'edit', action: () => onEdit(transaction) },
+    { label: 'Eliminar movimiento', icon: 'trash', danger: true, action: () => onDelete(transaction) },
+  ]} />;
 }
 
 function TypeLabel({ tx }) {
