@@ -2,7 +2,7 @@ import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
 import { getCompleteResponse } from '../utils/pagination';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../services/api';
 import { formatDate } from '../utils/format';
 import Modal from '../components/ui/Modal';
@@ -963,6 +963,89 @@ function EditTransferDateModal({ open, onClose, onSaved, transfer }) {
 
 
 // ── Transfers Tab ─────────────────────────────────────────────────────────────
+function TransferTimeline({ transfers, total, onEditDate, onCancel, onDelete }) {
+  const [openId, setOpenId] = useState(null);
+  const actionGroup = useRef(null);
+  const actionTrigger = useRef(null);
+  const days = new Map();
+  for (const transfer of transfers) {
+    const date = formatDate(transfer.date);
+    if (!days.has(date)) days.set(date, []);
+    days.get(date).push(transfer);
+  }
+
+  useEffect(() => {
+    if (openId === null) return;
+    const closeOutside = event => {
+      if (!actionGroup.current?.contains(event.target)) setOpenId(null);
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, [openId]);
+
+  const closeActions = () => {
+    setOpenId(null);
+    actionTrigger.current?.focus();
+  };
+
+  return <section aria-labelledby="transfer-timeline-heading" className="min-w-0 space-y-4">
+    <div className="flex items-baseline justify-between gap-2 border-b-2 border-[var(--text)] pb-2">
+      <h2 id="transfer-timeline-heading" className="text-xl">Transferencias</h2>
+      <span className="text-xs text-[var(--muted)]">{total} {total === 1 ? 'transferencia' : 'transferencias'}</span>
+    </div>
+    {[...days].map(([date, entries]) => (
+      <section key={date} aria-label={date} className="space-y-2">
+        <h3 className="text-sm font-semibold">{date}</h3>
+        <ul className="space-y-2">
+          {entries.map(transfer => {
+            const isOpen = openId === transfer.id;
+            const actionId = `transfer-actions-${transfer.id}`;
+            const currency = transfer.currency || 'ARS';
+            return <li key={transfer.id} className="card relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 md:grid-cols-[minmax(0,1fr)_auto_auto] md:px-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium [overflow-wrap:anywhere]">
+                  <span className="min-w-0">{transfer.fromName}</span>
+                  <Icon name="arrow" size={15} className="shrink-0 text-[var(--rail-accent)]" />
+                  <span className="sr-only">a</span>
+                  <span className="min-w-0">{transfer.toName}</span>
+                </div>
+                {transfer.comment && <p className="mt-1 text-xs text-[var(--muted)] [overflow-wrap:anywhere]">{transfer.comment}</p>}
+              </div>
+              <div className="text-right">
+                <span className="block text-sm font-semibold tabular-nums sm:text-base">{currency === 'USD' ? fmtUSD(transfer.amount) : fmtARS(transfer.amount)}</span>
+                <span className="text-xs text-[var(--muted)]">{currency}</span>
+              </div>
+              <div className="relative col-span-2 md:col-span-1" ref={isOpen ? actionGroup : null} onKeyDown={event => {
+                if (event.key !== 'Escape' || !isOpen) return;
+                event.preventDefault();
+                closeActions();
+              }}>
+                <button type="button" ref={isOpen ? actionTrigger : null} className="btn-secondary ml-auto flex min-h-11 gap-2 px-3 py-2 text-xs"
+                  aria-expanded={isOpen} aria-controls={actionId}
+                  aria-label={`Acciones de ${transfer.fromName} a ${transfer.toName}`}
+                  onClick={() => setOpenId(isOpen ? null : transfer.id)}>
+                  <Icon name="more" size={16} /> Acciones
+                </button>
+                <div id={actionId} hidden={!isOpen} className="mt-2 border border-[var(--text)] bg-[var(--surface2)] md:absolute md:right-0 md:top-full md:z-20 md:min-w-48 md:shadow-[var(--card-shadow2)]">
+                  <button type="button" onClick={() => { closeActions(); onEditDate(transfer); }} className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-xs hover:bg-[var(--surface3)]">
+                    <Icon name="calendar" size={17} /> Editar fecha
+                  </button>
+                  <button type="button" onClick={() => { closeActions(); onCancel(transfer.id); }} className="flex min-h-11 w-full items-center gap-2 border-t border-[var(--border)] px-3 text-left text-xs text-income hover:bg-[var(--surface3)]">
+                    <Icon name="undo" size={17} /> Devolver fondos
+                  </button>
+                  <button type="button" onClick={() => { closeActions(); onDelete(transfer.id); }} className="flex min-h-11 w-full items-center gap-2 border-t border-[var(--border)] px-3 text-left text-xs text-expense hover:bg-[var(--surface3)]">
+                    <Icon name="trash" size={17} /> Eliminar registro
+                  </button>
+                </div>
+              </div>
+            </li>;
+          })}
+        </ul>
+      </section>
+    ))}
+  </section>;
+}
+
 function TransfersTab({ accounts, sharedAccounts, onNew }) {
   const requestScope = useRequestScope();
   const [loadError, setLoadError] = useState('');
@@ -1079,16 +1162,16 @@ function TransfersTab({ accounts, sharedAccounts, onNew }) {
       {loadError && <p role="alert" className="text-red-500">{loadError}</p>}
       <div className="card p-3 flex flex-wrap gap-3 items-end">
         <div>
-          <label className="label text-xs">Desde</label>
-          <input type="date" className="input text-xs py-2 w-36" value={dateFrom} onChange={e=>setDateFrom(e.target.value)} />
+          <label htmlFor="movements-from" className="label text-xs">Desde</label>
+          <input id="movements-from" type="date" className="input text-xs py-2 w-36" value={dateFrom} onChange={e=>setDateFrom(e.target.value)} />
         </div>
         <div>
-          <label className="label text-xs">Hasta</label>
-          <input type="date" className="input text-xs py-2 w-36" value={dateTo} onChange={e=>setDateTo(e.target.value)} />
+          <label htmlFor="movements-to" className="label text-xs">Hasta</label>
+          <input id="movements-to" type="date" className="input text-xs py-2 w-36" value={dateTo} onChange={e=>setDateTo(e.target.value)} />
         </div>
         <div>
-          <label className="label text-xs">Cuenta</label>
-          <select className="input text-xs py-2 w-44" value={accountFilter} onChange={e=>setAccFil(e.target.value)}>
+          <label htmlFor="movements-account" className="label text-xs">Cuenta</label>
+          <select id="movements-account" className="input text-xs py-2 w-44" value={accountFilter} onChange={e=>setAccFil(e.target.value)}>
             <option value="">Todas</option>
             {allOptions.map(o => <option key={o.val} value={o.val}>{o.label}</option>)}
           </select>
@@ -1096,10 +1179,10 @@ function TransfersTab({ accounts, sharedAccounts, onNew }) {
         {(dateFrom||dateTo||accountFilter) && (
           <button onClick={()=>{setDateFrom('');setDateTo('');setAccFil('');}} className="btn-secondary text-xs py-2 px-3 self-end">✕ Limpiar</button>
         )}
-        <div className="flex gap-2 ml-auto self-end">
-          <button onClick={exportExcel} disabled={!!generating} className="btn-secondary text-xs py-2 px-3">{generating==='excel'?'...':' Excel'}</button>
-          <button onClick={exportPDF}   disabled={!!generating} className="btn-secondary text-xs py-2 px-3">{generating==='pdf'?'...':' PDF'}</button>
-          <button onClick={onNew} className="btn-primary text-xs py-2 px-3">+ Nueva</button>
+        <div className="flex flex-wrap gap-2 ml-auto self-end">
+          <button onClick={exportExcel} disabled={!!generating} className="btn-secondary text-xs py-2 px-3"><Icon name="download" size={15} />{generating==='excel'?'Generando…':'Excel'}</button>
+          <button onClick={exportPDF}   disabled={!!generating} className="btn-secondary text-xs py-2 px-3"><Icon name="download" size={15} />{generating==='pdf'?'Generando…':'PDF'}</button>
+          <button onClick={onNew} className="btn-primary text-xs py-2 px-3"><Icon name="plus" size={16} /> Nueva transferencia</button>
         </div>
       </div>
 
@@ -1112,66 +1195,8 @@ function TransfersTab({ accounts, sharedAccounts, onNew }) {
           <button onClick={onNew} className="btn-primary text-sm">Nueva Transferencia</button>
         </div>
       ) : (
-        <div className="card overflow-hidden">
-          <div className="px-4 py-2 border-b border-[var(--border)]">
-            <span className="text-xs text-[var(--subtle)] font-mono">{total} transferencias</span>
-          </div>
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="border-b border-[var(--border)]">
-                {['Fecha','Desde','','Hacia','Monto','Comentario',''].map((h,i)=>(
-                  <th key={i} className={`px-3 py-3 text-xs font-display font-semibold text-[var(--subtle)] uppercase ${i===4?'text-right':'text-left'}`}>{h}</th>
-                ))}
-              </tr></thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {transfers.map(t=>(
-                  <tr key={t.id} className="hover:bg-surface3/50 group">
-                    <td className="px-3 py-3 font-mono text-[var(--muted)] text-xs whitespace-nowrap">{formatDate(t.date)}</td>
-                    <td className="px-3 py-3"><div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{backgroundColor:t.fromColor}}/><span className="text-[var(--text2)] text-xs truncate max-w-28">{t.fromName}</span></div></td>
-                    <td className="px-2 py-3 text-[var(--subtle)] text-base">→</td>
-                    <td className="px-3 py-3"><div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{backgroundColor:t.toColor}}/><span className="text-[var(--text2)] text-xs truncate max-w-28">{t.toName}</span></div></td>
-                    <td className="px-3 py-3 text-right font-mono font-bold text-accent-light whitespace-nowrap">
-                      {t.currency==='USD' ? (
-                        <span className="flex items-center justify-end gap-1.5">
-                          <span className="text-xs bg-accent/10 text-accent-light border border-accent/30 px-1.5 py-0.5 rounded-full">USD</span>
-                          {fmtUSD(t.amount)}
-                        </span>
-                      ) : fmtARS(t.amount)}
-                    </td>
-                    <td className="px-3 py-3 text-[var(--subtle)] text-xs whitespace-normal break-words">{t.comment||'—'}</td>
-                    <td className="px-3 py-3 text-center">
-                      <button onClick={()=>setEditDate(t)} className="opacity-100 w-7 h-7 rounded-lg bg-surface3 hover:bg-accent/20 text-[var(--muted)] hover:text-accent-light flex items-center justify-center text-xs mx-auto" title="Editar fecha"><Icon name="wallet" size={16} /></button>
-                      <button onClick={()=>handleCancel(t.id)} className="opacity-100 w-7 h-7 rounded-lg bg-surface3 hover:bg-accent/10 text-[var(--muted)] hover:text-accent-light flex items-center justify-center text-xs mx-auto" title="Cancelar y devolver fondos">↩️</button>
-                      <button onClick={()=>handleDelete(t.id)} className="opacity-100 w-7 h-7 rounded-lg bg-surface3 hover:bg-rose-500/20 text-[var(--muted)] hover:text-rose-400 flex items-center justify-center text-xs mx-auto" title="Eliminar registro"><Icon name="wallet" size={16} /></button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="md:hidden divide-y divide-[var(--border)]">
-            {transfers.map(t=>(
-              <div key={t.id} className="p-4">
-                <div className="flex flex-col sm:flex-row items-start justify-between gap-2 mb-1">
-                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                    <div className="flex items-center gap-1.5 min-w-0"><div className="w-2 h-2 rounded-full flex-shrink-0" style={{backgroundColor:t.fromColor}}/><span className="text-[var(--text2)] text-xs truncate">{t.fromName}</span></div>
-                    <span className="text-[var(--subtle)] text-xs">→</span>
-                    <div className="flex items-center gap-1.5 min-w-0"><div className="w-2 h-2 rounded-full flex-shrink-0" style={{backgroundColor:t.toColor}}/><span className="text-[var(--text2)] text-xs truncate">{t.toName}</span></div>
-                  </div>
-                  <span className="font-mono font-bold text-sm text-accent-light min-w-0 max-w-full [overflow-wrap:anywhere]">
-                    {t.currency==='USD' ? fmtUSD(t.amount) : fmtARS(t.amount)}
-                    {t.currency==='USD' && <span className="ml-1 text-xs bg-accent/10 text-accent-light border border-accent/30 px-1.5 py-0.5 rounded-full">USD</span>}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1 text-xs text-[var(--subtle)] font-mono">{formatDate(t.date)}{t.comment&&<span className="ml-2 not-italic">{t.comment}</span>}</div>
-                  <button onClick={()=>setEditDate(t)} className="w-8 h-8 rounded-lg bg-surface3 hover:bg-accent/20 text-[var(--muted)] hover:text-accent-light flex items-center justify-center text-xs" title="Editar fecha"><Icon name="wallet" size={16} /></button>
-                  <button onClick={()=>handleCancel(t.id)} className="w-8 h-8 rounded-lg bg-surface3 hover:bg-accent/10 text-[var(--muted)] hover:text-accent-light flex items-center justify-center text-xs" title="Cancelar y devolver fondos">↩️</button>
-                  <button onClick={()=>handleDelete(t.id)} className="w-8 h-8 rounded-lg bg-surface3 hover:bg-rose-500/20 text-[var(--muted)] hover:text-rose-400 flex items-center justify-center text-xs"><Icon name="wallet" size={16} /></button>
-                </div>
-              </div>
-            ))}
-          </div>
+        <div className="space-y-3">
+          <TransferTimeline transfers={transfers} total={total} onEditDate={setEditDate} onCancel={handleCancel} onDelete={handleDelete} />
           {pages > 1 && (
             <div className="flex items-center justify-between px-4 py-3 border-t border-[var(--border)] gap-2">
               <span className="text-xs text-[var(--subtle)] font-mono">Pág {page}/{pages}</span>

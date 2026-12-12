@@ -19,6 +19,10 @@ const paths = {
  logout: 'M9 3H3v18h6m5-14 5 5-5 5m-7-5h12',
  arrow: 'M4 12h16m-6-6 6 6-6 6', left: 'm15 6-6 6 6 6', right: 'm9 6 6 6-6 6',
  transactions: 'M4 7h15m-4-4 4 4-4 4 M20 17H5m4-4-4 4 4 4',
+ calendar: 'M3 6h18v15H3z M7 3v6m10-6v6 M3 11h18 M7 15h2m3 0h2',
+ undo: 'M9 8H4m0 0 4-4M4 8l4 4m-4-4h10a6 6 0 1 1 0 12h-3',
+ trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v5m4-5v5',
+ more: 'M4 12h1m6 0h1m6 0h1',
  download: 'M12 3v12m-4-4 4 4 4-4 M4 16v5h16v-5',
  plus: 'M12 5v14M5 12h14', check: 'm5 12 4 4L19 6', search: 'M21 21l-5-5M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14',
 };
