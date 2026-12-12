@@ -10,6 +10,10 @@ import Modal from '../components/ui/Modal';
 
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
+const emptyHistoryFilters = { from: '', to: '', assetId: '', accountId: '', type: '' };
+const noHistoryAccount = 'without-account';
+const byHistoryName = ([, a], [, b]) => a.localeCompare(b, 'es-AR');
+
 function OperationModal({ open, onClose, onSaved, assets, accounts, editing }) {
   const emptyForm = { assetMode: 'existing', assetId: '', assetName: '', currency: 'ARS', accountId: '', type: 'BUY', quantity: '', unitPrice: '', date: localToday(), notes: '' };
   const getDF = () => editing
@@ -226,6 +230,7 @@ export default function InvestmentsPage() {
   const [opModalOpen, setOpModalOpen]     = useState(false);
   const [editingOp, setEditingOp]         = useState(null);
   const [assetsModalOpen, setAssetsModalOpen] = useState(false);
+  const [historyFilters, setHistoryFilters] = useState(emptyHistoryFilters);
 
   const fetchAll = () => {
     const request = requestScope.start();
@@ -238,8 +243,14 @@ export default function InvestmentsPage() {
       api.get('/accounts', { signal: request.signal }),
     ]).then(([boardRes, opsRes, assetsRes, accRes]) => {
       request.check();
+      const nextOperations = (opsRes.data || []).slice().reverse();
       setBoard(boardRes.data || []);
-      setOperations((opsRes.data || []).slice().reverse());
+      setOperations(nextOperations);
+      setHistoryFilters(current => {
+        const assetId = nextOperations.some(operation => operation.assetId === current.assetId) ? current.assetId : '';
+        const accountId = nextOperations.some(operation => (operation.accountId || noHistoryAccount) === current.accountId) ? current.accountId : '';
+        return { ...current, assetId, accountId };
+      });
       setAssets(assetsRes.data || []);
       setAccounts((accRes.data || []).filter(a => a.accountType === 'INVESTMENT'));
       setLoading(false);
@@ -286,6 +297,29 @@ export default function InvestmentsPage() {
   };
 
   if (loading) return <div className="p-8 text-center text-[var(--subtle)]">Cargando...</div>;
+
+  const historyAssets = new Map();
+  const historyAccounts = new Map();
+  for (const operation of operations) {
+    historyAssets.set(operation.assetId, operation.assetName);
+    if (operation.accountId) historyAccounts.set(operation.accountId, operation.accountName || 'Cuenta sin nombre');
+  }
+  const hasUnassignedOperations = operations.some(operation => !operation.accountId);
+  const { from, to, assetId, accountId, type } = historyFilters;
+  const hasHistoryFilters = Object.values(historyFilters).some(Boolean);
+  const invalidHistoryDates = Boolean(from && to && from > to);
+  const visibleOperations = operations.filter(operation => {
+    const date = operation.date?.slice(0, 10);
+    return (!from || (date && date >= from))
+      && (!to || (date && date <= to))
+      && (!assetId || operation.assetId === assetId)
+      && (!accountId || (operation.accountId || noHistoryAccount) === accountId)
+      && (!type || operation.type === type);
+  });
+  const changeHistoryFilter = (event) => {
+    const { name, value } = event.target;
+    setHistoryFilters(current => ({ ...current, [name]: value }));
+  };
 
   return (
     <div className="min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 space-y-5">
@@ -382,17 +416,59 @@ export default function InvestmentsPage() {
       )}
 
       <div>
-        <h2 className="text-sm font-display font-bold text-[var(--text)] mb-2">Historial de operaciones</h2>
+        <h2 id="investment-history-title" className="text-sm font-display font-bold text-[var(--text)] mb-2">Historial de operaciones</h2>
         <div className="card overflow-hidden">
+          <div className="p-3 sm:p-4 border-b border-[var(--border)]">
+            <div role="group" aria-label="Filtros del historial" className="grid grid-cols-2 xl:grid-cols-5 gap-3 text-xs text-[var(--muted)]">
+              <label className="grid min-w-0 gap-1">
+                Fecha desde
+                <input type="date" name="from" className="input min-w-0" value={from} onChange={changeHistoryFilter}
+                  aria-invalid={invalidHistoryDates} aria-describedby={invalidHistoryDates ? 'investment-history-date-error' : undefined} />
+              </label>
+              <label className="grid min-w-0 gap-1">
+                Fecha hasta
+                <input type="date" name="to" className="input min-w-0" value={to} onChange={changeHistoryFilter}
+                  aria-invalid={invalidHistoryDates} aria-describedby={invalidHistoryDates ? 'investment-history-date-error' : undefined} />
+              </label>
+              <label className="grid min-w-0 gap-1">
+                Activo
+                <select name="assetId" className="input" value={assetId} onChange={changeHistoryFilter}>
+                  <option value="">Todos los activos</option>
+                  {[...historyAssets].sort(byHistoryName).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </label>
+              <label className="grid min-w-0 gap-1">
+                Cuenta
+                <select name="accountId" className="input" value={accountId} onChange={changeHistoryFilter}>
+                  <option value="">Todas las cuentas</option>
+                  {hasUnassignedOperations && <option value={noHistoryAccount}>Sin cuenta</option>}
+                  {[...historyAccounts].sort(byHistoryName).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </label>
+              <label className="grid min-w-0 gap-1">
+                Tipo
+                <select name="type" className="input" value={type} onChange={changeHistoryFilter}>
+                  <option value="">Todos los tipos</option>
+                  <option value="BUY">Compra</option>
+                  <option value="SELL">Venta</option>
+                </select>
+              </label>
+            </div>
+            {invalidHistoryDates && <p id="investment-history-date-error" role="alert" className="mt-2 text-xs text-expense">La fecha desde debe ser anterior o igual a la fecha hasta.</p>}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <p role="status" className="text-xs text-[var(--muted)]">{visibleOperations.length} de {operations.length} operaciones</p>
+              {hasHistoryFilters && <button type="button" className="btn-secondary text-xs px-3 py-1" onClick={() => setHistoryFilters(emptyHistoryFilters)}>Limpiar filtros</button>}
+            </div>
+          </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm" aria-labelledby="investment-history-title">
               <thead><tr className="border-b border-[var(--border)]">
                 {['Fecha', 'Activo', 'Cuenta', 'Tipo', 'Cantidad', 'Precio', 'Total', 'Result.', ''].map((h, i) => (
                   <th key={i} className={`px-3 py-2.5 text-xs font-display font-semibold text-[var(--subtle)] uppercase whitespace-nowrap ${i >= 4 && i <= 7 ? 'text-right' : 'text-left'}`}>{h}</th>
                 ))}
               </tr></thead>
               <tbody className="divide-y divide-[var(--border)]">
-                {operations.map(o => (
+                {visibleOperations.map(o => (
                   <tr key={o.id} className="hover:bg-surface3/50">
                     <td className="px-3 py-2.5 text-[var(--muted)] text-xs whitespace-nowrap">{formatDate(o.date)}</td>
                     <td className="px-3 py-2.5 text-[var(--text2)]">{o.assetName}</td>
@@ -412,8 +488,10 @@ export default function InvestmentsPage() {
                     </td>
                   </tr>
                 ))}
-                {operations.length === 0 && (
-                  <tr><td colSpan={9} className="px-3 py-6 text-center text-[var(--subtle)] text-sm">Sin operaciones</td></tr>
+                {visibleOperations.length === 0 && (
+                  <tr><td colSpan={9} className="px-3 py-6 text-center text-[var(--subtle)] text-sm">
+                    {operations.length ? 'No hay operaciones que coincidan con los filtros.' : 'Sin operaciones'}
+                  </td></tr>
                 )}
               </tbody>
             </table>
