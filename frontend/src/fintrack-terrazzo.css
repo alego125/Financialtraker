@@ -306,3 +306,41 @@
   font-family: var(--font-display);
   font-weight: 700;
 }
+
+[data-fintrack-theme="terrazzo"] .fintrack-dialog :is(.input, .btn-primary, .btn-secondary, .btn-danger),
+[data-fintrack-theme="terrazzo"] .auth-screen :is(.input, .card, .btn-primary, .btn-secondary) {
+  border-radius: 0;
+}
+
+[data-fintrack-theme="terrazzo"] .fintrack-dialog :is(.btn-primary, .btn-secondary, .btn-danger) {
+  min-height: 44px;
+}
+
+[data-fintrack-theme="terrazzo"] .fintrack-dialog .input {
+  border-color: var(--field-border);
+}
+
+[data-fintrack-theme="terrazzo"] .fintrack-dialog button[aria-pressed="true"] {
+  color: var(--rail-accent);
+  background: var(--rail-active);
+  border-color: var(--rail-accent);
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main .section-summary {
+  color: var(--summary-ink);
+  background: var(--summary-bg);
+  border: 2px solid var(--text);
+}
+
+[data-fintrack-theme="terrazzo"] .section-summary :is(dt, p) {
+  color: var(--summary-muted);
+}
+
+[data-fintrack-theme="terrazzo"] .auth-screen .card {
+  border: 2px solid var(--text);
+  box-shadow: var(--terrazzo-card-shadow);
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main .bank-kpi {
+  border-radius: 0;
+}

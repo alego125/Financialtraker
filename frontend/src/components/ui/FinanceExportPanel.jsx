@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import Modal from './Modal';
 import { currencyKpiRows } from '../../utils/exportSummary';
 import { useState, useCallback } from 'react';
@@ -110,54 +111,27 @@ Respondé en español, sé específico con los números y directo en los consejo
   const report = buildReport();
 
   return (
-    <Modal open={open} onClose={onClose} title="Exportar reporte" size="xl">
-      {error && <p role="alert" className="text-red-500">{error}</p>}
-    <div className="flex justify-end">
-      <div className="relative w-full max-w-xl bg-surface2 border-l border-[var(--border)] flex flex-col shadow-2xl">
-
-        <div className="flex items-center justify-between px-3 sm:px-5 py-4 border-b border-[var(--border)] flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-accent/20 border border-accent/30 flex items-center justify-center text-lg"></div>
-            <div>
-              <div className="font-display font-bold text-[var(--text)] text-sm">Exportar para IA</div>
-              <div className="text-xs text-[var(--subtle)]">Copiá y pegá en ChatGPT, Gemini o Claude</div>
-            </div>
-          </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-lg bg-surface3 hover:bg-surface3 text-[var(--muted)] hover:text-[var(--text)] flex items-center justify-center text-sm">✕</button>
-        </div>
-
-        <div className="px-5 py-3 border-b border-[var(--border)] flex-shrink-0">
-          <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Reporte listo para pegar en{' '}
-            <a href="https://chat.openai.com" target="_blank" rel="noreferrer" className="text-accent-light hover:underline">ChatGPT</a>,{' '}
-            <a href="https://gemini.google.com" target="_blank" rel="noreferrer" className="text-accent-light hover:underline">Gemini</a> o{' '}
-            <a href="https://claude.ai" target="_blank" rel="noreferrer" className="text-accent-light hover:underline">Claude</a>.
-            Las categorías generales (auto, servicios, etc.) incluyen el desglose por concepto.
-          </p>
-        </div>
-
-        <div className="px-3 sm:px-5 py-3 border-b border-[var(--border)] flex flex-col sm:flex-row flex-wrap gap-2 flex-shrink-0">
-          <button onClick={handleCopy}
-            className={`flex-1 py-2.5 rounded-xl text-sm font-display font-semibold border transition-all flex items-center justify-center gap-2 ${
-              copied
-                ? 'bg-income/20 border-income/40 text-income'
-                : 'bg-accent/20 border-accent/40 text-accent-light hover:bg-accent/30'
-            }`}>
-            {copied ? '✓ ¡Copiado!' : '📋 Copiar al portapapeles'}
-          </button>
-          <button onClick={handleDownload} className="btn-secondary text-sm py-2.5 px-4 flex items-center gap-2">
-            💾 Descargar .txt
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-4">
-          <div className="text-xs text-[var(--subtle)] mb-2 font-display font-semibold uppercase tracking-widest">Vista previa</div>
-          <pre className="text-xs text-[var(--text2)] font-mono leading-relaxed whitespace-pre-wrap break-words min-w-0 bg-surface3 rounded-xl p-4 border border-[var(--border)]">
-            {report}
-          </pre>
-        </div>
+    <Modal open={open} onClose={onClose} title="Exportar reporte" size="xl" flush footer={
+      <div className="flex flex-wrap justify-end gap-2 px-4 py-3 sm:px-5">
+        <button type="button" onClick={handleDownload} className="btn-secondary gap-2 text-xs">
+          <Icon name="download" size={16} /> Descargar .txt
+        </button>
+        <button type="button" onClick={handleCopy} className="btn-primary gap-2 text-xs">
+          <Icon name={copied ? 'check' : 'copy'} size={16} /> {copied ? 'Copiado' : 'Copiar al portapapeles'}
+        </button>
       </div>
-    </div>
+    }>
+      <div className="space-y-3 p-4 sm:p-5">
+        {error && <p role="alert" className="text-sm text-expense">{error}</p>}
+        <p className="text-sm text-[var(--muted)]">
+          Las categorías generales incluyen el desglose por concepto. Podés pegar el texto en{' '}
+          <a href="https://chat.openai.com" target="_blank" rel="noreferrer" className="text-[var(--rail-accent)] underline">ChatGPT</a>,{' '}
+          <a href="https://gemini.google.com" target="_blank" rel="noreferrer" className="text-[var(--rail-accent)] underline">Gemini</a> o{' '}
+          <a href="https://claude.ai" target="_blank" rel="noreferrer" className="text-[var(--rail-accent)] underline">Claude</a>.
+        </p>
+        <h3 className="text-sm font-semibold">Vista previa</h3>
+          <pre className="border border-[var(--border)] bg-surface3 p-3 text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] sm:p-4">{report}</pre>
+      </div>
     </Modal>
   );
 }

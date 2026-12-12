@@ -197,7 +197,7 @@ export default function CalculatorPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* ── Panel filtros ── */}
         <div className="card p-4 sm:p-5 space-y-4">
-          <h2 className="text-sm font-display font-bold text-[var(--text)] uppercase tracking-widest"><Icon name="filter" size={16} className="inline-block mr-2 align-text-bottom" />Filtros</h2>
+          <h2 className="text-sm font-display font-bold text-[var(--text)]"><Icon name="filter" size={16} className="inline-block mr-2 align-text-bottom" />Filtros</h2>
 
           {/* Fuente de datos */}
           {partnerships.length > 0 && (
@@ -343,7 +343,7 @@ export default function CalculatorPage() {
             <>
               {/* Totales */}
               <div className="card p-4 sm:p-5">
-                <h2 className="text-sm font-display font-bold text-[var(--text)] mb-3 uppercase tracking-widest">
+                <h2 className="text-sm font-display font-bold text-[var(--text)] mb-3">
                   <Icon name="chart" size={16} className="inline-block mr-2 align-text-bottom" />Resultado — {result.count} transacciones
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -365,7 +365,7 @@ export default function CalculatorPage() {
               {/* Breakdown por categoría — clickeable */}
               {result.byCategory.length > 0 && (
                 <div className="card p-4 sm:p-5">
-                  <h2 className="text-sm font-display font-bold text-[var(--text)] mb-1 uppercase tracking-widest">
+                  <h2 className="text-sm font-display font-bold text-[var(--text)] mb-1">
                     Desglose por categoría
                   </h2>
                   <p className="text-xs text-[var(--subtle)] mb-3">Hacé clic en una categoría para ver el detalle de transacciones</p>
@@ -395,14 +395,13 @@ export default function CalculatorPage() {
                         </button>
 
                         {expandedCat === cat.name && (
-                          <div className="min-w-0 max-w-full mb-2 mt-1 rounded-lg border border-[var(--border)] overflow-x-auto">
-                            <table className="w-full text-xs">
+                          <div className="min-w-0 max-w-full mb-2 mt-1 border border-[var(--border)]">
+                            <table className="w-full table-fixed text-xs">
                               <thead>
                                 <tr className="bg-surface3 border-b border-[var(--border)]">
-                                  <th className="text-left px-3 py-2 text-[var(--subtle)] font-semibold uppercase tracking-wide">Fecha</th>
-                                  <th className="text-left px-3 py-2 text-[var(--subtle)] font-semibold uppercase tracking-wide">De</th>
-                                  <th className="text-right px-3 py-2 text-[var(--subtle)] font-semibold uppercase tracking-wide">Monto</th>
-                                  <th className="text-left px-3 py-2 text-[var(--subtle)] font-semibold uppercase tracking-wide">Comentario</th>
+                                  <th scope="col" className="w-[29%] px-2 py-2 text-left">Fecha y origen</th>
+                                  <th scope="col" className="px-2 py-2 text-left">Comentario</th>
+                                  <th scope="col" className="w-[31%] px-2 py-2 text-right">Monto</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-[var(--border)]">
@@ -410,17 +409,15 @@ export default function CalculatorPage() {
                                   const isFromPartner = stype === 'partner' ? true : stype === 'mine' ? false : !!tx._fromPartner;
                                   return (
                                     <tr key={tx.id + (tx._fromPartner ? '-p' : '-m')} className="hover:bg-surface3/50 transition-colors">
-                                      <td className="px-3 py-2 font-mono text-[var(--muted)] whitespace-nowrap">{fmtDate(tx.date)}</td>
-                                      <td className="px-3 py-2">
-                                        <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-full ${isFromPartner ? 'bg-blue-500/20 text-accent-light' : 'bg-emerald-500/20 text-emerald-400'}`}>
+                                      <td className="px-2 py-2 text-[var(--muted)]">
+                                        <div>{fmtDate(tx.date)}</div>
+                                        <div className={isFromPartner ? 'text-[var(--transfer-ink)]' : 'text-income'}>
                                           {isFromPartner ? (activePartner?.partner?.name?.split(' ')[0] || 'Partner') : 'Yo'}
-                                        </span>
+                                        </div>
                                       </td>
-                                      <td className={`px-3 py-2 text-right font-mono font-semibold whitespace-nowrap ${tx.type === 'INCOME' ? 'text-income' : 'text-expense'}`}>
+                                      <td className="px-2 py-2 [overflow-wrap:anywhere]">{tx.comment || 'Sin comentario'}</td>
+                                      <td className={`px-2 py-2 text-right font-semibold tabular-nums [overflow-wrap:anywhere] ${tx.type === 'INCOME' ? 'text-income' : 'text-expense'}`}>
                                         {tx.currency === 'USD' ? fmtUSD(tx.amount) : fmtARS(tx.amount)}
-                                      </td>
-                                      <td className="px-3 py-2 text-[var(--muted)] break-words min-w-0">
-                                        {tx.comment || <span className="text-[var(--subtle)] italic">sin comentario</span>}
                                       </td>
                                     </tr>
                                   );

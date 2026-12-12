@@ -50,22 +50,21 @@ export default function ProfilePage() {
       </div>
 
       {/* Avatar card */}
-      <div className="card p-5 flex items-center gap-4">
-        <div className="w-14 h-14 rounded-2xl bg-accent/20 border border-accent/30 flex items-center justify-center text-accent-light font-display font-bold text-2xl flex-shrink-0">
+      <div className="card section-summary flex items-center gap-4 p-4 sm:p-5">
+        <div className="grid size-12 shrink-0 place-items-center border border-[var(--summary-line)] font-semibold text-xl">
           {form.name?.charAt(0).toUpperCase() || '?'}
         </div>
         <div className="min-w-0">
-          <div className="font-display font-bold text-[var(--text)] text-base truncate">{form.name}</div>
-          <div className="text-[var(--muted)] text-sm font-mono truncate">{form.email}</div>
-          <div className="text-xs text-[var(--subtle)] mt-0.5">Miembro de FinancialTracker</div>
+          <div className="font-display font-bold text-base break-words">{form.name}</div>
+          <div className="text-sm text-[var(--summary-muted)] [overflow-wrap:anywhere]">{form.email}</div>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 bg-surface3 p-1 rounded-xl border border-[var(--border)]">
+      <div className="inline-flex border border-[var(--border2)]">
         {[['profile', ' Perfil'], ['password', ' Contraseña']].map(([v, l]) => (
           <button key={v} onClick={() => { setTab(v); clearMessages(); }}
-            className={`flex-1 py-2 rounded-lg text-sm font-display font-semibold transition-all ${tab === v ? 'bg-accent text-[var(--on-primary)]' : 'text-[var(--muted)] hover:text-[var(--text)]'}`}>
+            type="button" aria-pressed={tab === v} className={`min-h-11 px-4 text-sm font-semibold ${tab === v ? 'bg-[var(--rail-active)] text-[var(--rail-accent)]' : 'text-[var(--muted)] hover:text-[var(--text)]'}`}>
             {l}
           </button>
         ))}
@@ -131,7 +130,7 @@ export default function ProfilePage() {
 
       {/* Danger zone */}
       <div className="card p-5 border-rose-500/20">
-        <h2 className="text-sm font-display font-bold text-rose-400 mb-3">Zona de peligro</h2>
+        <h2 className="text-sm font-display font-bold text-expense mb-3">Zona de peligro</h2>
         <button onClick={async () => { try { await logout(); } catch { setError('No se pudo cerrar la sesión. Intentá nuevamente.'); } }}
           className="btn-danger w-full text-sm py-2.5">
           Cerrar sesión en todos los dispositivos

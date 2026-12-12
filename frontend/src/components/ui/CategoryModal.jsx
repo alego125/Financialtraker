@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import api from '../../services/api';
 import Modal from './Modal';
 
@@ -11,6 +11,7 @@ const PRESET_COLORS = [
 const defaultForm = { name: '', type: 'EXPENSE', color: '#7c3aed' };
 
 export default function CategoryModal({ open, onClose, onSaved, category }) {
+  const formId = useId();
   const [form, setForm] = useState(defaultForm);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -45,22 +46,24 @@ export default function CategoryModal({ open, onClose, onSaved, category }) {
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={category ? 'Editar Categoría' : 'Nueva Categoría'} size="sm">
-      {error && <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-2.5 text-sm mb-4">{error}</div>}
-
-      <form onSubmit={handleSubmit} className="space-y-4">
+    <Modal open={open} onClose={onClose} title={category ? 'Editar Categoría' : 'Nueva Categoría'} size="sm" flush footer={<div className="flex flex-wrap justify-end gap-2 px-4 py-3">
+        <button type="button" onClick={onClose} className="btn-secondary">Cancelar</button>
+        <button type="submit" form={formId} disabled={loading} className="btn-primary">{loading ? 'Guardando...' : category ? 'Actualizar' : 'Crear'}</button>
+      </div>}>
+      <form id={formId} onSubmit={handleSubmit} className="space-y-4 p-4">
+        {error && <p role="alert" className="text-sm text-expense">{error}</p>}
         <div>
-          <label className="label">Nombre</label>
-          <input type="text" className="input" placeholder="Ej: Supermercado" value={form.name}
+          <label className="label" htmlFor={`${formId}-name`}>Nombre</label>
+          <input id={`${formId}-name`} type="text" className="input" placeholder="Ej: Supermercado" value={form.name}
             onChange={e => setForm(p => ({ ...p, name: e.target.value }))} required />
         </div>
 
         <div>
           <label className="label">Tipo</label>
-          <div className="grid grid-cols-2 gap-2">
+          <div role="group" aria-label="Tipo de categoría" className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
             {['INCOME', 'EXPENSE'].map(t => (
-              <button key={t} type="button" onClick={() => setForm(p => ({ ...p, type: t }))}
-                className={`py-2.5 rounded-xl text-sm font-display font-semibold border transition-all ${
+              <button key={t} type="button" aria-pressed={form.type === t} onClick={() => setForm(p => ({ ...p, type: t }))}
+                className={`min-h-11 text-sm font-semibold border ${
                   form.type === t
                     ? t === 'INCOME' ? 'bg-income/20 border-income/40 text-income' : 'bg-expense/20 border-expense/40 text-expense'
                     : 'bg-surface3 border-[var(--border2)] text-[var(--muted)]'
@@ -75,24 +78,18 @@ export default function CategoryModal({ open, onClose, onSaved, category }) {
           <label className="label">Color</label>
           <div className="flex flex-wrap gap-2 mb-2">
             {PRESET_COLORS.map(c => (
-              <button key={c} type="button" onClick={() => setForm(p => ({ ...p, color: c }))}
-                className={`w-8 h-8 rounded-lg border-2 transition-all ${form.color === c ? 'border-white scale-110' : 'border-transparent hover:scale-105'}`}
-                style={{ backgroundColor: c }} />
+              <button key={c} type="button" aria-label={`Color ${c}`} aria-pressed={form.color === c} onClick={() => setForm(p => ({ ...p, color: c }))}
+                className={`size-9 border-2 ${form.color === c ? 'border-white scale-110' : 'border-transparent hover:scale-105'}`}
+                style={{ backgroundColor: c, outline: form.color === c ? '2px solid var(--focus-ring)' : undefined }} />
             ))}
           </div>
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-lg border border-[var(--border2)]" style={{ backgroundColor: form.color }} />
-            <input type="color" className="w-full h-9 rounded-lg bg-surface3 border border-[var(--border2)] cursor-pointer px-1"
+            <input type="color" aria-label="Color personalizado" className="w-full h-9 rounded-lg bg-surface3 border border-[var(--border2)] cursor-pointer px-1"
               value={form.color} onChange={e => setForm(p => ({ ...p, color: e.target.value }))} />
           </div>
         </div>
 
-        <div className="flex gap-3 pt-2">
-          <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
-          <button type="submit" disabled={loading} className="btn-primary flex-1">
-            {loading ? 'Guardando...' : category ? 'Actualizar' : 'Crear'}
-          </button>
-        </div>
       </form>
     </Modal>
   );

@@ -495,10 +495,10 @@ export default function ReportPage() {
           <label className="label">Período</label>
           <div className="flex gap-2 flex-wrap mt-1">
             {PRESET_LABELS.map((label, idx) => (
-              <button key={idx} type="button"
+              <button key={idx} type="button" aria-pressed={preset === idx}
                 onClick={() => applyPreset(idx, setPreset, setDateFrom, setDateTo)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                  preset === idx ? 'bg-accent text-[var(--on-primary)] border-accent' : 'bg-surface3 border-[var(--border2)] text-[var(--muted)] hover:text-[var(--text)]'}`}>
+                className={`min-h-11 px-3 text-xs font-semibold border transition-colors ${
+                  preset === idx ? 'bg-[var(--rail-active)] text-[var(--rail-accent)] border-[var(--rail-accent)]' : 'bg-surface3 border-[var(--border2)] text-[var(--muted)] hover:text-[var(--text)]'}`}>
                 {label}
               </button>
             ))}
@@ -518,7 +518,7 @@ export default function ReportPage() {
           </div>
         )}
 
-        <section className="bg-surface3 rounded-xl p-4 text-sm text-[var(--muted)]">
+        <section className="border border-[var(--border)] bg-surface3 p-4 text-sm text-[var(--muted)]">
           <h2 className="font-semibold text-[var(--text2)] mb-2">El informe incluye</h2>
           <ul className="pl-4 space-y-1.5 list-disc">
             <li>Resumen de ingresos, gastos y balance (ARS y USD)</li>
@@ -532,16 +532,16 @@ export default function ReportPage() {
         </section>
 
         {error && (
-          <div role="alert" className="border border-[var(--border)] text-[var(--expense)] rounded-xl px-4 py-3 text-sm">{error}</div>
+          <div role="alert" className="border border-[var(--border)] text-[var(--expense)] px-4 py-3 text-sm">{error}</div>
         )}
 
         {!generated ? (
-          <button onClick={generatePdf} disabled={loading} className="btn-primary w-full py-3">
-            {loading ? 'Generando...' : ' Generar PDF'}
+          <button onClick={generatePdf} disabled={loading} className="btn-primary w-full gap-2 py-3">
+            <Icon name="file" size={17} /> {loading ? 'Generando...' : 'Generar PDF'}
           </button>
         ) : (
           <div className="space-y-3">
-            <div role="status" className="flex items-center gap-2 border border-[var(--border)] text-[var(--income)] rounded-xl px-4 py-3 text-sm font-semibold">
+            <div role="status" className="flex items-center gap-2 border border-[var(--border)] text-[var(--income)] px-4 py-3 text-sm font-semibold">
               <Icon name="check" size={16} /> Informe generado correctamente
             </div>
             <div className="flex flex-col sm:flex-row gap-3">

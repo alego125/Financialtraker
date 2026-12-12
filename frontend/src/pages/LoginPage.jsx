@@ -61,12 +61,9 @@ export default function LoginPage() {
       minHeight:'100vh', display:'flex', alignItems:'center', justifyContent:'center',
       padding:'24px', background:'var(--surface)', position:'relative', overflow:'hidden',
     }}>
-      <div style={{position:'absolute',top:'-80px',right:'-80px',width:'360px',height:'360px',background:'var(--surface3)',borderRadius:'50%',filter:'blur(80px)',opacity:0.6,pointerEvents:'none'}} />
-      <div style={{position:'absolute',bottom:'-60px',left:'-60px',width:'280px',height:'280px',background:'var(--surface3)',borderRadius:'50%',filter:'blur(60px)',opacity:0.4,pointerEvents:'none'}} />
-
       <button aria-label={dark ? "Activar tema claro" : "Activar tema oscuro"} onClick={toggleTheme} style={{
         position:'absolute',top:'20px',right:'20px',width:'44px',height:'44px',
-        borderRadius:'12px',display:'flex',alignItems:'center',justifyContent:'center',
+        borderRadius:0,display:'flex',alignItems:'center',justifyContent:'center',
         background:'var(--surface2)',border:'1.5px solid var(--border2)',
         color:'var(--muted)',fontSize:'18px',cursor:'pointer',zIndex:10,
       }}><Icon name={dark ? "sun" : "moon"} /></button>
@@ -74,7 +71,7 @@ export default function LoginPage() {
       <div style={{position:'relative',width:'100%',maxWidth:'400px'}}>
         <div style={{textAlign:'center',marginBottom:'32px'}}>
           <img src="/pulso.svg" alt="FinancialTracker" style={{
-            width:'64px',height:'64px',borderRadius:'20px',objectFit:'cover',
+            width:'64px',height:'64px',borderRadius:0,objectFit:'cover',
             boxShadow:'var(--card-shadow)',margin:'0 auto 16px',display:'block',
           }} />
           <h1 style={{fontSize:'2rem',color:'var(--text)',margin:'0 0 6px'}}>
@@ -85,10 +82,7 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <div style={{
-          background:'var(--surface2)',border:'1.5px solid var(--border)',
-          borderRadius:'16px',padding:'28px',boxShadow:'var(--card-shadow2)',
-        }}>
+        <div className="card p-5 sm:p-7">
           {/* Error banner */}
           {error && (
             <div role="alert" style={{

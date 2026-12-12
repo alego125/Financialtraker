@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import { createPortal } from 'react-dom';
 import { useEffect, useId, useRef } from 'react';
 
@@ -72,14 +73,14 @@ export default function Modal({ open, onClose, title, children, size = 'md', flu
       }}
     >
       <div
-        ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
+        ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="fintrack-dialog"
         style={{
           position: 'relative',
           width: '100%',
           maxWidth: maxW,
           background: 'var(--surface2)',
-          border: flush ? '2px solid var(--text)' : '1.5px solid var(--border)',
-          borderRadius: flush ? 0 : '16px',
+          border: '2px solid var(--text)',
+          borderRadius: 0,
           boxShadow: 'var(--card-shadow2)',
           maxHeight: 'calc(100dvh - 24px)',
           display: 'flex',
@@ -94,19 +95,19 @@ export default function Modal({ open, onClose, title, children, size = 'md', flu
           padding: '16px', gap: '12px', borderBottom: '1.5px solid var(--border)', flexShrink: 0,
         }}>
           <h2 id={titleId} style={{
-            fontSize: flush ? '1.375rem' : '1rem', fontFamily: flush ? 'var(--font-display)' : 'var(--font-ui)',
+            fontSize: '1.25rem', fontFamily: 'var(--font-display)',
             fontWeight: 700, color: 'var(--text)', margin: 0, minWidth: 0, flex: 1, overflowWrap: 'anywhere',
           }}>{title}</h2>
           <button type="button" aria-label="Cerrar diálogo" onClick={onClose} style={{
-            width: '44px', height: '44px', borderRadius: flush ? 0 : '10px',
+            width: '44px', height: '44px', borderRadius: 0,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: 'var(--surface3)', border: '1px solid var(--border2)',
             color: 'var(--muted)', cursor: 'pointer', fontSize: '0.9rem',
-            transition: 'all 0.15s', flexShrink: 0,
+            transition: 'color 0.15s, border-color 0.15s', flexShrink: 0,
           }}
           onMouseEnter={e => { e.currentTarget.style.color = 'var(--text)'; e.currentTarget.style.borderColor = 'var(--gold)'; }}
           onMouseLeave={e => { e.currentTarget.style.color = 'var(--muted)'; e.currentTarget.style.borderColor = 'var(--border2)'; }}
-          >✕</button>
+          ><Icon name="close" size={18} /></button>
         </div>
         {/* Scrollable body */}
         <div style={{ padding: flush ? 0 : '16px', overflowY: 'auto', flex: 1, minHeight: 0, minWidth: 0 }}>

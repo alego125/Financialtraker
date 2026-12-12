@@ -265,8 +265,17 @@ export default function AnalysisPage() {
 
       {kpis && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <KpiCard label="Balance Total ARS" value={formatCurrency(balanceARS)} sub={balanceScope} color={balanceARS >= 0 ? 'income' : 'expense'} icon="◈" />
-          <KpiCard label="Balance Total USD" value={formatCurrency(balanceUSD, 'USD')} sub={balanceScope} color={balanceUSD >= 0 ? 'income' : 'expense'} icon="◈" />
+          <section className="section-summary col-span-full grid grid-cols-2 gap-3 p-4" aria-label="Balance por moneda">
+            <div className="min-w-0" role="region" aria-label="Balance Total ARS">
+              <p className="text-xs">Balance Total ARS</p>
+              <strong className="text-lg font-semibold tabular-nums [overflow-wrap:anywhere] sm:text-2xl">{formatCurrency(balanceARS)}</strong>
+            </div>
+            <div className="min-w-0 border-l border-[var(--summary-line)] pl-3" role="region" aria-label="Balance Total USD">
+              <p className="text-xs">Balance Total USD</p>
+              <strong className="text-lg font-semibold tabular-nums [overflow-wrap:anywhere] sm:text-2xl">{formatCurrency(balanceUSD, 'USD')}</strong>
+            </div>
+            {balanceScope && <p className="col-span-full text-xs">{balanceScope}</p>}
+          </section>
           <KpiCard label="Ingresos" value={formatCurrency(kpis.income)} color="income" icon="↑" trend={kpis.variation?.income} />
           <KpiCard label="Ingresos USD" value={formatCurrency(kpis.incomeUSD, 'USD')} color="income" icon="↑" trend={kpis.variation?.incomeUSD} />
           <KpiCard label="Gastos ARS" value={formatCurrency(kpis.expense)} color="expense" icon="↓" trend={kpis.variation?.expense} />
@@ -315,10 +324,13 @@ export default function AnalysisPage() {
       {balanceAccounts.length > 0 && (
         <div className="card p-4 sm:p-5">
           <h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Detalle de Cuentas</h2>
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,30%)_minmax(0,30%)] gap-2 border-y border-[var(--border)] bg-surface3 px-2 py-2 text-xs text-[var(--muted)]">
+            <span>Cuenta</span><span className="text-right">Saldo ARS</span><span className="text-right">Saldo USD</span>
+          </div>
           <div className="divide-y divide-[var(--border)]">
             {balanceAccounts.map(a => (
               <button key={a.id} onClick={() => addAccountFilter(a.id)}
-                className="w-full flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 py-2.5 text-left hover:bg-surface3/40 px-2 rounded-lg transition-colors">
+                className="grid w-full grid-cols-[minmax(0,1fr)_minmax(0,30%)_minmax(0,30%)] items-center gap-2 px-2 py-2.5 text-left hover:bg-surface3/40">
                 <span className="min-w-0 flex flex-wrap items-center gap-2 text-sm">
                   <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: a.color }} />
                   {a.name}
@@ -329,17 +341,15 @@ export default function AnalysisPage() {
                     </span>
                   )}
                 </span>
-                <span className="min-w-0 max-w-full sm:text-right font-mono text-sm">
+                <span className="text-right text-xs tabular-nums [overflow-wrap:anywhere] sm:text-sm">
                   {formatCurrency(a.balance)}
-                  {a.balanceUSD !== 0 && (
-                    <span className="ml-2 text-[var(--subtle)]">{formatCurrency(a.balanceUSD, 'USD')}</span>
-                  )}
-                  {a.variationPct !== null && a.variationPct !== undefined && (
-                    <span className={`ml-2 text-xs ${a.variationPct >= 0 ? 'text-income' : 'text-expense'}`}>
-                      {a.variationPct >= 0 ? '▲' : '▼'} {Math.abs(a.variationPct)}%
-                    </span>
+                  {a.variationPct != null && (
+                    <small className={`block ${a.variationPct >= 0 ? 'text-income' : 'text-expense'}`}>
+                      {a.variationPct >= 0 ? '+' : '−'}{Math.abs(a.variationPct)}%
+                    </small>
                   )}
                 </span>
+                <span className="text-right text-xs tabular-nums [overflow-wrap:anywhere] sm:text-sm">{formatCurrency(a.balanceUSD, 'USD')}</span>
               </button>
             ))}
           </div>

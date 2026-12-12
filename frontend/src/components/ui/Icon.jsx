@@ -24,6 +24,8 @@ const paths = {
  edit: 'M12 20h9M4 20l4-1 11-11-3-3L5 16z M14 7l3 3',
  trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v5m4-5v5',
  more: 'M4 12h1m6 0h1m6 0h1',
+ copy: 'M8 8h12v12H8z M16 8V4H4v12h4',
+ reload: 'M20 10a8 8 0 1 0-2 8m2-14v6h-6',
  download: 'M12 3v12m-4-4 4 4 4-4 M4 16v5h16v-5',
  plus: 'M12 5v14M5 12h14', check: 'm5 12 4 4L19 6', search: 'M21 21l-5-5M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14',
 };

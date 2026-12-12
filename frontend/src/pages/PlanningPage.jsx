@@ -1,3 +1,5 @@
+import RowActions from '../components/ui/RowActions';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { useEffect, useState } from 'react';
 import api from '../services/api';
 import { formatCurrency, formatDate } from '../utils/format';
@@ -29,6 +31,7 @@ export default function PlanningPage() {
   const [budgetForm, setBudget] = useState({ categoryId: '', limit: '' });
   const [goalForm, setGoal] = useState(defaultGoal);
   const [rate, setRate] = useState('');
+  const [removal, setRemoval] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [messageText, setMessage] = useState('');
@@ -94,7 +97,7 @@ export default function PlanningPage() {
   }
 
   function remove(text, change) {
-    if (confirm(text)) save(change);
+    setRemoval({ text, change });
   }
 
   const period = history?.month === month ? history : null;
@@ -118,7 +121,7 @@ export default function PlanningPage() {
     {error && !busy && <button className="btn-secondary" onClick={() => { setError(''); setReload(value => value + 1); }}>Volver a cargar</button>}
     {!plan && !error && <div className="overview-loading" role="status" aria-label="Cargando plan" />}
     {plan && <div className="grid gap-4">
-      {period?.charts && budgeted > 0 && <section className="card finance-panel finance-budget-summary">
+      {period?.charts && budgeted > 0 && <section className="card section-summary finance-panel finance-budget-summary">
         <div><h2>{used > budgeted ? 'Exceso del presupuesto mensual' : 'Disponible en el presupuesto mensual'}</h2>
           <strong>{formatCurrency(Math.abs(budgeted - used))}</strong>
           <p>{overLimit > 0 ? `${overLimit} ${overLimit === 1 ? 'categoría supera' : 'categorías superan'} su límite.` : 'Todas las categorías están dentro de su límite.'}</p>
@@ -151,12 +154,12 @@ export default function PlanningPage() {
         {monthBudgets.map(item => {
           const { category, name, spent, usd } = item;
           return <article className="plan-item" key={item.categoryId}>
-            <header><h3>{name}</h3><div className="flex gap-2">
-              {category && <button type="button" className="btn-secondary" disabled={busy} onClick={() => setBudget({ categoryId: item.categoryId, limit: item.limit })}>Editar</button>}
-              <button type="button" className="btn-danger" disabled={busy} onClick={() => remove('¿Eliminar este presupuesto?', {
-                budgets: plan.budgets.filter(entry => entry !== item),
-              })}>Eliminar</button>
-            </div></header>
+            <header><h3>{name}</h3>
+              {!busy && <RowActions name="planning-actions" actions={[
+                ...(category ? [{ label: 'Editar presupuesto', icon: 'edit', action: () => setBudget({ categoryId: item.categoryId, limit: item.limit }) }] : []),
+                { label: 'Eliminar presupuesto', icon: 'trash', danger: true, action: () => remove('¿Eliminar este presupuesto?', { budgets: plan.budgets.filter(entry => entry !== item) }) },
+              ]} />}
+            </header>
             {period?.charts ? <>
               <Progress label={name} budget value={spent} limit={item.limit} />
               {usd > 0 && !plan.exchangeRate && <p className="text-muted text-sm">Falta la cotización para incluir {formatCurrency(usd, 'USD')}.</p>}
@@ -176,15 +179,16 @@ export default function PlanningPage() {
         </form>
         {!plan.goals.length && <p className="text-muted text-sm">Todavía no hay metas.</p>}
         {plan.goals.map(item => <article className="plan-item" key={item.id}>
-          <header><div><h3>{item.name}</h3><small>{formatDate(item.due)}</small></div><div className="flex gap-2">
-            <button type="button" className="btn-secondary" disabled={busy} onClick={() => setGoal(item)}>Editar</button>
-            <button type="button" className="btn-danger" disabled={busy} onClick={() => remove('¿Eliminar esta meta?', {
-              goals: plan.goals.filter(entry => entry.id !== item.id),
-            })}>Eliminar</button>
-          </div></header>
+          <header><div><h3>{item.name}</h3><small>{formatDate(item.due)}</small></div>
+            {!busy && <RowActions name="planning-actions" actions={[
+              { label: 'Editar meta', icon: 'edit', action: () => setGoal(item) },
+              { label: 'Eliminar meta', icon: 'trash', danger: true, action: () => remove('¿Eliminar esta meta?', { goals: plan.goals.filter(entry => entry.id !== item.id) }) },
+            ]} />}
+          </header>
           <Progress label={item.name} value={item.saved} limit={item.target} />
         </article>)}
       </section>
     </div>}
+    {removal && <ConfirmDialog title="Eliminar" onClose={() => setRemoval(null)} onConfirm={() => save(removal.change)}>{removal.text}</ConfirmDialog>}
   </div>;
 }

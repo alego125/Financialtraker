@@ -1,3 +1,4 @@
+import Icon from './Icon';
 import Modal from './Modal';
 import useRequestScope from '../../hooks/useRequestScope';
 import { isCanceled } from '../../utils/requestScope';
@@ -197,67 +198,32 @@ Respondé en español, sé específico con los números y directo en los consejo
   if (!open) return null;
 
   return (
-    <Modal open={open} onClose={onClose} title="Exportar reporte conjunto" size="xl">
-      {error && <p role="alert" className="text-red-500">{error}</p>}
-    <div className="flex justify-end">
-      <div className="relative w-full max-w-xl bg-surface2 border-l border-[var(--border)] flex flex-col shadow-2xl">
-
-        <div className="flex items-center justify-between px-3 sm:px-5 py-4 border-b border-[var(--border)] flex-shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-violet-500/20 border border-violet-500/30 flex items-center justify-center text-lg"></div>
-            <div>
-              <div className="font-display font-bold text-[var(--text)] text-sm">Exportar reporte conjunto</div>
-              <div className="text-xs text-[var(--subtle)]">{me?.name} & {partner?.name} — para analizar con IA</div>
-            </div>
-          </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-lg bg-surface3 hover:bg-surface3 text-[var(--muted)] hover:text-[var(--text)] flex items-center justify-center text-sm">✕</button>
-        </div>
-
-        <div className="px-5 py-3 border-b border-[var(--border)] flex-shrink-0">
-          <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Incluye gastos e ingresos de ambos, transferencias entre cuentas y desglose por concepto en categorías generales. Pegalo en{' '}
-            <a href="https://chat.openai.com" target="_blank" rel="noreferrer" className="text-accent-light hover:underline">ChatGPT</a>,{' '}
-            <a href="https://gemini.google.com" target="_blank" rel="noreferrer" className="text-accent-light hover:underline">Gemini</a> o{' '}
-            <a href="https://claude.ai" target="_blank" rel="noreferrer" className="text-accent-light hover:underline">Claude</a>.
-          </p>
-        </div>
-
-        <div className="px-3 sm:px-5 py-3 border-b border-[var(--border)] flex flex-col sm:flex-row flex-wrap gap-2 flex-shrink-0">
-          <button onClick={handleCopy} disabled={loading || !report}
-            className={`flex-1 py-2.5 rounded-xl text-sm font-display font-semibold border transition-all flex items-center justify-center gap-2 disabled:opacity-40 ${
-              copied ? 'bg-income/20 border-income/40 text-income'
-                     : 'bg-violet-500/20 border-violet-500/40 text-violet-300 hover:bg-violet-500/30'
-            }`}>
-            {copied ? '✓ ¡Copiado!' : '📋 Copiar al portapapeles'}
-          </button>
-          <button onClick={handleDownload} disabled={loading || !report}
-            className="btn-secondary text-sm py-2.5 px-4 flex items-center gap-2 disabled:opacity-40">
-            💾 Descargar .txt
-          </button>
-          <button onClick={() => { setReport(''); buildReport(); }}
-            disabled={loading}
-            className="btn-secondary text-sm py-2.5 px-3 disabled:opacity-40">
-            🔄
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-4">
-          {loading ? (
-            <div className="flex flex-col items-center justify-center gap-3 text-[var(--subtle)]">
-              <div className="text-3xl animate-pulse"></div>
-              <div className="text-sm">Generando reporte...</div>
-            </div>
-          ) : (
-            <>
-              <div className="text-xs text-[var(--subtle)] mb-2 font-display font-semibold uppercase tracking-widest">Vista previa</div>
-              <pre className="text-xs text-[var(--text2)] font-mono leading-relaxed whitespace-pre-wrap break-words min-w-0 bg-surface3 rounded-xl p-4 border border-[var(--border)]">
-                {report}
-              </pre>
-            </>
-          )}
-        </div>
+    <Modal open={open} onClose={onClose} title="Exportar reporte conjunto" size="xl" flush footer={
+      <div className="flex flex-wrap justify-end gap-2 px-4 py-3 sm:px-5">
+        <button type="button" onClick={() => { setReport(''); buildReport(); }} disabled={loading} className="btn-secondary gap-2 text-xs">
+          <Icon name="reload" size={16} /> Regenerar
+        </button>
+        <button type="button" onClick={handleDownload} disabled={loading || !report} className="btn-secondary gap-2 text-xs">
+          <Icon name="download" size={16} /> Descargar .txt
+        </button>
+        <button type="button" onClick={handleCopy} disabled={loading || !report} className="btn-primary gap-2 text-xs">
+          <Icon name={copied ? 'check' : 'copy'} size={16} /> {copied ? 'Copiado' : 'Copiar al portapapeles'}
+        </button>
       </div>
-    </div>
+    }>
+      <div className="space-y-3 p-4 sm:p-5">
+        {error && <p role="alert" className="text-sm text-expense">{error}</p>}
+        <p className="text-sm text-[var(--muted)]">
+          Incluye ingresos y gastos de ambos, transferencias entre cuentas y el desglose por concepto. Podés pegar el texto en{' '}
+          <a href="https://chat.openai.com" target="_blank" rel="noreferrer" className="text-[var(--rail-accent)] underline">ChatGPT</a>,{' '}
+          <a href="https://gemini.google.com" target="_blank" rel="noreferrer" className="text-[var(--rail-accent)] underline">Gemini</a> o{' '}
+          <a href="https://claude.ai" target="_blank" rel="noreferrer" className="text-[var(--rail-accent)] underline">Claude</a>.
+        </p>
+        <h3 className="text-sm font-semibold">Vista previa</h3>
+        {loading ? <p role="status" className="text-sm text-[var(--muted)]">Generando reporte…</p> : (
+          <pre className="border border-[var(--border)] bg-surface3 p-3 text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] sm:p-4">{report}</pre>
+        )}
+      </div>
     </Modal>
   );
 }

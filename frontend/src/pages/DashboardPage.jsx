@@ -13,7 +13,8 @@ import { generatePDF } from '../utils/pdfExport';
 import { generateExcel } from '../utils/excelExport';
 import KpiCard from '../components/ui/KpiCard';
 import DashboardFilters from '../components/ui/DashboardFilters';
-import TransactionTable from '../components/ui/TransactionTable';
+import TransactionLedger from '../components/ui/TransactionLedger';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import TransactionModal from '../components/ui/TransactionModal';
 import FinanceExportPanel from '../components/ui/FinanceExportPanel';
 import { OverviewCharts, OverviewSpending } from '../components/charts/OverviewCharts';
@@ -44,6 +45,7 @@ export default function DashboardPage() {
   const [sortOrder, setSortOrder]   = useState('desc');
   const [loading, setLoading]       = useState(true);
   const [txModal, setTxModal]       = useState({ open:false, tx:null });
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [exportPanel, setExportPanel] = useState(false);
   const [generating, setGenerating] = useState(false);
   const requestScope = useRequestScope();
@@ -206,21 +208,11 @@ export default function DashboardPage() {
       )}
 
       <div>
-        <h2 className="text-sm font-display font-bold text-[var(--text)] mb-3">Transacciones</h2>
-        <TransactionTable
-          data={transactions}
-          pagination={null}
+        <TransactionLedger title="Transacciones" data={transactions}
           onSort={(f,o) => { setSortBy(f); setSortOrder(o); }}
           sortBy={sortBy} sortOrder={sortOrder}
           onEdit={tx => setTxModal({open:true,tx})}
-          onDelete={async tx => {
-            if(confirm('¿Eliminar?')) {
-              await api.delete(`/transactions/${tx.id}`);
-              fetchDashboard();
-              setTxs([]);
-              fetchTxPage(1, true);
-            }
-          }}
+          onDelete={setDeleteTarget}
         />
         {/* Sentinel scroll infinito */}
         <div ref={loaderRef} className="py-4 text-center text-xs text-[var(--subtle)]">
@@ -229,7 +221,13 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <TransactionModal open={txModal.open} transaction={txModal.tx}
+      {deleteTarget && <ConfirmDialog title="Eliminar movimiento" onClose={() => setDeleteTarget(null)} onConfirm={async () => {
+        await api.delete(`/transactions/${deleteTarget.id}`);
+        fetchDashboard();
+        setTxs([]);
+        fetchTxPage(1, true);
+      }}>¿Querés eliminar este movimiento?</ConfirmDialog>}
+      <TransactionModal ledgerLayout open={txModal.open} transaction={txModal.tx}
         onClose={()=>setTxModal({open:false,tx:null})} onSaved={()=>{ fetchDashboard(); setTxs([]); fetchTxPage(1, true); }} />
       <FinanceExportPanel
         open={exportPanel}

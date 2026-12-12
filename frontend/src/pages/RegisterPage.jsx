@@ -24,19 +24,15 @@ export default function RegisterPage() {
 
   return (
     <div className="auth-screen min-h-screen bg-surface flex items-center justify-center p-4">
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/4 right-1/3 w-72 sm:w-96 h-72 sm:h-96 bg-accent/5 rounded-full blur-3xl" />
-      </div>
-
       <div className="relative w-full max-w-sm">
         <div className="text-center mb-8">
-          <img src="/pulso.svg" alt="FinancialTracker" className="w-16 h-16 rounded-2xl object-cover mb-4 shadow-lg shadow-accent/30 mx-auto block" />
+          <img src="/pulso.svg" alt="FinancialTracker" className="w-16 h-16 object-cover mb-4 mx-auto block" />
           <h1 className="text-2xl sm:text-3xl font-display font-bold text-[var(--text)]">Crear Cuenta</h1>
           <p className="text-[var(--muted)] mt-1 text-sm">Comenzá a trackear tus finanzas</p>
         </div>
 
         <div className="card p-5 sm:p-7">
-          {error && <div role="alert" className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-3 text-sm mb-5">{error}</div>}
+          {error && <div role="alert" className="bg-rose-500/10 border border-rose-500/30 text-rose-400 px-4 py-3 text-sm mb-5">{error}</div>}
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="label">Nombre</label>

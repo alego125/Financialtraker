@@ -1,10 +1,11 @@
+import TransactionLedger from '../components/ui/TransactionLedger';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
 import { getCompleteResponse } from '../utils/pagination';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../services/api';
-import { formatCurrency, formatDate } from '../utils/format';
+import { formatCurrency } from '../utils/format';
 import KpiCard from '../components/ui/KpiCard';
 import { MonthlyLineChart, CategoryBarChart, ExpensePieChart, StackedBarChart } from '../components/charts/Charts';
 
@@ -170,7 +171,6 @@ export default function PartnerViewPage() {
       value: c.value ?? c.amount ?? 0,
     })),
   };
-  const PT        = { EFECTIVO:' Ef.', DEBITO:' Déb.', CREDITO:' Cré.', TRANSFERENCIA:' Tr.' };
   const typeBadge = { INVESTMENT:'', CREDIT:'' };
 
   return (
@@ -341,79 +341,11 @@ export default function PartnerViewPage() {
 
       {/* Transacciones con scroll infinito */}
       <div>
-        <h2 className="text-sm font-display font-bold text-[var(--text)] mb-3">Transacciones de {partner.name}</h2>
-
         {txLoading && transactions.length === 0 ? (
-          <div className="text-center py-10 text-[var(--subtle)] text-sm">Cargando...</div>
-        ) : transactions.length === 0 ? (
-          <div className="card p-8 text-center">
-            <div className="text-3xl mb-2">📭</div>
-            <div className="text-[var(--muted)] text-sm">Sin transacciones para el período seleccionado</div>
-          </div>
+          <p className="py-10 text-center text-sm text-[var(--muted)]">Cargando...</p>
         ) : (
-          <div className="card overflow-hidden">
-            {/* Desktop */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead><tr className="border-b border-[var(--border)]">
-                  {['Fecha','Tipo','Categoría','Cuenta','Pago','Comentario','Monto'].map((h,i)=>(
-                    <th key={i} className={`px-3 py-3 text-xs font-display font-semibold text-[var(--subtle)] uppercase ${i===6?'text-right':'text-left'}`}>{h}</th>
-                  ))}
-                </tr></thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {transactions.map(tx=>(
-                    <tr key={tx.id} className="hover:bg-surface3/50 transition-colors">
-                      <td className="px-3 py-3 font-mono text-[var(--muted)] text-xs whitespace-nowrap">{formatDate(tx.date)}</td>
-                      <td className="px-3 py-3">
-                        {tx.isReimbursement
-                          ? <span className="inline-flex items-center gap-1 text-xs font-display font-semibold px-2 py-0.5 rounded-full bg-blue-500/20 border border-blue-500/30 text-blue-300">↩ Reembolso</span>
-                          : <span className={tx.type==='INCOME'?'badge-income':'badge-expense'}>{tx.type==='INCOME'?'↑ Ingreso':'↓ Gasto'}</span>
-                        }
-                      </td>
-                      <td className="px-3 py-3">
-                        <span className="flex items-center gap-1">
-                          {tx.category?.color&&<span className="w-2 h-2 rounded-full flex-shrink-0" style={{backgroundColor:tx.category.color}}/>}
-                          <span className="text-[var(--text2)] text-xs truncate max-w-24">{tx.category?.name||'—'}</span>
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-xs">
-                        {tx.sharedAccount ? <span className="text-violet-400 truncate max-w-20 block">{tx.sharedAccount.name} </span>
-                        : tx.account ? <span className="text-[var(--text2)] truncate max-w-20 block">{tx.account.name}</span>
-                        : <span className="text-[var(--subtle)]">—</span>}
-                      </td>
-                      <td className="px-3 py-3 text-xs text-[var(--muted)] whitespace-nowrap">{tx.paymentType?PT[tx.paymentType]:'—'}</td>
-                      <td className="px-3 py-3 text-[var(--muted)] text-xs truncate max-w-28">{tx.comment||'—'}</td>
-                      <td className={`px-3 py-3 text-right font-mono font-semibold text-sm whitespace-nowrap ${tx.type==='INCOME'?'text-income':'text-expense'}`}>
-                        {tx.type==='INCOME'?'+':'-'}{formatCurrency(tx.amount)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {/* Mobile */}
-            <div className="md:hidden divide-y divide-[var(--border)]">
-              {transactions.map(tx=>(
-                <div key={tx.id} className="p-4">
-                  <div className="flex flex-col sm:flex-row items-start justify-between gap-2 mb-1">
-                    {tx.isReimbursement
-                      ? <span className="inline-flex items-center gap-1 text-xs font-display font-semibold px-2 py-0.5 rounded-full bg-blue-500/20 border border-blue-500/30 text-blue-300">↩ Reimb.</span>
-                      : <span className={tx.type==='INCOME'?'badge-income':'badge-expense'}>{tx.type==='INCOME'?'↑ Ing':'↓ Gst'}</span>
-                    }
-                    <span className={`font-mono font-bold text-sm min-w-0 max-w-full [overflow-wrap:anywhere] ${tx.isReimbursement?'text-blue-300':tx.type==='INCOME'?'text-income':'text-expense'}`}>
-                      {tx.type==='INCOME'?'+':'-'}{formatCurrency(tx.amount)}
-                    </span>
-                  </div>
-                  <div className="text-xs text-[var(--subtle)] space-y-0.5">
-                    <div className="font-mono">{formatDate(tx.date)}</div>
-                    {tx.category&&<div className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full" style={{backgroundColor:tx.category.color}}/>{tx.category.name}</div>}
-                    {(tx.account||tx.sharedAccount)&&<div>{(tx.account||tx.sharedAccount)?.name}{tx.sharedAccount&&' '}</div>}
-                    {tx.comment&&<div>{tx.comment}</div>}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <TransactionLedger title={`Transacciones de ${partner.name}`} data={transactions}
+            emptyMessage="Sin transacciones para el período seleccionado" />
         )}
 
         {/* Sentinel scroll infinito — fuera del card */}

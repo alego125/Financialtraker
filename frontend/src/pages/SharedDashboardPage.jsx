@@ -1,3 +1,5 @@
+import TransactionLedger from '../components/ui/TransactionLedger';
+import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
@@ -5,7 +7,7 @@ import { getCompleteResponse } from '../utils/pagination';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../services/api';
-import { formatCurrency, formatDate } from '../utils/format';
+import { formatCurrency } from '../utils/format';
 import KpiCard from '../components/ui/KpiCard';
 import TransactionModal from '../components/ui/TransactionModal';
 import SharedFinanceExportPanel from '../components/ui/SharedFinanceExportPanel';
@@ -16,7 +18,6 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsive
 const INFINITE_LIMIT = 20;
 const fmtMonth = m => { if(!m)return''; const [y,mo]=m.split('-'); return new Date(parseInt(y),parseInt(mo)-1,1).toLocaleDateString('es-AR',{month:'short',year:'2-digit'}); };
 const ttStyle  = { backgroundColor:'var(--surface2)', border:'1px solid var(--border)', borderRadius:'12px', color:'var(--text)', fontSize:'12px' };
-const PT       = { EFECTIVO:' Ef.', DEBITO:' Déb.', CREDITO:' Cré.', TRANSFERENCIA:' Tr.' };
 const fmtARS   = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS'}).format(v||0);
 const fmtUSD   = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'USD'}).format(v||0);
 const currentMonth = () => { const n=new Date(); return `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}`; };
@@ -35,6 +36,7 @@ export default function SharedDashboardPage() {
   const requestRef = useRef(null);
   const loaderRef = useRef(null);
   const [error, setError]           = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [txModal, setTxModal]       = useState({ open:false, tx:null });
   const [exportPanel, setExportPanel] = useState(false);
   const [viewMode, setView]         = useState('combined');
@@ -319,20 +321,20 @@ export default function SharedDashboardPage() {
       </div>
 
       {/* Combined totals */}
-      <div className="card p-4 border-violet-500/20 bg-violet-500/5">
-        <h2 className="text-xs font-display font-semibold text-violet-400 uppercase tracking-widest mb-3">Totales Combinados</h2>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-around gap-3 sm:gap-2 flex-wrap">
+      <div className="card section-summary p-4">
+        <h2 className="text-lg font-display font-semibold mb-3">Totales combinados</h2>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
           {[
-            ['Ingresos ARS', formatCurrency(combined.totalIncome),  'text-income'],
-            ['Gastos ARS',   formatCurrency(combined.totalExpense), 'text-expense'],
-            ['Balance ARS',     formatCurrency(combined.balance),      combined.balance>=0?'text-income':'text-expense'],
-            ['Ingresos USD', formatCurrency(combined.totalIncomeUSD, 'USD'), 'text-income'],
-            ['Gastos USD', formatCurrency(combined.totalExpenseUSD, 'USD'), 'text-expense'],
-            ['Balance USD', formatCurrency(combined.balanceUSD, 'USD'), combined.balanceUSD >= 0 ? 'text-income' : 'text-expense'],
-          ].map(([label,value,cls])=>(
-            <div key={label} className="min-w-0 flex flex-wrap gap-2 items-center justify-between sm:flex-col sm:items-center sm:text-center sm:px-4">
-              <span className="text-xs text-[var(--subtle)]">{label}</span>
-              <span className={`text-sm sm:text-lg font-display font-bold font-mono ${cls}`}>{value}</span>
+            ['Ingresos ARS', formatCurrency(combined.totalIncome)],
+            ['Gastos ARS',   formatCurrency(combined.totalExpense)],
+            ['Balance ARS',     formatCurrency(combined.balance)],
+            ['Ingresos USD', formatCurrency(combined.totalIncomeUSD, 'USD')],
+            ['Gastos USD', formatCurrency(combined.totalExpenseUSD, 'USD')],
+            ['Balance USD', formatCurrency(combined.balanceUSD, 'USD')],
+          ].map(([label,value])=>(
+            <div key={label} className="min-w-0 border-t border-[var(--summary-line)] pt-2">
+              <span className="block text-xs text-[var(--summary-muted)]">{label}</span>
+              <span className="text-sm font-semibold tabular-nums [overflow-wrap:anywhere] sm:text-lg">{value}</span>
             </div>
           ))}
         </div>
@@ -606,98 +608,10 @@ export default function SharedDashboardPage() {
           </div>
         </div>
 
-        <div className="card overflow-hidden">
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead><tr className="border-b border-[var(--border)]">
-                {['Fecha','Usuario','Tipo','Categoría','Cuenta','Pago','Comentario','Monto',''].map((h,i)=>(
-                  <th key={i} className={`px-3 py-3 text-xs font-display font-semibold text-[var(--subtle)] uppercase ${i===7?'text-right':i===8?'text-center':'text-left'}`}>{h}</th>
-                ))}
-              </tr></thead>
-              <tbody className="divide-y divide-[var(--border)]">
-                {displayed.length===0 && <tr><td colSpan={9} className="text-center py-10 text-[var(--subtle)] text-sm">Sin transacciones</td></tr>}
-                {displayed.map(tx=>{
-                  const isMe=tx._owner==='me';
-                  return (
-                    <tr key={tx.id+tx._owner} className="hover:bg-surface3/50 transition-colors group">
-                      <td className="px-3 py-3 font-mono text-[var(--muted)] text-xs whitespace-nowrap">{formatDate(tx.date)}</td>
-                      <td className="px-3 py-3">
-                        <span className={`text-xs font-display font-semibold px-2 py-0.5 rounded-full ${isMe?'bg-emerald-500/20 text-emerald-400':'bg-blue-500/20 text-accent-light'}`}>
-                          {isMe?me.name:partner.name}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3">
-                        {tx.isReimbursement
-                          ? <span className="inline-flex items-center gap-1 text-xs font-display font-semibold px-2 py-0.5 rounded-full bg-blue-500/20 border border-blue-500/30 text-blue-300">↩ Reembolso</span>
-                          : <span className={tx.type==='INCOME'?'badge-income':'badge-expense'}>{tx.type==='INCOME'?'↑ Ingreso':'↓ Gasto'}</span>
-                        }
-                      </td>
-                      <td className="px-3 py-3">
-                        <span className="flex items-center gap-1">
-                          {tx.category?.color&&<span className="w-2 h-2 rounded-full flex-shrink-0" style={{backgroundColor:tx.category.color}}/>}
-                          <span className="text-[var(--text2)] text-xs truncate max-w-20">{tx.category?.name||'—'}</span>
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-xs">
-                        {tx.sharedAccount?<span className="text-violet-400 truncate max-w-20 block">{tx.sharedAccount.name} </span>
-                        :tx.account?<span className="text-[var(--text2)] truncate max-w-20 block">{tx.account.name}</span>
-                        :<span className="text-[var(--subtle)]">—</span>}
-                      </td>
-                      <td className="px-3 py-3 text-xs text-[var(--muted)] whitespace-nowrap">{tx.paymentType?PT[tx.paymentType]:'—'}</td>
-                      <td className="px-3 py-3 text-[var(--muted)] text-xs truncate max-w-24">{tx.comment||'—'}</td>
-                      <td className={`px-3 py-3 text-right font-mono font-semibold text-sm whitespace-nowrap ${tx.type==='INCOME'?'text-income':'text-expense'}`}>
-                        {tx.type==='INCOME'?'+':'-'}{formatCurrency(tx.amount)}
-                      </td>
-                      <td className="px-3 py-3 text-center">
-                        {isMe?(
-                          <div className="flex items-center justify-center gap-1 opacity-100 transition-opacity">
-                            <button onClick={()=>setTxModal({open:true,tx})} className="w-7 h-7 rounded-lg bg-surface3 hover:bg-accent/20 text-[var(--muted)] hover:text-accent-light flex items-center justify-center text-xs"><Icon name="wallet" size={30} /></button>
-                            <button onClick={async()=>{if(confirm('¿Eliminar?')){await api.delete(`/transactions/${tx.id}`);setTx([]);setPage(1);setHasMore(true);fetchAll(1);}}} className="w-7 h-7 rounded-lg bg-surface3 hover:bg-rose-500/20 text-[var(--muted)] hover:text-rose-400 flex items-center justify-center text-xs"><Icon name="wallet" size={30} /></button>
-                          </div>
-                        ):<span className="text-xs text-[var(--subtle)]">👁️</span>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="md:hidden divide-y divide-[var(--border)]">
-            {displayed.length===0&&<div className="text-center py-10 text-[var(--subtle)] text-sm">Sin transacciones</div>}
-            {displayed.map(tx=>{
-              const isMe=tx._owner==='me';
-              return (
-                <div key={tx.id+tx._owner} className="p-4">
-                  <div className="flex flex-col sm:flex-row items-start justify-between gap-2 mb-2">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className={`text-xs font-display font-semibold px-2 py-0.5 rounded-full ${isMe?'bg-emerald-500/20 text-emerald-400':'bg-blue-500/20 text-accent-light'}`}>{isMe?me.name:partner.name}</span>
-                      {tx.isReimbursement
-                        ? <span className="inline-flex items-center gap-1 text-xs font-display font-semibold px-2 py-0.5 rounded-full bg-blue-500/20 border border-blue-500/30 text-blue-300">↩ Reimb.</span>
-                        : <span className={tx.type==='INCOME'?'badge-income':'badge-expense'}>{tx.type==='INCOME'?'↑ Ing':'↓ Gst'}</span>
-                      }
-                    </div>
-                    <span className={`font-mono font-bold text-sm min-w-0 max-w-full [overflow-wrap:anywhere] ${tx.type==='INCOME'?'text-income':'text-expense'}`}>{tx.type==='INCOME'?'+':'-'}{formatCurrency(tx.amount)}</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-xs text-[var(--subtle)] space-y-0.5">
-                      <div className="font-mono">{formatDate(tx.date)}</div>
-                      {tx.category&&<div className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full" style={{backgroundColor:tx.category.color}}/>{tx.category.name}</div>}
-                      {(tx.account||tx.sharedAccount)&&<div>{(tx.account||tx.sharedAccount)?.name}{tx.sharedAccount&&' '}</div>}
-                    </div>
-                    {isMe&&(
-                      <div className="flex gap-2 flex-shrink-0">
-                        <button onClick={()=>setTxModal({open:true,tx})} className="w-8 h-8 rounded-lg bg-surface3 hover:bg-accent/20 text-[var(--muted)] hover:text-accent-light flex items-center justify-center text-xs"><Icon name="wallet" size={30} /></button>
-                        <button onClick={async()=>{if(confirm('¿Eliminar?')){await api.delete(`/transactions/${tx.id}`);setTx([]);setPage(1);setHasMore(true);fetchAll(1);}}} className="w-8 h-8 rounded-lg bg-surface3 hover:bg-rose-500/20 text-[var(--muted)] hover:text-rose-400 flex items-center justify-center text-xs"><Icon name="wallet" size={30} /></button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-        </div>
+        <TransactionLedger title="Movimientos compartidos" data={displayed}
+          getOwner={tx => tx._owner === 'me' ? me.name : partner.name}
+          canEdit={tx => tx._owner === 'me'}
+          onEdit={tx => setTxModal({ open: true, tx })} onDelete={setDeleteTarget} />
         {/* Sentinel scroll infinito — fuera del card para que el IntersectionObserver detecte el viewport */}
         <div ref={loaderRef} className="py-4 text-center text-xs text-[var(--subtle)]">
           {loadingMore && 'Cargando más...'}
@@ -705,7 +619,11 @@ export default function SharedDashboardPage() {
         </div>
       </div>
 
-      <TransactionModal open={txModal.open} transaction={txModal.tx}
+      {deleteTarget && <ConfirmDialog title="Eliminar movimiento" onClose={() => setDeleteTarget(null)} onConfirm={async () => {
+        await api.delete(`/transactions/${deleteTarget.id}`);
+        setTx([]); setPage(1); setHasMore(true); fetchAll(1);
+      }}>¿Querés eliminar este movimiento?</ConfirmDialog>}
+      <TransactionModal ledgerLayout open={txModal.open} transaction={txModal.tx}
         onClose={()=>setTxModal({open:false,tx:null})}
         onSaved={()=>{setTx([]);setPage(1);setHasMore(true);fetchAll(1);}} />
       <SharedFinanceExportPanel
