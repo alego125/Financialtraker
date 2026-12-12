@@ -1,5 +1,5 @@
 import Icon from './Icon';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId } from 'react';
 import api from '../../services/api';
 import Modal from './Modal';
 import MiniCalculatorModal from './MiniCalculatorModal';
@@ -13,7 +13,8 @@ const getDefaultForm = () => ({
   paymentType: '', currency: 'ARS', isReimbursement: false,
 });
 
-export default function TransactionModal({ open, onClose, onSaved, transaction }) {
+export default function TransactionModal({ open, onClose, onSaved, transaction, ledgerLayout = false }) {
+  const formId = useId();
   const [form, setForm]             = useState(getDefaultForm);
   const [categories, setCategories] = useState([]);
   const [accounts, setAccounts]     = useState([]);
@@ -112,10 +113,21 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
 
   const typeLabel = { REGULAR: '', INVESTMENT: ' ', CREDIT: ' ' };
 
+  const formActions = (
+    <div className={`flex flex-wrap gap-3 ${ledgerLayout ? 'justify-end px-4 py-3 sm:px-5' : 'pt-2'}`}>
+      <button type="button" onClick={onClose} className={`btn-secondary ${ledgerLayout ? 'rounded-none' : 'flex-1'}`}>Cancelar</button>
+      <button type="submit" form={formId} disabled={loading} className={`btn-primary ${ledgerLayout ? 'rounded-none' : 'flex-1'}`}>
+        {loading ? 'Guardando...' : transaction ? 'Actualizar' : 'Crear'}
+      </button>
+    </div>
+  );
+
   return (
-    <Modal open={open} onClose={onClose} title={transaction ? 'Editar Transacción' : 'Nueva Transacción'}>
+    <Modal open={open} onClose={onClose} title={transaction ? 'Editar Transacción' : 'Nueva Transacción'}
+      flush={ledgerLayout} size={ledgerLayout ? 'lg' : 'md'} footer={ledgerLayout ? formActions : undefined}>
+      <div className={ledgerLayout ? 'p-4 sm:p-5 [&_.input]:rounded-none [&_.input]:border-[var(--field-border)] [&_button]:rounded-none [&_button[aria-pressed=true]]:border-[var(--rail-accent)] [&_button[aria-pressed=true]]:bg-[var(--rail-active)] [&_button[aria-pressed=true]]:text-[var(--rail-accent)]' : undefined}>
       {error && (
-        <div className={`rounded-xl px-4 py-2.5 text-sm mb-4 border ${
+        <div role="alert" className={`rounded-xl px-4 py-2.5 text-sm mb-4 border ${
           isBalanceError
             ? 'bg-yellow-500/10 border-yellow-500/30 text-yellow-400'
             : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
@@ -124,14 +136,14 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
           {error}
         </div>
       )}
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
 
         {/* Type toggle */}
-        <div>
-          <label className="label">Tipo</label>
-          <div className="grid grid-cols-2 gap-2">
+        <div className={ledgerLayout ? 'border border-[var(--border)] bg-surface3 p-3' : undefined}>
+          <span className="label" id={`${formId}-type`}>Tipo</span>
+          <div role="group" aria-labelledby={`${formId}-type`} className={ledgerLayout ? 'grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2' : 'grid grid-cols-2 gap-2'}>
             {['INCOME','EXPENSE'].map(t => (
-              <button key={t} type="button" onClick={() => set('type', t)}
+              <button key={t} type="button" aria-pressed={form.type === t} onClick={() => set('type', t)}
                 className={`py-2.5 rounded-xl text-sm font-display font-semibold border transition-all ${
                   form.type === t
                     ? t === 'INCOME' ? 'bg-income/20 border-income/40 text-income' : 'bg-expense/20 border-expense/40 text-expense'
@@ -141,7 +153,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
           </div>
           {/* Reimbursement toggle — only for INCOME */}
           {form.type === 'INCOME' && (
-            <button type="button" onClick={() => set('isReimbursement', !form.isReimbursement)}
+            <button type="button" aria-pressed={form.isReimbursement} onClick={() => set('isReimbursement', !form.isReimbursement)}
               className={`mt-2 w-full py-2 rounded-xl text-xs font-display font-semibold border transition-all flex items-center justify-center gap-2 ${
                 form.isReimbursement
                   ? 'bg-blue-500/20 border-blue-500/40 text-blue-300'
@@ -156,16 +168,16 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
         {/* Amount + Currency + Date */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="col-span-1">
-            <label className="label">Moneda</label>
-            <select className="input" value={form.currency} onChange={e => set('currency', e.target.value)}>
+            <label htmlFor={`${formId}-currency`} className="label">Moneda</label>
+            <select id={`${formId}-currency`} className="input" value={form.currency} onChange={e => set('currency', e.target.value)}>
               <option value="ARS">$ ARS</option>
               <option value="USD">U$D USD</option>
             </select>
           </div>
           <div className="sm:col-span-2">
-            <label className="label">Monto</label>
+            <label htmlFor={`${formId}-amount`} className="label">Monto</label>
             <div className="flex flex-col sm:flex-row gap-2">
-              <input type="number" step="0.01" min="0.01" className="input flex-1" placeholder="0.00" value={form.amount} onChange={e => set('amount', e.target.value)} />
+              <input id={`${formId}-amount`} type="number" step="0.01" min="0.01" className="input flex-1" placeholder="0.00" value={form.amount} onChange={e => set('amount', e.target.value)} />
               <button type="button" onClick={() => setShowCalc(true)}
                 className="btn-secondary px-3 flex-shrink-0 w-full sm:w-auto" aria-label="Abrir calculadora" title="Abrir calculadora" aria-haspopup="dialog"><Icon name="calculator" size={20} /><span>Calculadora</span></button>
             </div>
@@ -173,23 +185,23 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
         </div>
 
         <div>
-          <label className="label">Fecha</label>
-          <input type="date" className="input" value={form.date} onChange={e => set('date', e.target.value)} required />
+          <label htmlFor={`${formId}-date`} className="label">Fecha</label>
+          <input id={`${formId}-date`} type="date" className="input" value={form.date} onChange={e => set('date', e.target.value)} required />
         </div>
 
         {/* Category + Payment type */}
         {form.type === 'EXPENSE' ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="label">Categoría</label>
-              <select className="input" value={form.categoryId} onChange={e => set('categoryId', e.target.value)} required>
+              <label htmlFor={`${formId}-category`} className="label">Categoría</label>
+              <select id={`${formId}-category`} className="input" value={form.categoryId} onChange={e => set('categoryId', e.target.value)} required>
                 <option value="">Seleccionar...</option>
                 {filteredCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </div>
             <div>
-              <label className="label">Tipo de Pago</label>
-              <select className="input" value={form.paymentType} onChange={e => set('paymentType', e.target.value)}>
+              <label htmlFor={`${formId}-payment`} className="label">Tipo de Pago</label>
+              <select id={`${formId}-payment`} className="input" value={form.paymentType} onChange={e => set('paymentType', e.target.value)}>
                 <option value="">Sin especificar</option>
                 <option value="EFECTIVO"> Efectivo</option>
                 <option value="DEBITO"> Débito</option>
@@ -200,8 +212,8 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
           </div>
         ) : (
           <div>
-            <label className="label">Categoría</label>
-            <select className="input" value={form.categoryId} onChange={e => set('categoryId', e.target.value)} required>
+            <label htmlFor={`${formId}-category`} className="label">Categoría</label>
+            <select id={`${formId}-category`} className="input" value={form.categoryId} onChange={e => set('categoryId', e.target.value)} required>
               <option value="">Seleccionar...</option>
               {filteredCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -210,8 +222,8 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
 
         {/* Account */}
         <div>
-          <label className="label">Cuenta</label>
-          <select className="input" value={accountSelectValue} onChange={handleAccountSelect} required>
+          <label htmlFor={`${formId}-account`} className="label">Cuenta</label>
+          <select id={`${formId}-account`} className="input" value={accountSelectValue} onChange={handleAccountSelect} required>
             <option value="">Seleccionar cuenta...</option>
             {availableAccounts.length > 0 && (
               <optgroup label="Mis cuentas">
@@ -239,19 +251,16 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
 
         {/* Comment */}
         <div>
-          <label className="label">Comentario (opcional)</label>
-          <input type="text" className="input" placeholder="Descripción..."
+          <label htmlFor={`${formId}-comment`} className="label">Comentario (opcional)</label>
+          <input id={`${formId}-comment`} type="text" className="input" placeholder="Descripción..."
             value={form.comment} onChange={e => set('comment', e.target.value)} />
         </div>
 
-        <div className="flex gap-3 pt-2">
-          <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
-          <button type="submit" disabled={loading} className="btn-primary flex-1">
-            {loading ? 'Guardando...' : transaction ? 'Actualizar' : 'Crear'}
-          </button>
-        </div>
+        {!ledgerLayout && formActions}
       </form>
+      </div>
       <MiniCalculatorModal
+        ledgerLayout={ledgerLayout}
         open={showCalc}
         onClose={() => setShowCalc(false)}
         onUseResult={(result) => {

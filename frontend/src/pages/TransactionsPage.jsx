@@ -3,7 +3,9 @@ import { isCanceled } from '../utils/requestScope';
 import { getCompleteResponse } from '../utils/pagination';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../services/api';
-import TransactionTable from '../components/ui/TransactionTable';
+import Icon from '../components/ui/Icon';
+import Modal from '../components/ui/Modal';
+import TransactionLedger from '../components/ui/TransactionLedger';
 import TransactionModal from '../components/ui/TransactionModal';
 
 const fmtARS = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS'}).format(v||0);
@@ -25,6 +27,9 @@ export default function TransactionsPage() {
   const [dateFrom, setDateFrom]     = useState('');
   const [dateTo, setDateTo]         = useState('');
   const [modal, setModal]           = useState({ open:false, tx:null });
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [loading, setLoading]       = useState(true);
   const [accounts, setAccounts]     = useState([]);
   const [sharedAccounts, setShared] = useState([]);
@@ -120,28 +125,43 @@ export default function TransactionsPage() {
     setAccFil(''); setCatFil(''); setDateFrom(''); setDateTo('');
   };
 
+  const deleteMovement = async () => {
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await api.delete(`/transactions/${deleteTarget.id}`);
+      setDeleteTarget(null);
+      setTxs([]);
+      fetchTxPage(1, true);
+    } catch (err) {
+      setDeleteError(err.response?.data?.error || 'No se pudo eliminar el movimiento.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
-    <div className="p-4 sm:p-6 space-y-4">
+    <div className="min-w-0 space-y-4 p-4 sm:p-6">
       {error && <div role="alert" className="text-red-500">{error}</div>}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-2xl sm:text-3xl font-display font-bold text-[var(--text)]">Transacciones</h1>
           <p className="text-[var(--muted)] text-sm mt-0.5">Historial completo de movimientos</p>
         </div>
-        <button onClick={() => setModal({ open:true, tx:null })} className="btn-primary text-sm py-2 px-4">+ Nueva</button>
+        <button onClick={() => setModal({ open:true, tx:null })} className="btn-primary gap-2 text-sm py-2 px-4"><Icon name="plus" size={17} /> Nueva transacción</button>
       </div>
 
       {/* Filters */}
       <div className="card p-3 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2">
-          <input type="text" className="input flex-1" placeholder="🔍 Buscar por comentario..."
+          <input type="text" className="input flex-1" placeholder="Buscar por comentario" aria-label="Buscar por comentario"
             value={search} onChange={e => setSearch(e.target.value)} />
-          <select className="input sm:w-36" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
+          <select className="input sm:w-36" aria-label="Tipo" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
             <option value="">Todo tipo</option>
             <option value="INCOME">Ingresos</option>
             <option value="EXPENSE">Gastos</option>
           </select>
-          <select className="input sm:w-44" value={paymentFilter} onChange={e => setPayFil(e.target.value)}>
+          <select className="input sm:w-44" aria-label="Medio de pago" value={paymentFilter} onChange={e => setPayFil(e.target.value)}>
             <option value="">Todo medio pago</option>
             <option value="EFECTIVO"> Efectivo</option>
             <option value="DEBITO"> Débito</option>
@@ -150,11 +170,11 @@ export default function TransactionsPage() {
           </select>
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
-          <select className="input sm:w-52" value={categoryFilter} onChange={e => setCatFil(e.target.value)}>
+          <select className="input sm:w-52" aria-label="Categoría" value={categoryFilter} onChange={e => setCatFil(e.target.value)}>
             <option value="">Todas las categorías</option>
             {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <select className="input flex-1" value={accountFilter} onChange={e => setAccFil(e.target.value)}>
+          <select className="input flex-1" aria-label="Cuenta" value={accountFilter} onChange={e => setAccFil(e.target.value)}>
             <option value="">Todas las cuentas</option>
             {accounts.length > 0 && (
               <optgroup label="Mis cuentas">
@@ -170,10 +190,10 @@ export default function TransactionsPage() {
         </div>
         <div className="flex flex-col sm:flex-row gap-2 items-center">
           <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:flex gap-2 items-center flex-1 min-w-0 w-full">
-            <input type="date" className="input flex-1 text-xs" value={dateFrom}
+            <input type="date" className="input flex-1 text-xs" aria-label="Fecha desde" value={dateFrom}
               onChange={e => setDateFrom(e.target.value)} />
             <span className="hidden" aria-hidden="true">—</span>
-            <input type="date" className="input flex-1 text-xs" value={dateTo}
+            <input type="date" className="input flex-1 text-xs" aria-label="Fecha hasta" value={dateTo}
               onChange={e => setDateTo(e.target.value)} />
           </div>
           {hasFilters && (
@@ -186,51 +206,32 @@ export default function TransactionsPage() {
 
       {/* Totales */}
       {totals && (
-        <div className="card p-3 border-accent/20 bg-accent/5">
-          <div className="text-xs font-display font-bold text-accent-light uppercase tracking-widest mb-2">
-            Totales — {totals.count} transacciones
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-            <div className="bg-surface3 rounded-xl p-2.5 text-center">
-              <div className="text-xs text-[var(--subtle)] mb-0.5">Ingresos ARS</div>
-              <div className="font-mono font-bold text-income text-sm">{fmtARS(totals.incARS)}</div>
-            </div>
-            <div className="bg-surface3 rounded-xl p-2.5 text-center">
-              <div className="text-xs text-[var(--subtle)] mb-0.5">Gastos ARS</div>
-              <div className="font-mono font-bold text-expense text-sm">{fmtARS(totals.expARS)}</div>
-            </div>
-            <div className="bg-surface3 rounded-xl p-2.5 text-center">
-              <div className="text-xs text-[var(--subtle)] mb-0.5">Balance ARS</div>
-              <div className={`font-mono font-bold text-sm ${(totals.incARS-totals.expARS)>=0?'text-income':'text-expense'}`}>
-                {fmtARS(totals.incARS - totals.expARS)}
-              </div>
-            </div>
-            {(totals.incUSD > 0 || totals.expUSD > 0) && (
-              <div className="bg-surface3 rounded-xl p-2.5 text-center">
-                <div className="text-xs text-[var(--subtle)] mb-0.5">Gastos USD</div>
-                <div className="font-mono font-bold text-accent-light text-sm">{fmtUSD(totals.expUSD)}</div>
-              </div>
-            )}
-          </div>
-        </div>
+        <section className="border border-[var(--summary-line)] bg-[var(--summary-bg)] p-3 text-[var(--summary-ink)] sm:p-4">
+          <h2 className="mb-3 text-base">Totales del filtro <span className="ml-1 text-xs text-[var(--summary-muted)]">({totals.count})</span></h2>
+          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[
+              ['Ingresos ARS', fmtARS(totals.incARS)],
+              ['Gastos ARS', fmtARS(totals.expARS)],
+              ['Balance ARS', fmtARS(totals.incARS - totals.expARS)],
+              ...((totals.incUSD > 0 || totals.expUSD > 0) ? [['Gastos USD', fmtUSD(totals.expUSD)]] : []),
+            ].map(([label, value]) => <div key={label} className="min-w-0">
+              <dt className="text-xs text-[var(--summary-muted)]">{label}</dt>
+              <dd className="text-sm font-semibold tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+            </div>)}
+          </dl>
+        </section>
       )}
 
       {loading ? (
         <div className="text-center py-20 text-[var(--subtle)]">Cargando...</div>
       ) : (
         <>
-          <TransactionTable
+          <TransactionLedger
             data={transactions}
             onSort={(f,o) => { setSortBy(f); setSortOrder(o); }}
             sortBy={sortBy} sortOrder={sortOrder}
             onEdit={tx => setModal({ open:true, tx })}
-            onDelete={async tx => {
-              if (confirm('¿Eliminar?')) {
-                await api.delete(`/transactions/${tx.id}`);
-                setTxs([]);
-                fetchTxPage(1, true);
-              }
-            }}
+            onDelete={tx => { setDeleteError(''); setDeleteTarget(tx); }}
           />
           {/* Sentinel scroll infinito */}
           <div ref={loaderRef} className="py-4 text-center text-xs text-[var(--subtle)]">
@@ -240,9 +241,24 @@ export default function TransactionsPage() {
         </>
       )}
 
-      <TransactionModal open={modal.open} transaction={modal.tx}
+      <TransactionModal ledgerLayout open={modal.open} transaction={modal.tx}
         onClose={() => setModal({ open:false, tx:null })}
         onSaved={() => { setTxs([]); fetchTxPage(1, true); }} />
+      <Modal open={Boolean(deleteTarget)} onClose={() => { if (!deleting) setDeleteTarget(null); }}
+        title="Eliminar movimiento" size="sm" flush footer={
+          <div className="flex flex-wrap justify-end gap-2 px-4 py-3">
+            <button type="button" className="btn-secondary" disabled={deleting} onClick={() => setDeleteTarget(null)}>Cancelar</button>
+            <button type="button" className="btn-danger inline-flex items-center gap-2" disabled={deleting} onClick={deleteMovement}>
+              <Icon name="trash" size={16} /> {deleting ? 'Eliminando…' : 'Eliminar movimiento'}
+            </button>
+          </div>
+        }>
+        <div className="space-y-2 p-4 text-sm">
+          <p>¿Querés eliminar este movimiento?</p>
+          {deleteTarget && <p className="font-semibold">{deleteTarget.category?.name || 'Sin categoría'} <span className="text-[var(--muted)]">({deleteTarget.currency === 'USD' ? fmtUSD(deleteTarget.amount) : fmtARS(deleteTarget.amount)})</span></p>}
+          {deleteError && <p role="alert" className="text-expense">{deleteError}</p>}
+        </div>
+      </Modal>
     </div>
   );
 }

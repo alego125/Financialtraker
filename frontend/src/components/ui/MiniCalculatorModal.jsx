@@ -62,7 +62,7 @@ const KEYS = [
   ['0','.','⌫','+'],
 ];
 
-export default function MiniCalculatorModal({ open, onClose, onUseResult }) {
+export default function MiniCalculatorModal({ open, onClose, onUseResult, ledgerLayout = false }) {
   const [expr, setExpr]   = useState('');
   const [error, setError] = useState('');
 
@@ -88,12 +88,22 @@ export default function MiniCalculatorModal({ open, onClose, onUseResult }) {
     }
   };
 
+  const actions = (
+    <div className={`flex flex-wrap gap-3 ${ledgerLayout ? 'justify-end px-4 py-3' : 'flex-col pt-2 sm:flex-row'}`}>
+      <button type="button" onClick={onClose} className={`btn-secondary ${ledgerLayout ? 'rounded-none' : 'flex-1'}`}>Cerrar</button>
+      <button type="button" onClick={handleUse} disabled={currentResult === null}
+        className={`btn-primary disabled:opacity-50 ${ledgerLayout ? 'rounded-none' : 'flex-1'}`}>
+        Usar este resultado
+      </button>
+    </div>
+  );
+
   return (
-    <Modal open={open} onClose={onClose} title="Calculadora" size="sm">
-      <div className="space-y-3">
-        <div className="bg-surface3 rounded-xl p-3 text-right">
-          <div className="text-xs text-[var(--subtle)] font-mono min-h-4 truncate">{expr || '0'}</div>
-          <div className="text-xl break-words font-mono font-bold text-[var(--text)] min-h-7">
+    <Modal open={open} onClose={onClose} title="Calculadora" size="sm" flush={ledgerLayout} footer={ledgerLayout ? actions : undefined}>
+      <div className={`space-y-3 ${ledgerLayout ? 'p-4 [&_button]:rounded-none' : ''}`}>
+        <div className={`p-3 text-right ${ledgerLayout ? 'bg-[var(--summary-bg)] text-[var(--summary-ink)]' : 'rounded-xl bg-surface3 text-[var(--text)]'}`}>
+          <div className={`text-xs font-mono min-h-4 truncate ${ledgerLayout ? 'text-[var(--summary-muted)]' : 'text-[var(--subtle)]'}`}>{expr || '0'}</div>
+          <div className="text-xl break-words font-mono font-bold min-h-7">
             {currentResult !== null ? currentResult : '—'}
           </div>
         </div>
@@ -107,12 +117,7 @@ export default function MiniCalculatorModal({ open, onClose, onUseResult }) {
           <button type="button" onClick={() => press(')')} className="btn-secondary py-2.5 text-sm font-mono">)</button>
           <button type="button" onClick={clear} className="btn-danger py-2.5 text-sm col-span-2">C</button>
         </div>
-        <div className="flex flex-col sm:flex-row gap-3 pt-2">
-          <button type="button" onClick={onClose} className="btn-secondary flex-1">Cerrar</button>
-          <button type="button" onClick={handleUse} disabled={currentResult === null} className="btn-primary flex-1 disabled:opacity-50">
-            Usar este resultado
-          </button>
-        </div>
+        {!ledgerLayout && actions}
       </div>
     </Modal>
   );
