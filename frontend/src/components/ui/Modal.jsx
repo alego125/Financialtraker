@@ -11,7 +11,7 @@ const syncStack = () => modalStack.forEach((entry, index) => {
   entry.node.parentElement.style.zIndex = String(50 + index);
 });
 
-export default function Modal({ open, onClose, title, children, size = 'md' }) {
+export default function Modal({ open, onClose, title, children, size = 'md', flush = false, footer }) {
   const dialogRef = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -78,8 +78,8 @@ export default function Modal({ open, onClose, title, children, size = 'md' }) {
           width: '100%',
           maxWidth: maxW,
           background: 'var(--surface2)',
-          border: '1.5px solid var(--border)',
-          borderRadius: '16px',
+          border: flush ? '2px solid var(--text)' : '1.5px solid var(--border)',
+          borderRadius: flush ? 0 : '16px',
           boxShadow: 'var(--card-shadow2)',
           maxHeight: 'calc(100dvh - 24px)',
           display: 'flex',
@@ -94,11 +94,11 @@ export default function Modal({ open, onClose, title, children, size = 'md' }) {
           padding: '16px', gap: '12px', borderBottom: '1.5px solid var(--border)', flexShrink: 0,
         }}>
           <h2 id={titleId} style={{
-            fontSize: '1rem', fontFamily: 'var(--font-ui)',
+            fontSize: flush ? '1.375rem' : '1rem', fontFamily: flush ? 'var(--font-display)' : 'var(--font-ui)',
             fontWeight: 700, color: 'var(--text)', margin: 0, minWidth: 0, flex: 1, overflowWrap: 'anywhere',
           }}>{title}</h2>
           <button type="button" aria-label="Cerrar diálogo" onClick={onClose} style={{
-            width: '44px', height: '44px', borderRadius: '10px',
+            width: '44px', height: '44px', borderRadius: flush ? 0 : '10px',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: 'var(--surface3)', border: '1px solid var(--border2)',
             color: 'var(--muted)', cursor: 'pointer', fontSize: '0.9rem',
@@ -109,9 +109,10 @@ export default function Modal({ open, onClose, title, children, size = 'md' }) {
           >✕</button>
         </div>
         {/* Scrollable body */}
-        <div style={{ padding: '16px', overflowY: 'auto', flex: 1, minHeight: 0, minWidth: 0 }}>
+        <div style={{ padding: flush ? 0 : '16px', overflowY: 'auto', flex: 1, minHeight: 0, minWidth: 0 }}>
           {children}
         </div>
+        {footer && <div className="shrink-0 border-t border-[var(--border)]">{footer}</div>}
       </div>
     </div>,
     document.body
