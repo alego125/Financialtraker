@@ -1276,10 +1276,15 @@ export default function AccountsPage() {
         )}
       </div>
 
-      <div className="flex gap-1 bg-surface3 p-1 rounded-xl border border-[var(--border)] max-w-xs">
-        {[['accounts',' Cuentas'],['transfers','↔️ Movimientos']].map(([v,l]) => (
-          <button key={v} onClick={() => setActiveTab(v)}
-            className={`flex-1 py-2 rounded-lg text-xs font-display font-semibold transition-all ${activeTab===v?'bg-accent text-[var(--on-primary)]':'text-[var(--muted)] hover:text-[var(--text)]'}`}>{l}</button>
+      <div className="account-view-switch" role="group" aria-label="Vista de cuentas">
+        {[
+          ['accounts', 'Cuentas', 'wallet'],
+          ['transfers', 'Movimientos', 'transactions'],
+        ].map(([value, label, icon]) => (
+          <button key={value} type="button" aria-pressed={activeTab === value} onClick={() => setActiveTab(value)}>
+            <Icon name={icon} size={17} />
+            {label}
+          </button>
         ))}
       </div>
 

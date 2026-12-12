@@ -364,3 +364,46 @@
 [data-fintrack-theme="terrazzo"] .bank-main .bank-kpi {
   border-radius: 0;
 }
+
+.account-view-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 20rem);
+  border: 1px solid var(--text);
+  background: var(--surface2);
+}
+
+.account-view-switch button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 10px;
+  color: var(--text);
+  font-size: .875rem;
+  font-weight: 600;
+  transition: background-color .15s, color .15s;
+}
+
+.account-view-switch button + button {
+  border-inline-start: 1px solid var(--text);
+}
+
+.account-view-switch button svg {
+  flex: none;
+}
+
+.account-view-switch button:hover {
+  background: var(--accent-pale);
+}
+
+.account-view-switch button[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.account-view-switch button:focus-visible {
+  z-index: 1;
+}
