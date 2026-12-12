@@ -24,6 +24,7 @@ export default function AnalysisPage() {
   const [source, setSource] = useState('mine'); // 'mine' | 'partner:<id>' | 'both:<id>'
   const [filters, setFilters] = useState(defaultFilters());
   const [accounts, setAccounts] = useState([]);
+  const [sharedAccounts, setSharedAccounts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [selectedAccounts, setSelectedAccounts] = useState([]);
   const [selectedCats, setSelectedCats] = useState([]);
@@ -38,6 +39,7 @@ export default function AnalysisPage() {
   useEffect(() => {
     api.get('/partnerships').then(r => setPartnerships((r.data || []).filter(p => p.status === 'ACCEPTED'))).catch(err => { if (!isCanceled(err)) setError('No se pudieron cargar los filtros'); });
     api.get('/accounts').then(r => setAccounts(r.data)).catch(err => { if (!isCanceled(err)) setError('No se pudieron cargar los filtros'); });
+    api.get('/shared-accounts').then(r => setSharedAccounts(r.data || [])).catch(err => { if (!isCanceled(err)) setError('No se pudieron cargar las cuentas compartidas para el filtro'); });
     api.get('/categories').then(r => setCategories(r.data)).catch(err => { if (!isCanceled(err)) setError('No se pudieron cargar los filtros'); });
   }, []);
 
@@ -73,7 +75,10 @@ export default function AnalysisPage() {
     return () => { active = false; controller.abort(); };
   }, [pid, stype]);
 
-  const accountOptions = stype === 'mine' ? accounts : [...accounts, ...partnerAccounts];
+  const sharedOptions = (stype === 'mine' ? sharedAccounts : sharedAccounts.filter(account => account.partner?.id === pid))
+    .map(account => ({ ...account, name: `${account.name} (compartida)` }));
+  const accountOptions = stype === 'mine' ? [...accounts, ...sharedOptions]
+    : stype === 'both' ? [...accounts, ...partnerAccounts, ...sharedOptions] : partnerAccounts;
   const categoryOptions = stype === 'mine'
     ? categories.map(c => ({ ...c, owner: 'mine' }))
     : [...categories.map(c => ({ ...c, owner: 'mine' })), ...partnerCats.map(c => ({ ...c, owner: 'partner' }))];
@@ -146,6 +151,14 @@ export default function AnalysisPage() {
 
   if (loading && !data) return <div className="flex items-center justify-center h-96 text-[var(--subtle)]">Cargando...</div>;
   const kpis = view?.kpis;
+  const shared = stype === 'partner' ? null : data?.shared;
+  const balanceARS = (kpis?.balance ?? 0) + (shared?.totalBalance ?? 0);
+  const balanceUSD = (kpis?.balanceUSD ?? 0) + (shared?.totalBalanceUSD ?? 0);
+  const balanceScope = shared?.accounts?.length ? 'Incluye cuentas compartidas' : undefined;
+  const balanceAccounts = [
+    ...(view?.accounts ?? []),
+    ...(shared?.accounts ?? []).map(account => ({ ...account, owner: 'shared' })),
+  ];
   // Cuando se filtra solo por USD, la serie ARS queda vacía por diseño (el backend la filtra) —
   // mostramos el breakdown en USD en ese caso si está disponible (no aplica en modo 'both', que no lo trae combinado:
   // en ese caso caemos al categoryBreakdown combinado, que el backend ya filtra en ARS o USD según `currency`).
@@ -233,8 +246,8 @@ export default function AnalysisPage() {
 
       {kpis && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <KpiCard label="Balance Total ARS" value={formatCurrency(kpis.balance)} color={kpis.balance >= 0 ? 'income' : 'expense'} icon="◈" />
-          <KpiCard label="Balance Total USD" value={formatCurrency(kpis.balanceUSD, 'USD')} color={kpis.balanceUSD >= 0 ? 'income' : 'expense'} icon="◈" />
+          <KpiCard label="Balance Total ARS" value={formatCurrency(balanceARS)} sub={balanceScope} color={balanceARS >= 0 ? 'income' : 'expense'} icon="◈" />
+          <KpiCard label="Balance Total USD" value={formatCurrency(balanceUSD, 'USD')} sub={balanceScope} color={balanceUSD >= 0 ? 'income' : 'expense'} icon="◈" />
           <KpiCard label="Ingresos" value={formatCurrency(kpis.income)} color="income" icon="↑" trend={kpis.variation?.income} />
           <KpiCard label="Ingresos USD" value={formatCurrency(kpis.incomeUSD, 'USD')} color="income" icon="↑" trend={kpis.variation?.incomeUSD} />
           <KpiCard label="Gastos ARS" value={formatCurrency(kpis.expense)} color="expense" icon="↓" trend={kpis.variation?.expense} />
@@ -268,7 +281,7 @@ export default function AnalysisPage() {
         )}
         {view?.accountBalanceSeries?.length > 0 && (
           <div className="card p-4 sm:p-5">
-            <h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Saldo por Cuenta</h2>
+            <h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Historial de saldos de cuentas personales</h2>
             <AccountBalanceLineChart data={view.accountBalanceSeries} />
           </div>
         )}
@@ -280,17 +293,18 @@ export default function AnalysisPage() {
         )}
       </div>
 
-      {view?.accounts?.length > 0 && (
+      {balanceAccounts.length > 0 && (
         <div className="card p-4 sm:p-5">
           <h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Detalle de Cuentas</h2>
           <div className="divide-y divide-[var(--border)]">
-            {view.accounts.map(a => (
+            {balanceAccounts.map(a => (
               <button key={a.id} onClick={() => addAccountFilter(a.id)}
                 className="w-full flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 py-2.5 text-left hover:bg-surface3/40 px-2 rounded-lg transition-colors">
                 <span className="min-w-0 flex flex-wrap items-center gap-2 text-sm">
                   <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: a.color }} />
                   {a.name}
-                  {stype === 'both' && (
+                  {a.owner === 'shared' && <span className="text-xs text-[var(--muted)]">Compartida</span>}
+                  {stype === 'both' && a.owner !== 'shared' && (
                     <span className={`text-xs px-1.5 py-0.5 rounded-full ${a.owner === 'partner' ? 'bg-blue-500/20 text-accent-light' : 'bg-emerald-500/20 text-emerald-400'}`}>
                       {a.owner === 'partner' ? 'Partner' : 'Yo'}
                     </span>

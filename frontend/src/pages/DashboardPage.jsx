@@ -30,7 +30,7 @@ const INFINITE_LIMIT = 20;
 export default function DashboardPage() {
   const [dashData, setDashData]     = useState(null);
   const liquidity = useLiquidity(dashData);
-  const [accountTotals, setAccountTotals] = useState(null);
+  const accountTotals = liquidity.data?.accountTotals;
   const [transactions, setTxs]      = useState([]);
   const [page, setPage]             = useState(1);
   const [hasMore, setHasMore]       = useState(true);
@@ -55,18 +55,9 @@ export default function DashboardPage() {
 
   const fetchDashboard = useCallback(async(request = requestRef.current) => {
     try {
-      const config = { signal: request?.signal };
-      const [result, accountResult] = await Promise.allSettled([
-        api.get(`/dashboard?${buildParams()}`, config),
-        api.get('/accounts', config),
-      ]);
+      const { data } = await api.get(`/dashboard?${buildParams()}`, { signal: request?.signal });
       request?.check();
-      if (result.status === 'rejected') throw result.reason;
-      setDashData(result.value.data);
-      setAccountTotals(accountResult.status === 'fulfilled' ? accountResult.value.data.reduce((sum, account) => ({
-        ars: sum.ars + Number(account.currentBalance || 0),
-        usd: sum.usd + Number(account.currentBalanceUSD || 0),
-      }), { ars: 0, usd: 0 }) : null);
+      setDashData(data);
     } catch(err){ if ((!request || request.current()) && !isCanceled(err)) setError(err.response?.data?.error || err.message || 'Error al cargar'); }
   }, [buildParams]);
 
@@ -174,7 +165,7 @@ export default function DashboardPage() {
           {kpis && (
             <section className="dashboard-stats" aria-label="Indicadores financieros">
               <h2>Indicadores del período</h2>
-              <div className="dashboard-balance"><KpiCard label={accountTotals ? "Saldo total de tus cuentas" : "Flujo neto del período"} sub={formatCurrency(accountTotals?.usd ?? kpis.balanceUSD, 'USD')} value={formatCurrency(accountTotals?.ars ?? kpis.balance)} color="accent" icon="" /></div>
+              <div className="dashboard-balance"><KpiCard label={accountTotals ? "Saldo de cuentas propias y compartidas" : "Flujo neto del período"} sub={formatCurrency(accountTotals?.usd ?? kpis.balanceUSD, 'USD')} value={formatCurrency(accountTotals?.ars ?? kpis.balance)} color="accent" icon="" /></div>
               <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)} color="income" icon="trend" trend={kpis.incomeVariation} />
               <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)} color="expense" icon="chart" trend={kpis.expenseVariation} />
               <KpiCard label="Ahorro neto ARS" sub={formatCurrency(kpis.totalIncomeUSD - kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalIncome - kpis.totalExpense)} color="neutral" icon="target" />

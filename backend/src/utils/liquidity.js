@@ -67,4 +67,14 @@ function positionBreakdown(accounts, balances) {
   }]));
 }
 
-module.exports = { localDay, shift, liquiditySeries, positionBreakdown };
+function sumAccountBalances(balances) {
+  let ars = decimal(0);
+  let usd = decimal(0);
+  for (const balance of balances) {
+    ars = ars.plus(balance.currentBalance);
+    usd = usd.plus(balance.currentBalanceUSD);
+  }
+  return { ars: money(ars), usd: money(usd) };
+}
+
+module.exports = { localDay, shift, liquiditySeries, positionBreakdown, sumAccountBalances };

@@ -43,3 +43,63 @@ test('credit debt sums only negative card balances, independently by currency', 
     cash: 0, debt: 0, creditDebt: 0, otherDebt: 0,
   });
 });
+
+test('liquidity includes member accounts and partner movements while the net balance also includes brokerage cash', async (t) => {
+  process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
+  const prisma = require('../src/utils/prisma');
+  const accountBalances = require('../src/utils/accountBalances');
+  const day = localDay();
+  const date = new Date(day.getTime() + 12 * 60 * 60 * 1000);
+  const tomorrow = new Date(date.getTime() + 86_400_000);
+  const personal = [
+    { id: 'bank', accountType: 'REGULAR' },
+    { id: 'broker', accountType: 'INVESTMENT' },
+  ];
+  const shared = [
+    { id: 'joint', accountType: 'REGULAR' },
+    { id: 'card', accountType: 'CREDIT' },
+  ];
+  const balances = { bank: 100, broker: 30, joint: 70, card: -12 };
+  t.mock.method(accountBalances, 'getAccountBalances', async (db, ids, isShared, { at } = {}) => {
+    const allowed = isShared ? shared : personal;
+    assert(ids.every(id => allowed.some(account => account.id === id)));
+    return new Map(ids.map(id => [id, {
+      currentBalance: 0,
+      currentBalanceUSD: id === 'joint' && at && at < date ? 20 : balances[id],
+    }]));
+  });
+  const database = {
+    account: { findMany: async ({ where }) => {
+      assert.deepEqual(where, { userId: 'me' });
+      return personal;
+    } },
+    sharedAccount: { findMany: async ({ where }) => {
+      assert.deepEqual(where, { OR: [{ userAId: 'me' }, { userBId: 'me' }] });
+      return shared;
+    } },
+    transaction: { findMany: async ({ where }) => {
+      if (!where.sharedAccountId) return [];
+      assert.deepEqual(where.sharedAccountId.in, ['joint']);
+      assert.equal(where.userId, undefined);
+      return [
+        { id: 'partner-income', date, type: 'INCOME', currency: 'USD', amount: 40, comment: 'Ingreso compartido' },
+        { id: 'scheduled', date: tomorrow, type: 'EXPENSE', currency: 'USD', amount: 5, comment: 'Gasto futuro' },
+      ];
+    } },
+    currencyExchange: { findMany: async () => [] },
+    sharedAccountExchange: { findMany: async ({ where }) => {
+      assert.deepEqual(where.sharedAccountId.in, ['joint']);
+      return [{ id: 'joint-exchange', date, arsAmount: 0, usdAmount: 10 }];
+    } },
+  };
+  t.mock.method(prisma, '$transaction', async run => run(database));
+  const { getLiquidity } = require('../src/controllers/liquidity.controller');
+  let result;
+  await getLiquidity({ userId: 'me' }, { json: data => { result = data; } }, error => { throw error; });
+  assert.equal(result.accountCount, 2);
+  assert.deepEqual(result.accountTotals, { ars: 0, usd: 188 });
+  assert.equal(result.breakdown.USD.cash, 170);
+  assert.equal(result.breakdown.USD.registeredCardDebt, 12);
+  assert.equal(result.series.USD[14].actual, 170);
+  assert.equal(result.series.USD[15].projected, 165);
+});

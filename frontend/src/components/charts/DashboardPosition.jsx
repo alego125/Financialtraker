@@ -48,7 +48,7 @@ export default function DashboardPosition({ liquidity, refreshKey }) {
       <div>
         <h2 id="wealth-title">Patrimonio neto</h2>
         <strong className="wealth-amount">{format(assets - cardDebt - (balances.otherDebt ?? 0))}</strong>
-        <p>Cuentas regulares, cartera y deudas registradas</p>
+        <p>Cuentas regulares propias y compartidas, cartera y deudas registradas</p>
       </div>
       <label className="plan-month">Moneda
         <select className="input" value={currency} onChange={event => setCurrency(event.target.value)}>

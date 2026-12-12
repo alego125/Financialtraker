@@ -173,10 +173,13 @@ async function accountsAnalysis(userId, query, from) {
     totalBalanceUSD: money(accountsDetail.reduce((sum, account) => sum.plus(account.balanceUSD), decimal(0)))};
 }
 
-async function sharedAccountsAnalysis(userId, from, to, query = {}) {
+async function sharedAccountsAnalysis(userId, from, to, query = {}, partnerId) {
   const ids = parseListParam(query.accountIds || query.sharedAccountId || query.accountId);
+  const members = partnerId
+    ? [{ userAId: userId, userBId: partnerId }, { userAId: partnerId, userBId: userId }]
+    : [{ userAId: userId }, { userBId: userId }];
   const sharedAccounts = await prisma.sharedAccount.findMany({
-    where: {OR: [{userAId: userId}, {userBId: userId}], ...(ids.length && {id: {in: ids}})},
+    where: {OR: members, ...(ids.length && {id: {in: ids}})},
   });
   const sharedIds = sharedAccounts.map(account => account.id);
   const sharedExpenseWhere = buildTransactionWhere(userId, query);
@@ -358,10 +361,11 @@ const getAnalysis = async (req, res, next) => {
     const partnerId = req.query.partnerId;
     if (!['mine', 'partner', 'both'].includes(source)) return res.status(400).json({error: 'source invalido'});
     const { from, to } = resolveDateRange(req.query);
-    const shared = await sharedAccountsAnalysis(req.userId, from, to, req.query);
-
     if (source === 'mine') {
-      const mine = await computeUserAnalysis(req.userId, req.query, 'mine');
+      const [mine, shared] = await Promise.all([
+        computeUserAnalysis(req.userId, req.query, 'mine'),
+        sharedAccountsAnalysis(req.userId, from, to, req.query),
+      ]);
       return res.json({ mine, shared });
     }
 
@@ -375,14 +379,18 @@ const getAnalysis = async (req, res, next) => {
     if (!partnership) return res.status(403).json({ error: 'No tenés un vínculo activo con este usuario' });
 
     if (source === 'partner') {
-      const partner = await computeUserAnalysis(partnerId, req.query, 'partner');
+      const [partner, shared] = await Promise.all([
+        computeUserAnalysis(partnerId, req.query, 'partner'),
+        sharedAccountsAnalysis(req.userId, from, to, req.query),
+      ]);
       return res.json({ partner, shared });
     }
 
     // source === 'both'
-    const [mine, partner] = await Promise.all([
+    const [mine, partner, shared] = await Promise.all([
       computeUserAnalysis(req.userId, req.query, 'mine'),
       computeUserAnalysis(partnerId, req.query, 'partner'),
+      sharedAccountsAnalysis(req.userId, from, to, req.query, partnerId),
     ]);
     const mergedMonthly = mergeMonthly(mine, partner);
     res.json({
