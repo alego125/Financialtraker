@@ -15,8 +15,9 @@ import DashboardFilters from '../components/ui/DashboardFilters';
 import TransactionTable from '../components/ui/TransactionTable';
 import TransactionModal from '../components/ui/TransactionModal';
 import FinanceExportPanel from '../components/ui/FinanceExportPanel';
-import { OverviewCharts } from '../components/charts/OverviewCharts';
+import { OverviewCharts, OverviewSpending } from '../components/charts/OverviewCharts';
 import { CategoryChartSelector } from '../components/charts/Charts';
+import './overview-dashboard.css';
 
 const defaultFilters = () => {
   const now = new Date();
@@ -146,7 +147,7 @@ export default function DashboardPage() {
   const charts = dashData?.charts;
 
   return (
-    <div className="overview-page p-4 sm:p-6 lg:p-8 space-y-6">
+    <div className="overview-page overview-dashboard p-4 sm:p-6 lg:p-8 space-y-6">
       {error && <div role="alert" className="text-red-500">{error}</div>}
       <div className="dashboard-heading">
         <div>
@@ -165,23 +166,25 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      <div className="dashboard-brief">
-        <DashboardPosition liquidity={liquidity} refreshKey={dashData} />
-
-      {kpis && (
-        <section className="dashboard-stats" aria-label="Indicadores financieros">
-          <h2>Indicadores del período</h2>
-          <div className="dashboard-balance"><KpiCard label={accountTotals ? "Saldo total de tus cuentas" : "Flujo neto del período"} sub={formatCurrency(accountTotals?.usd ?? kpis.balanceUSD, 'USD')} value={formatCurrency(accountTotals?.ars ?? kpis.balance)}           color="accent" icon="" /></div>
-          <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)}      color="income"  icon="↑" trend={kpis.incomeVariation} />
-          <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)}      color="expense" icon="↓" trend={kpis.expenseVariation} />
-          <KpiCard label="Ahorro neto ARS" sub={formatCurrency(kpis.totalIncomeUSD - kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalIncome - kpis.totalExpense)} color="neutral" icon="target" />
-        </section>
-      )}
-      </div>
-
       <DashboardFilters filters={filters} onChange={setFilters} showAccountFilter={true} />
 
-      {kpis && <OverviewCharts month={filters.month || defaultFilters().month} categories={charts?.categoryExpense} />}
+      <div className="dashboard-brief">
+        <div className="overview-position">
+          <DashboardPosition liquidity={liquidity} refreshKey={dashData} />
+          {kpis && (
+            <section className="dashboard-stats" aria-label="Indicadores financieros">
+              <h2>Indicadores del período</h2>
+              <div className="dashboard-balance"><KpiCard label={accountTotals ? "Saldo total de tus cuentas" : "Flujo neto del período"} sub={formatCurrency(accountTotals?.usd ?? kpis.balanceUSD, 'USD')} value={formatCurrency(accountTotals?.ars ?? kpis.balance)} color="accent" icon="" /></div>
+              <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)} color="income" icon="trend" trend={kpis.incomeVariation} />
+              <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)} color="expense" icon="chart" trend={kpis.expenseVariation} />
+              <KpiCard label="Ahorro neto ARS" sub={formatCurrency(kpis.totalIncomeUSD - kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalIncome - kpis.totalExpense)} color="neutral" icon="target" />
+            </section>
+          )}
+        </div>
+        {kpis && <OverviewSpending categories={charts?.categoryExpense} />}
+      </div>
+
+      {kpis && <OverviewCharts month={filters.month || defaultFilters().month} />}
 
       <LiquidityPanel liquidity={liquidity} />
 

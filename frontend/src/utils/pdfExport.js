@@ -2,17 +2,7 @@ import { currencyKpiRows } from './exportSummary';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { formatCurrency, formatDate, formatMonth } from './format';
-
-const COLORS = {
-  dark: [10, 10, 15],
-  card: [17, 17, 24],
-  accent: [26, 127, 212],
-  income: [16, 185, 129],
-  expense: [244, 63, 94],
-  text: [226, 232, 240],
-  muted: [100, 116, 139],
-  border: [46, 46, 62],
-};
+import { pdfPalette } from './pdfPalette';
 
 const setFill = (doc, color) => doc.setFillColor(...color);
 const setDraw = (doc, color) => doc.setDrawColor(...color);
@@ -28,7 +18,7 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
     doc.addPage();
     y = 15;
     // Page background
-    setFill(doc, COLORS.dark);
+    setFill(doc, pdfPalette.paper);
     doc.rect(0, 0, W, H, 'F');
     addPageNumber();
   };
@@ -36,37 +26,37 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
   const addPageNumber = () => {
     const pageCount = doc.internal.getNumberOfPages();
     const current = doc.internal.getCurrentPageInfo().pageNumber;
-    setTextColor(doc, COLORS.muted);
+    setTextColor(doc, pdfPalette.muted);
     doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
     doc.text(`Página ${current} / ${pageCount}`, W - 15, H - 8, { align: 'right' });
   };
 
   // === COVER PAGE ===
-  setFill(doc, COLORS.dark);
+  setFill(doc, pdfPalette.paper);
   doc.rect(0, 0, W, H, 'F');
 
   // Accent bar
-  setFill(doc, COLORS.accent);
+  setFill(doc, pdfPalette.accent);
   doc.rect(0, 0, 8, H, 'F');
 
   // Title
-  setTextColor(doc, COLORS.accent);
+  setTextColor(doc, pdfPalette.accent);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(36);
   doc.text('FinancialTracker', 20, 50);
 
-  setTextColor(doc, COLORS.text);
+  setTextColor(doc, pdfPalette.text);
   doc.setFontSize(18);
   doc.setFont('helvetica', 'normal');
   doc.text('Informe Financiero', 20, 62);
 
   // Divider
-  setFill(doc, COLORS.accent);
+  setFill(doc, pdfPalette.accent);
   doc.rect(20, 68, 80, 1, 'F');
 
   // Date info
-  setTextColor(doc, COLORS.muted);
+  setTextColor(doc, pdfPalette.muted);
   doc.setFontSize(10);
   doc.text(`Generado: ${new Date().toLocaleDateString('es-AR', { dateStyle: 'full' })}`, 20, 80);
 
@@ -87,15 +77,15 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
   const kpiW = (W - 40 - 10) / 3;
 
   const coverKpis = [
-    { label: 'Ingresos ARS', value: formatCurrency(kpis.totalIncome), color: COLORS.income },
-    { label: 'Gastos ARS', value: formatCurrency(kpis.totalExpense), color: COLORS.expense },
-    { label: 'Balance ARS', value: formatCurrency(kpis.balance), color: kpis.balance >= 0 ? COLORS.income : COLORS.expense },
+    { label: 'Ingresos ARS', value: formatCurrency(kpis.totalIncome), color: pdfPalette.income },
+    { label: 'Gastos ARS', value: formatCurrency(kpis.totalExpense), color: pdfPalette.expense },
+    { label: 'Balance ARS', value: formatCurrency(kpis.balance), color: kpis.balance >= 0 ? pdfPalette.income : pdfPalette.expense },
   ];
 
   coverKpis.forEach((kpi, i) => {
     const x = 20 + i * (kpiW + 5);
-    setFill(doc, COLORS.card);
-    setDraw(doc, COLORS.border);
+    setFill(doc, pdfPalette.card);
+    setDraw(doc, pdfPalette.border);
     doc.setLineWidth(0.3);
     doc.roundedRect(x, kpiY, kpiW, 30, 3, 3, 'FD');
 
@@ -104,7 +94,7 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
     doc.setFontSize(14);
     doc.text(kpi.value, x + kpiW / 2, kpiY + 13, { align: 'center' });
 
-    setTextColor(doc, COLORS.muted);
+    setTextColor(doc, pdfPalette.muted);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.text(kpi.label, x + kpiW / 2, kpiY + 22, { align: 'center' });
@@ -115,13 +105,13 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
   // === PAGE 2: KPIs ===
   addPage();
 
-  setTextColor(doc, COLORS.accent);
+  setTextColor(doc, pdfPalette.accent);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16);
   doc.text('Indicadores Clave (KPIs)', 15, y);
   y += 10;
 
-  const allKpis = currencyKpiRows(kpis).map(row => ({ label: `${row.label} (${row.currency})`, value: row.label.includes('(%)') ? `${row.value}%` : formatCurrency(row.value, row.currency), color: COLORS.text }));
+  const allKpis = currencyKpiRows(kpis).map(row => ({ label: `${row.label} (${row.currency})`, value: row.label.includes('(%)') ? `${row.value}%` : formatCurrency(row.value, row.currency), color: pdfPalette.text }));
 
   const kpiBW = (W - 30 - 5) / 2;
   allKpis.forEach((k, i) => {
@@ -130,12 +120,12 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
     const kx = 15 + col * (kpiBW + 5);
     const ky = y + row * 22;
 
-    setFill(doc, COLORS.card);
-    setDraw(doc, COLORS.border);
+    setFill(doc, pdfPalette.card);
+    setDraw(doc, pdfPalette.border);
     doc.setLineWidth(0.2);
     doc.roundedRect(kx, ky, kpiBW, 18, 2, 2, 'FD');
 
-    setTextColor(doc, COLORS.muted);
+    setTextColor(doc, pdfPalette.muted);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7);
     doc.text(k.label.toUpperCase(), kx + 5, ky + 6);
@@ -150,7 +140,7 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
 
   // === MONTHLY TABLE ===
   if (charts.monthly?.length > 0) {
-    setTextColor(doc, COLORS.accent);
+    setTextColor(doc, pdfPalette.accent);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(13);
     doc.text('Evolución Mensual', 15, y);
@@ -165,9 +155,9 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
         formatCurrency(m.expense),
         formatCurrency(m.income - m.expense),
       ]),
-      styles: { fontSize: 9, cellPadding: 3, textColor: COLORS.text, fillColor: COLORS.card, lineColor: COLORS.border, lineWidth: 0.2 },
-      headStyles: { fillColor: COLORS.accent, textColor: [255, 255, 255], fontStyle: 'bold' },
-      alternateRowStyles: { fillColor: COLORS.dark },
+      styles: { fontSize: 9, cellPadding: 3, textColor: pdfPalette.text, fillColor: pdfPalette.card, lineColor: pdfPalette.border, lineWidth: 0.2 },
+      headStyles: { fillColor: pdfPalette.accent, textColor: pdfPalette.card, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: pdfPalette.paper },
       margin: { left: 15, right: 15 },
     });
 
@@ -178,7 +168,7 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
   if (y > H - 60) addPage();
 
   if (charts.pie?.length > 0) {
-    setTextColor(doc, COLORS.accent);
+    setTextColor(doc, pdfPalette.accent);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(13);
     doc.text('Gastos por Categoría', 15, y);
@@ -188,9 +178,9 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
       startY: y,
       head: [['Categoría', 'Monto', '% del Total']],
       body: charts.pie.map(c => [c.name, formatCurrency(c.value), `${c.percentage}%`]),
-      styles: { fontSize: 9, cellPadding: 3, textColor: COLORS.text, fillColor: COLORS.card, lineColor: COLORS.border, lineWidth: 0.2 },
-      headStyles: { fillColor: COLORS.accent, textColor: [255, 255, 255], fontStyle: 'bold' },
-      alternateRowStyles: { fillColor: COLORS.dark },
+      styles: { fontSize: 9, cellPadding: 3, textColor: pdfPalette.text, fillColor: pdfPalette.card, lineColor: pdfPalette.border, lineWidth: 0.2 },
+      headStyles: { fillColor: pdfPalette.accent, textColor: pdfPalette.card, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: pdfPalette.paper },
       margin: { left: 15, right: 15 },
     });
 
@@ -201,7 +191,7 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
   if (transactions?.length > 0) {
     if (y > H - 60) addPage();
 
-    setTextColor(doc, COLORS.accent);
+    setTextColor(doc, pdfPalette.accent);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(13);
     doc.text('Detalle de Transacciones', 15, y);
@@ -218,9 +208,9 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
         tx.currency || 'ARS',
         tx.currency === 'USD' ? formatCurrency(tx.amount, 'USD') : formatCurrency(tx.amount),
       ]),
-      styles: { fontSize: 8, cellPadding: 2.5, textColor: COLORS.text, fillColor: COLORS.card, lineColor: COLORS.border, lineWidth: 0.2 },
-      headStyles: { fillColor: COLORS.accent, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
-      alternateRowStyles: { fillColor: COLORS.dark },
+      styles: { fontSize: 8, cellPadding: 2.5, textColor: pdfPalette.text, fillColor: pdfPalette.card, lineColor: pdfPalette.border, lineWidth: 0.2 },
+      headStyles: { fillColor: pdfPalette.accent, textColor: pdfPalette.card, fontStyle: 'bold', fontSize: 8 },
+      alternateRowStyles: { fillColor: pdfPalette.paper },
       columnStyles: {
         0: { cellWidth: 22 },
         1: { cellWidth: 18 },
@@ -233,7 +223,7 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
       didParseCell: (data) => {
         if (data.column.index === 1 && data.section === 'body') {
           const isIncome = data.cell.raw === 'Ingreso';
-          data.cell.styles.textColor = isIncome ? COLORS.income : COLORS.expense;
+          data.cell.styles.textColor = isIncome ? pdfPalette.income : pdfPalette.expense;
         }
         if (data.column.index === 5 && data.section === 'body') {
           data.cell.styles.fontStyle = 'bold';
@@ -247,12 +237,12 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
   // Final totals
   if (y > H - 40) addPage();
 
-  setFill(doc, COLORS.card);
-  setDraw(doc, COLORS.accent);
+  setFill(doc, pdfPalette.card);
+  setDraw(doc, pdfPalette.accent);
   doc.setLineWidth(0.5);
   doc.roundedRect(15, y, W - 30, 25, 3, 3, 'FD');
 
-  setTextColor(doc, COLORS.muted);
+  setTextColor(doc, pdfPalette.muted);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.text('RESUMEN FINAL', 20, y + 7);
@@ -264,10 +254,10 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
   ];
 
   summaryItems.forEach(item => {
-    setTextColor(doc, COLORS.muted);
+    setTextColor(doc, pdfPalette.muted);
     doc.setFontSize(7);
     doc.text(item.label, item.x, y + 13);
-    setTextColor(doc, COLORS.text);
+    setTextColor(doc, pdfPalette.text);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
     doc.text(item.value, item.x, y + 21);
@@ -277,7 +267,7 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
   const totalPages = doc.internal.getNumberOfPages();
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i);
-    setTextColor(doc, COLORS.muted);
+    setTextColor(doc, pdfPalette.muted);
     doc.setFontSize(8);
     doc.setFont('helvetica', 'normal');
     doc.text(`Página ${i} / ${totalPages}`, W - 15, H - 8, { align: 'right' });

@@ -1,0 +1,163 @@
+/* Hallmark v2.0.0 · shape: app screen · theme: Terrazzo · redesign: full · scope: app */
+/* critique: show the current position alongside a proportional breakdown of period spending. */
+
+.overview-dashboard {
+  --spend-segment-1: var(--chart-category-1);
+  --spend-segment-2: var(--chart-category-2);
+  --spend-segment-3: var(--chart-category-3);
+  --spend-segment-4: var(--chart-category-4);
+  --spend-segment-5: var(--chart-category-5);
+  --spend-segment-6: var(--chart-category-6);
+}
+
+.overview-dashboard .dashboard-heading h1 {
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+
+.overview-dashboard .dashboard-brief {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+
+.overview-position {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.overview-dashboard .dashboard-brief .wealth-overview {
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text);
+}
+
+.overview-dashboard .dashboard-brief .wealth-overview-head {
+  background: linear-gradient(112deg, var(--summary-bg), var(--summary-end));
+  color: var(--summary-ink);
+}
+
+.overview-dashboard .wealth-amount {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(1.875rem, 3.6vw, 3.125rem);
+  letter-spacing: -.04em;
+}
+
+.overview-dashboard .dashboard-brief .wealth-overview-grid,
+.overview-dashboard .dashboard-brief .wealth-section + .wealth-section {
+  background: var(--surface2);
+  border-color: var(--border);
+}
+
+.overview-dashboard .dashboard-brief .wealth-breakdown dt,
+.overview-dashboard .dashboard-brief .wealth-results dt {
+  color: var(--muted);
+}
+
+.overview-dashboard .dashboard-brief .finance-negative {
+  color: var(--expense);
+}
+
+.overview-dashboard .dashboard-brief .wealth-link {
+  color: var(--primary);
+}
+
+.overview-dashboard .wealth-breakdown {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.overview-dashboard .dashboard-stats h2,
+.overview-dashboard .overview-panel-head h2 {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.overview-dashboard .dashboard-stats .bank-kpi-value {
+  overflow-wrap: anywhere;
+}
+
+.overview-dashboard .overview-spending .spending-total {
+  margin-block: 24px 16px;
+}
+
+.overview-dashboard .overview-spending .spending-total strong {
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.overview-spending-bar {
+  display: flex;
+  height: 24px;
+  overflow: clip;
+  border-radius: 6px;
+  background: var(--surface3);
+}
+
+.overview-spending-bar > span {
+  background: var(--spend-segment);
+}
+
+.overview-spending-list {
+  margin-top: 16px;
+}
+
+.overview-spending-list > li {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto minmax(3.5rem, auto);
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 0;
+  font-size: .875rem;
+}
+
+.overview-spending-list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.overview-spending-list .overview-spending-key {
+  width: 8px;
+  height: 8px;
+  align-self: center;
+  border-radius: 2px;
+  background: var(--spend-segment);
+}
+
+.overview-spending-category {
+  overflow-wrap: anywhere;
+}
+
+.overview-spending-list small {
+  color: var(--muted);
+  text-align: end;
+  font-size: .8rem;
+}
+
+.overview-spending-bar > :nth-child(1), .overview-spending-list > :nth-child(1) { --spend-segment: var(--spend-segment-1); }
+.overview-spending-bar > :nth-child(2), .overview-spending-list > :nth-child(2) { --spend-segment: var(--spend-segment-2); }
+.overview-spending-bar > :nth-child(3), .overview-spending-list > :nth-child(3) { --spend-segment: var(--spend-segment-3); }
+.overview-spending-bar > :nth-child(4), .overview-spending-list > :nth-child(4) { --spend-segment: var(--spend-segment-4); }
+.overview-spending-bar > :nth-child(5), .overview-spending-list > :nth-child(5) { --spend-segment: var(--spend-segment-5); }
+.overview-spending-bar > :nth-child(6), .overview-spending-list > :nth-child(6) { --spend-segment: var(--spend-segment-6); }
+
+@media (max-width: 1099px) {
+  .overview-dashboard .dashboard-brief {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .overview-spending-list > li {
+    grid-template-columns: 8px minmax(0, 1fr) auto;
+  }
+
+  .overview-spending-list small {
+    grid-column: 3;
+  }
+}

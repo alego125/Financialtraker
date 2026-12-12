@@ -5,6 +5,7 @@ import { formatCurrency } from '../../utils/format';
 
 const compact = new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 });
 const monthName = new Intl.DateTimeFormat('es-AR', { month: 'short', timeZone: 'UTC' });
+const share = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
 
 function sequence(end) {
   return Array.from({ length: 6 }, (_, index) => {
@@ -22,7 +23,7 @@ function ChartTooltip({ active, payload, label }) {
   </div>;
 }
 
-export function OverviewCharts({ month, categories = [] }) {
+export function OverviewCharts({ month }) {
   const gradient = useId().replace(/:/g, '');
   const [range, setRange] = useState(6);
   const [mode, setMode] = useState('flow');
@@ -49,18 +50,11 @@ export function OverviewCharts({ month, categories = [] }) {
   }, [month]);
 
   const rows = history.month === month ? history.rows?.slice(-range) : null;
-  const top = categories.slice(0, 5);
-  const remainder = categories.slice(5).reduce((sum, row) => sum + Number(row.value), 0);
-  const slices = remainder ? [...top, { name: 'Resto de categorías', value: remainder }] : top;
-  const expense = slices.reduce((sum, row) => sum + Number(row.value), 0);
-  const largest = Math.max(0, ...slices.map(row => Number(row.value)));
-  const share = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
   const axis = { stroke: 'var(--muted)', tickLine: false, axisLine: false, fontSize: 11 };
   const chartAnimation = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const labels = mode === 'balance' ? 'Flujo neto acumulado' : 'Ingresos y gastos';
 
-  return <div className="overview-grid">
-    <section className="card overview-panel">
+  return <section className="card overview-panel">
       <div className="overview-panel-head">
         <div><h2>{labels}</h2><p>{'Comparación mensual en ARS'}</p></div>
         <div className="overview-controls">
@@ -99,21 +93,32 @@ export function OverviewCharts({ month, categories = [] }) {
       </div> : <div className="overview-chart overview-empty" role={history.error ? 'alert' : 'status'}>
         {history.month === month && history.error ? 'No se pudo cargar el historial.' : 'Cargando historial…'}
       </div>}
-    </section>
-    <section className="card overview-panel">
-      <div className="overview-panel-head"><div><h2>Gastos por categoría</h2><p>Distribución del período en ARS</p></div></div>
-      {expense > 0 ? <>
-        <div className="spending-total"><span>Total del período</span><strong>{formatCurrency(expense)}</strong></div>
-        <ol className="spending-rank">
-          {slices.map(row => <li key={row.name}>
-            <div><span>{row.name}</span><strong>{formatCurrency(row.value)}</strong></div>
-            <div className="spending-row-mark">
-              <span className="spending-track" aria-hidden="true"><span style={{ width: `${Number(row.value) / largest * 100}%` }} /></span>
-              <small>{share.format(Number(row.value) / expense)}</small>
-            </div>
-          </li>)}
-        </ol>
-      </> : <p className="overview-empty">Todavía no hay gastos en ARS para este período.</p>}
-    </section>
-  </div>;
+  </section>;
+}
+
+export function OverviewSpending({ categories = [] }) {
+  const top = categories.slice(0, 5);
+  const remainder = categories.slice(5).reduce((sum, row) => sum + Number(row.value), 0);
+  const slices = remainder ? [...top, { name: 'Resto de categorías', value: remainder }] : top;
+  const expense = slices.reduce((sum, row) => sum + Number(row.value), 0);
+
+  return <section className="card overview-panel overview-spending">
+    <div className="overview-panel-head">
+      <div><h2>Gastos por categoría</h2><p>Distribución del período en ARS</p></div>
+    </div>
+    {expense > 0 ? <>
+      <div className="spending-total"><span>Total del período</span><strong>{formatCurrency(expense)}</strong></div>
+      <div className="overview-spending-bar" aria-hidden="true">
+        {slices.map((row, index) => <span key={index} style={{ flexBasis: `${Number(row.value) / expense * 100}%` }} />)}
+      </div>
+      <ol className="overview-spending-list">
+        {slices.map((row, index) => <li key={index}>
+          <span className="overview-spending-key" aria-hidden="true" />
+          <span className="overview-spending-category">{row.name}</span>
+          <strong>{formatCurrency(row.value)}</strong>
+          <small>{share.format(Number(row.value) / expense)}</small>
+        </li>)}
+      </ol>
+    </> : <p className="overview-empty">Todavía no hay gastos en ARS para este período.</p>}
+  </section>;
 }

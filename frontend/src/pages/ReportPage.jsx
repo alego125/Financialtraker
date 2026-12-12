@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import Icon from '../components/ui/Icon';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
 import { loadReportData, formatReportDate } from '../utils/portfolio';
+import { pdfPalette } from '../utils/pdfPalette';
 
 // ── Helpers de formato para el PDF (independientes de utils/format.js: acá
 // necesitamos strings simples para dibujar texto con doc.text(), no Intl) ──
@@ -15,41 +17,27 @@ const fmtPct = v => v == null ? 'n/d' : `${v > 0 ? '+' : ''}${Number(v).toFixed(
 const todayStr = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
 const firstOfMonth = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-01`; };
 
-// ── Paleta del informe (RGB arrays para jsPDF) ───────────────────────────────
-const GREEN     = [17, 44, 72];
-const GREEN_MID = [30, 79, 202];
-const CREAM     = [241, 245, 249];
-const CREAM2    = [232, 239, 247];
-const AMBER     = [162, 193, 255];
-const L_GREEN   = [150, 211, 221];
-const BORDER    = [209, 220, 233];
-const TEXT_DARK = [27, 46, 69];
-const MUTED     = [89, 108, 130];
-const EXPENSE   = [187, 66, 82];
-const INCOME    = [8, 124, 97];
-const AMBER_DARK = [30, 79, 202];
-
 const W = 210, H = 297, MARGIN = 14;
 
 // ── Header, repetido en cada página ──────────────────────────────────────────
 function drawHeader(doc, y, userName, range, generated) {
-  doc.setFillColor(...GREEN);
+  doc.setFillColor(...pdfPalette.text);
   doc.rect(0, y, W, 24, 'F');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14); doc.setTextColor(...CREAM);
+  doc.setFontSize(14); doc.setTextColor(...pdfPalette.paper);
   doc.text('Informe financiero', MARGIN, y + 8);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9); doc.setTextColor(...L_GREEN);
+  doc.setFontSize(9); doc.setTextColor(...pdfPalette.rose);
   doc.text(userName, MARGIN, y + 14);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9); doc.setTextColor(...AMBER);
+  doc.setFontSize(9); doc.setTextColor(...pdfPalette.peach);
   doc.text(range, W - MARGIN, y + 8, { align: 'right' });
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8); doc.setTextColor(...CREAM);
+  doc.setFontSize(8); doc.setTextColor(...pdfPalette.paper);
   doc.text(`Generado ${generated}`, W - MARGIN, y + 14, { align: 'right' });
-  doc.setFillColor(...AMBER);
+  doc.setFillColor(...pdfPalette.peach);
   doc.rect(0, y + 24, W / 2, 2, 'F');
-  doc.setFillColor(...L_GREEN);
+  doc.setFillColor(...pdfPalette.rose);
   doc.rect(W / 2, y + 24, W / 2, 2, 'F');
   return y + 26;
 }
@@ -59,9 +47,9 @@ function drawFooter(doc, range) {
   const pageCount = doc.getNumberOfPages();
   for (let i = 1; i <= pageCount; i++) {
     doc.setPage(i);
-    doc.setFillColor(...CREAM2);
+    doc.setFillColor(...pdfPalette.wash);
     doc.rect(0, H - 10, W, 10, 'F');
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...MUTED);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...pdfPalette.muted);
     doc.text(`FinancialTracker · Informe Financiero · ${range}`, MARGIN, H - 4);
     doc.text(`${i} / ${pageCount}`, W - MARGIN, H - 4, { align: 'right' });
   }
@@ -72,30 +60,29 @@ function drawKpiGrid(doc, y, kpis, totalUSD) {
   const cardW = (W - 2 * MARGIN - 8) / 3;
   const cardH = 20;
   const drawCard = (x, cy, label, value, sub, color) => {
-    doc.setFillColor(...CREAM2); doc.roundedRect(x, cy, cardW, cardH, 2, 2, 'F');
-    doc.setDrawColor(...BORDER); doc.setLineWidth(0.3); doc.roundedRect(x, cy, cardW, cardH, 2, 2, 'S');
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...MUTED);
+    doc.setFillColor(...pdfPalette.wash); doc.roundedRect(x, cy, cardW, cardH, 2, 2, 'F');
+    doc.setDrawColor(...pdfPalette.border); doc.setLineWidth(0.3); doc.roundedRect(x, cy, cardW, cardH, 2, 2, 'S');
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...pdfPalette.muted);
     doc.text(label, x + 3, cy + 5);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...color);
     doc.text(value, x + 3, cy + 11);
-    if (sub) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...MUTED); doc.text(sub, x + 3, cy + 17); }
+    if (sub) { doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...pdfPalette.muted); doc.text(sub, x + 3, cy + 17); }
   };
 
   const net = kpis.net || 0;
   const savePct = (kpis.income || 0) > 0 ? (((net / (kpis.income || 1)) * 100).toFixed(1) + '%') : '0.0%';
-  drawCard(MARGIN, y, 'INGRESOS ARS', fmtARS(kpis.income), fmtPct(kpis.variation?.income), INCOME);
-  drawCard(MARGIN + cardW + 4, y, 'GASTOS ARS', fmtARS(kpis.expense), fmtPct(kpis.variation?.expense), EXPENSE);
-  drawCard(MARGIN + 2 * (cardW + 4), y, 'AHORRO NETO', fmtARS(net), 'Tasa: ' + savePct, net >= 0 ? INCOME : EXPENSE);
+  drawCard(MARGIN, y, 'INGRESOS ARS', fmtARS(kpis.income), fmtPct(kpis.variation?.income), pdfPalette.income);
+  drawCard(MARGIN + cardW + 4, y, 'GASTOS ARS', fmtARS(kpis.expense), fmtPct(kpis.variation?.expense), pdfPalette.expense);
+  drawCard(MARGIN + 2 * (cardW + 4), y, 'AHORRO NETO', fmtARS(net), 'Tasa: ' + savePct, net >= 0 ? pdfPalette.income : pdfPalette.expense);
 
-  drawCard(MARGIN, y + cardH + 3, 'INGRESOS USD', fmtUSD(kpis.incomeUSD), 'en el periodo', INCOME);
-  drawCard(MARGIN + cardW + 4, y + cardH + 3, 'GASTOS USD', fmtUSD(kpis.expenseUSD), 'en el periodo', EXPENSE);
-  drawCard(MARGIN + 2 * (cardW + 4), y + cardH + 3, 'USD DISPONIBLES', fmtUSD(totalUSD), 'saldo actual', AMBER_DARK);
+  drawCard(MARGIN, y + cardH + 3, 'INGRESOS USD', fmtUSD(kpis.incomeUSD), 'en el periodo', pdfPalette.income);
+  drawCard(MARGIN + cardW + 4, y + cardH + 3, 'GASTOS USD', fmtUSD(kpis.expenseUSD), 'en el periodo', pdfPalette.expense);
+  drawCard(MARGIN + 2 * (cardW + 4), y + cardH + 3, 'USD DISPONIBLES', fmtUSD(totalUSD), 'saldo actual', pdfPalette.accent);
 
   return y + 2 * cardH + 3;
 }
 
 // ── Torta de categorías (top 5), dibujada en un canvas oculto y embebida como PNG ──
-const PIE_HEX_COLORS = ['#1E4FCA', '#087C61', '#536AB7', '#147D92', '#68788F'];
 function drawPieChart(doc, cx, cy, catBreak) {
   const top5 = (catBreak || []).slice(0, 5);
   if (top5.length === 0) return [];
@@ -111,7 +98,7 @@ function drawPieChart(doc, cx, cy, catBreak) {
     ctx.moveTo(100, 100);
     ctx.arc(100, 100, 90, startAngle, startAngle + sweep);
     ctx.closePath();
-    ctx.fillStyle = PIE_HEX_COLORS[i % PIE_HEX_COLORS.length];
+    ctx.fillStyle = `rgb(${pdfPalette.categories[i % pdfPalette.categories.length].join(', ')})`;
     ctx.fill();
     startAngle += sweep;
   });
@@ -119,7 +106,7 @@ function drawPieChart(doc, cx, cy, catBreak) {
   ctx.beginPath();
   ctx.arc(100, 100, 38, 0, 2 * Math.PI);
   ctx.closePath();
-  ctx.fillStyle = '#F1F5F9';
+  ctx.fillStyle = `rgb(${pdfPalette.paper.join(', ')})`;
   ctx.fill();
 
   const pieImg = canvas.toDataURL('image/png');
@@ -129,15 +116,9 @@ function drawPieChart(doc, cx, cy, catBreak) {
   return top5.map((cat, i) => ({
     name: cat.name,
     percentage: total > 0 ? parseFloat(((cat.amount / total) * 100).toFixed(1)) : 0,
-    color: PIE_COLORS[i % PIE_COLORS.length],
+    color: pdfPalette.categories[i % pdfPalette.categories.length],
   }));
 }
-const hexToRgb = (hex) => [
-  parseInt(hex.slice(1, 3), 16),
-  parseInt(hex.slice(3, 5), 16),
-  parseInt(hex.slice(5, 7), 16),
-];
-const PIE_COLORS = PIE_HEX_COLORS.map(hexToRgb);
 
 // ── Leyenda del gráfico de torta, debajo del chart ──────────────────────────
 function drawPieLegend(doc, x, y, legendItems) {
@@ -145,7 +126,7 @@ function drawPieLegend(doc, x, y, legendItems) {
     const iy = y + i * 5;
     doc.setFillColor(...item.color);
     doc.rect(x, iy, 3, 3, 'F');
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...TEXT_DARK);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...pdfPalette.text);
     doc.text(`${item.name} ${fmtPct(item.percentage)}`, x + 5, iy + 2.5);
   });
   return y + legendItems.length * 5 + 3;
@@ -155,26 +136,26 @@ function drawPieLegend(doc, x, y, legendItems) {
 function drawLineChart(doc, x, y, w, h, monthly) {
   const n = (monthly || []).length;
   if (n < 2) {
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...MUTED);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...pdfPalette.muted);
     doc.text('Datos insuficientes para graficar la evolución.', x, y + h / 2);
     return;
   }
   const maxVal = Math.max(...monthly.map(m => Math.max(m.income || 0, m.expense || 0)), 1);
 
-  doc.setDrawColor(...BORDER); doc.setLineWidth(0.2);
+  doc.setDrawColor(...pdfPalette.border); doc.setLineWidth(0.2);
   for (let i = 0; i <= 4; i++) {
     const gy = y + h - (i / 4) * h;
     doc.line(x, gy, x + w, gy);
   }
 
-  doc.setDrawColor(...EXPENSE); doc.setLineWidth(0.7);
+  doc.setDrawColor(...pdfPalette.expense); doc.setLineWidth(0.7);
   for (let i = 1; i < n; i++) {
     const x1 = x + (i - 1) * (w / (n - 1)), y1 = y + h - ((monthly[i - 1].expense || 0) / maxVal) * h;
     const x2 = x + i * (w / (n - 1)), y2 = y + h - ((monthly[i].expense || 0) / maxVal) * h;
     doc.line(x1, y1, x2, y2);
   }
 
-  doc.setDrawColor(...INCOME); doc.setLineWidth(0.7);
+  doc.setDrawColor(...pdfPalette.income); doc.setLineWidth(0.7);
   for (let i = 1; i < n; i++) {
     const x1 = x + (i - 1) * (w / (n - 1)), y1 = y + h - ((monthly[i - 1].income || 0) / maxVal) * h;
     const x2 = x + i * (w / (n - 1)), y2 = y + h - ((monthly[i].income || 0) / maxVal) * h;
@@ -182,15 +163,15 @@ function drawLineChart(doc, x, y, w, h, monthly) {
   }
 
   // Leyenda
-  doc.setFillColor(...INCOME); doc.rect(x, y + h + 4, 3, 3, 'F');
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...TEXT_DARK);
+  doc.setFillColor(...pdfPalette.income); doc.rect(x, y + h + 4, 3, 3, 'F');
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...pdfPalette.text);
   doc.text('Ingresos', x + 5, y + h + 6.5);
-  doc.setFillColor(...EXPENSE); doc.rect(x + 28, y + h + 4, 3, 3, 'F');
+  doc.setFillColor(...pdfPalette.expense); doc.rect(x + 28, y + h + 4, 3, 3, 'F');
   doc.text('Gastos', x + 33, y + h + 6.5);
 
   // Labels de meses (solo 4, repartidos)
   const step = Math.max(1, Math.floor((n - 1) / 3));
-  doc.setFontSize(6); doc.setTextColor(...MUTED);
+  doc.setFontSize(6); doc.setTextColor(...pdfPalette.muted);
   for (let i = 0; i < n; i += step) {
     const lx = x + i * (w / (n - 1));
     doc.text(monthly[i].month.slice(2), lx, y + h + 10, { align: 'center' });
@@ -199,7 +180,7 @@ function drawLineChart(doc, x, y, w, h, monthly) {
 
 // ── Sección "GASTOS POR CATEGORIA · EVOLUCION MENSUAL": torta + línea lado a lado ──
 function drawCategoryAndTrendSection(doc, y, catBreak, monthly) {
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...GREEN_MID);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...pdfPalette.accent);
   doc.text('GASTOS POR CATEGORIA · EVOLUCION MENSUAL', MARGIN, y);
   y += 6;
 
@@ -213,9 +194,9 @@ function drawCategoryAndTrendSection(doc, y, catBreak, monthly) {
   return Math.max(legendBottomY, y + lineH + 12) + 4;
 }
 
-const TABLE_HEAD_STYLE = { fillColor: CREAM2, textColor: MUTED, fontStyle: 'bold', fontSize: 8 };
-const TABLE_BODY_STYLE = { fontSize: 8, textColor: TEXT_DARK };
-const TABLE_ALT_STYLE  = { fillColor: CREAM };
+const TABLE_HEAD_STYLE = { fillColor: pdfPalette.wash, textColor: pdfPalette.muted, fontStyle: 'bold', fontSize: 8 };
+const TABLE_BODY_STYLE = { fontSize: 8, textColor: pdfPalette.text };
+const TABLE_ALT_STYLE  = { fillColor: pdfPalette.paper };
 
 // ── Si y + alturaNecesaria no entra en la página actual, agrega una nueva y dibuja el header ──
 function ensureSpace(doc, y, neededHeight, userName, range, generated) {
@@ -228,7 +209,7 @@ function ensureSpace(doc, y, neededHeight, userName, range, generated) {
 }
 
 function drawSectionLabel(doc, y, text) {
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...GREEN_MID);
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...pdfPalette.accent);
   doc.text(text, MARGIN, y);
   return y + 6;
 }
@@ -279,11 +260,11 @@ function drawExchangeStatsRow(doc, y, exchanges) {
   const cardW = (W - 2 * MARGIN - 8) / 3;
   const cardH = 16;
   const drawCard = (x, label, value) => {
-    doc.setFillColor(...CREAM2); doc.roundedRect(x, y, cardW, cardH, 2, 2, 'F');
-    doc.setDrawColor(...BORDER); doc.setLineWidth(0.3); doc.roundedRect(x, y, cardW, cardH, 2, 2, 'S');
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...MUTED);
+    doc.setFillColor(...pdfPalette.wash); doc.roundedRect(x, y, cardW, cardH, 2, 2, 'F');
+    doc.setDrawColor(...pdfPalette.border); doc.setLineWidth(0.3); doc.roundedRect(x, y, cardW, cardH, 2, 2, 'S');
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...pdfPalette.muted);
     doc.text(label, x + 3, y + 5);
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...TEXT_DARK);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...pdfPalette.text);
     doc.text(value, x + 3, y + 11);
   };
   drawCard(MARGIN, 'USD COMPRADOS', fmtUSD(totalUsdBought));
@@ -330,7 +311,7 @@ function drawInvestmentsTable(doc, y, investments, userName, range, generated) {
     didParseCell: (data) => {
       if (data.column.index === 4 && data.section === 'body') {
         const val = Number(investments[data.row.index]?.gain || 0);
-        data.cell.styles.textColor = val >= 0 ? INCOME : EXPENSE;
+        data.cell.styles.textColor = val >= 0 ? pdfPalette.income : pdfPalette.expense;
         data.cell.styles.fontStyle = 'bold';
       }
     },
@@ -345,8 +326,8 @@ function drawPatrimonialSummary(doc, y, accounts, totalUSD, investments) {
   const gains = currency => investments.filter(i => i.currency === currency).reduce((sum, i) => sum + Number(i.gain || 0), 0);
   const totalARS      = accounts.reduce((s, a) => s + (a.balance || 0), 0);
 
-  doc.setFillColor(...GREEN); doc.roundedRect(MARGIN, y, W - 2 * MARGIN, 20, 3, 3, 'F');
-  doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...AMBER);
+  doc.setFillColor(...pdfPalette.text); doc.roundedRect(MARGIN, y, W - 2 * MARGIN, 20, 3, 3, 'F');
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...pdfPalette.peach);
   doc.text('RESUMEN PATRIMONIAL', MARGIN + 4, y + 6);
 
   const cols = [
@@ -357,10 +338,10 @@ function drawPatrimonialSummary(doc, y, accounts, totalUSD, investments) {
   const colW = (W - 2 * MARGIN) / cols.length;
   cols.forEach(([label, val], i) => {
     const cx = MARGIN + i * colW + 4;
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...CREAM);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(...pdfPalette.paper);
     doc.text(label, cx, y + 12);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(9);
-    doc.setTextColor(...CREAM);
+    doc.setTextColor(...pdfPalette.paper);
     doc.text(val, cx, y + 18);
   });
   return y + 24;
@@ -400,7 +381,7 @@ function buildPdf({ kpis, totalUSD, catBreak, monthly, topExp, accounts, exchang
     y = drawExchangeStatsRow(doc, y, exchanges);
     y = drawExchangesTable(doc, y, exchanges, userName, range, generated);
   } else {
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...MUTED);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...pdfPalette.muted);
     doc.text('Sin operaciones en dolares en el periodo seleccionado.', MARGIN, y);
     y += 8;
   }
@@ -409,7 +390,7 @@ function buildPdf({ kpis, totalUSD, catBreak, monthly, topExp, accounts, exchang
   if (investments.length > 0) {
     y = drawInvestmentsTable(doc, y, investments, userName, range, generated);
   } else {
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...MUTED);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...pdfPalette.muted);
     doc.text('Sin posiciones de inversion registradas.', MARGIN, y);
     y += 8;
   }
@@ -516,7 +497,7 @@ export default function ReportPage() {
             {PRESET_LABELS.map((label, idx) => (
               <button key={idx} type="button"
                 onClick={() => applyPreset(idx, setPreset, setDateFrom, setDateTo)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold border transition-all ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
                   preset === idx ? 'bg-accent text-[var(--on-primary)] border-accent' : 'bg-surface3 border-[var(--border2)] text-[var(--muted)] hover:text-[var(--text)]'}`}>
                 {label}
               </button>
@@ -537,19 +518,21 @@ export default function ReportPage() {
           </div>
         )}
 
-        <div className="bg-surface3 rounded-xl p-4 text-sm text-[var(--muted)] space-y-1.5">
-          <div className="font-display font-semibold text-[var(--text2)] mb-1">El informe incluye:</div>
-          <div> Resumen de ingresos, gastos y balance (ARS y USD)</div>
-          <div>🥧 Gastos por categoría</div>
-          <div> Evolución mensual de ingresos vs. gastos</div>
-          <div>🧾 Top 10 mayores gastos del período</div>
-          <div> Estado de todas tus cuentas</div>
-          <div> Compras de dólares en el período</div>
-          <div> Posiciones de inversión y ganancia</div>
-        </div>
+        <section className="bg-surface3 rounded-xl p-4 text-sm text-[var(--muted)]">
+          <h2 className="font-semibold text-[var(--text2)] mb-2">El informe incluye</h2>
+          <ul className="pl-4 space-y-1.5 list-disc">
+            <li>Resumen de ingresos, gastos y balance (ARS y USD)</li>
+            <li>Gastos por categoría</li>
+            <li>Evolución mensual de ingresos y gastos</li>
+            <li>Top 10 mayores gastos del período</li>
+            <li>Estado de todas tus cuentas</li>
+            <li>Compras de dólares en el período</li>
+            <li>Posiciones de inversión y ganancia</li>
+          </ul>
+        </section>
 
         {error && (
-          <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-3 text-sm">{error}</div>
+          <div role="alert" className="border border-[var(--border)] text-[var(--expense)] rounded-xl px-4 py-3 text-sm">{error}</div>
         )}
 
         {!generated ? (
@@ -558,12 +541,12 @@ export default function ReportPage() {
           </button>
         ) : (
           <div className="space-y-3">
-            <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-xl px-4 py-3 text-sm font-semibold">
-              ✅ Informe generado correctamente
+            <div role="status" className="flex items-center gap-2 border border-[var(--border)] text-[var(--income)] rounded-xl px-4 py-3 text-sm font-semibold">
+              <Icon name="check" size={16} /> Informe generado correctamente
             </div>
             <div className="flex flex-col sm:flex-row gap-3">
-              <button onClick={handleDownload} className="btn-primary flex-1 py-2.5">⬇️ Descargar</button>
-              <button onClick={handleShare} className="btn-secondary flex-1 py-2.5">🔗 Compartir</button>
+              <button onClick={handleDownload} className="btn-primary flex-1 py-2.5"><Icon name="download" size={16} /> Descargar</button>
+              <button onClick={handleShare} className="btn-secondary flex-1 py-2.5">Compartir</button>
             </div>
             <button onClick={() => setGenerated(false)} className="text-xs text-[var(--subtle)] hover:text-[var(--text2)] w-full text-center py-1">
               ↻ Regenerar

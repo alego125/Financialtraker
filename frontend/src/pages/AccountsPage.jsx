@@ -10,6 +10,7 @@ import TransactionModal from '../components/ui/TransactionModal';
 import { downloadCsv } from '../utils/csv';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { pdfPalette } from '../utils/pdfPalette';
 
 const PRESET_COLORS = ['#3b82f6','#10b981','#8b5cf6','#f59e0b','#ef4444','#06b6d4','#ec4899','#14b8a6','#f97316','#84cc16','#7c3aed','#6b7280'];
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
@@ -1011,27 +1012,27 @@ function TransfersTab({ accounts, sharedAccounts, onNew }) {
       const all = await getAllTransfers();
       const doc = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4' });
       const W = doc.internal.pageSize.getWidth();
-      doc.setFillColor(10,12,20); doc.rect(0,0,W,297,'F');
-      doc.setFillColor(26,127,212); doc.rect(0,0,8,297,'F');
-      doc.setTextColor(26,127,212); doc.setFont('helvetica','bold'); doc.setFontSize(22);
+      doc.setFillColor(...pdfPalette.paper); doc.rect(0,0,W,297,'F');
+      doc.setFillColor(...pdfPalette.accent); doc.rect(0,0,8,297,'F');
+      doc.setTextColor(...pdfPalette.accent); doc.setFont('helvetica','bold'); doc.setFontSize(22);
       doc.text('FinancialTracker', 20, 30);
-      doc.setTextColor(226,232,240); doc.setFontSize(14); doc.setFont('helvetica','normal');
+      doc.setTextColor(...pdfPalette.text); doc.setFontSize(14); doc.setFont('helvetica','normal');
       doc.text('Informe de Transferencias', 20, 42);
-      doc.setTextColor(100,116,139); doc.setFontSize(9);
+      doc.setTextColor(...pdfPalette.muted); doc.setFontSize(9);
       doc.text(`Generado: ${new Date().toLocaleDateString('es-AR',{dateStyle:'full'})}`, 20, 52);
       if (dateFrom||dateTo) doc.text(`Período: ${dateFrom||'—'} — ${dateTo||'—'}`, 20, 60);
       autoTable(doc, {
         startY: 70,
         head: [['Fecha','Desde','Hacia','Monto','Comentario']],
         body: all.map(t => [formatDate(t.date), t.fromName, t.toName, formatCurrency(t.amount, t.currency || 'ARS'), t.comment||'—']),
-        styles: { fontSize:8, cellPadding:2.5, textColor:[226,232,240], fillColor:[17,18,24], lineColor:[46,46,62], lineWidth:0.2 },
-        headStyles: { fillColor:[26,127,212], textColor:[255,255,255], fontStyle:'bold' },
-        alternateRowStyles: { fillColor:[10,12,20] },
+        styles: { fontSize:8, cellPadding:2.5, textColor:pdfPalette.text, fillColor:pdfPalette.card, lineColor:pdfPalette.border, lineWidth:0.2 },
+        headStyles: { fillColor:pdfPalette.accent, textColor:pdfPalette.card, fontStyle:'bold' },
+        alternateRowStyles: { fillColor:pdfPalette.paper },
         margin: { left:15, right:15 },
       });
       const totalPgs = doc.internal.getNumberOfPages();
       for (let i=1;i<=totalPgs;i++) {
-        doc.setPage(i); doc.setTextColor(100,116,139); doc.setFontSize(8);
+        doc.setPage(i); doc.setTextColor(...pdfPalette.muted); doc.setFontSize(8);
         doc.text(`Pág ${i}/${totalPgs}`, W-15, 289, {align:'right'});
         doc.text('FinancialTracker — Transferencias', 15, 289);
       }

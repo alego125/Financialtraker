@@ -77,7 +77,7 @@ export default function LoginPage() {
             width:'64px',height:'64px',borderRadius:'20px',objectFit:'cover',
             boxShadow:'var(--card-shadow)',margin:'0 auto 16px',display:'block',
           }} />
-          <h1 style={{fontSize:'2rem',fontFamily:'var(--font-ui)',fontWeight:700,color:'var(--text)',margin:'0 0 6px'}}>
+          <h1 style={{fontSize:'2rem',color:'var(--text)',margin:'0 0 6px'}}>
             Bienvenido
           </h1>
           <p style={{fontSize:'0.875rem',color:'var(--muted)',margin:0}}>

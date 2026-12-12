@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import './index.css'
 import './fintrack-refresh.css'
+import './fintrack-terrazzo.css'
 
 document.documentElement.classList.toggle('dark', localStorage.getItem('ft-theme') === 'dark')
 

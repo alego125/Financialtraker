@@ -17,11 +17,23 @@ export default {
         text:     'var(--text)',
         muted:    'var(--muted)',
         subtle:   'var(--subtle)',
-        // Fixed
+        blue: {
+          300: 'var(--transfer-ink)',
+          500: 'rgb(var(--transfer-rgb) / <alpha-value>)',
+        },
+        violet: {
+          300: 'var(--shared-ink)',
+          400: 'var(--shared-ink)',
+          500: 'rgb(var(--shared-rgb) / <alpha-value>)',
+        },
+        emerald: {
+          400: 'var(--income)',
+          500: 'rgb(var(--positive-rgb) / <alpha-value>)',
+        },
         gold: {
           DEFAULT: 'rgb(var(--accent-rgb) / <alpha-value>)',
           light:   'var(--gold)',
-          dark:    '#183FA5',
+          dark:    'var(--primary-hover)',
           pale:    'var(--gold-pale)',
         },
         income:  'var(--income)',
@@ -48,7 +60,7 @@ export default {
       boxShadow: {
         'card':   '0 2px 12px 0 rgba(0,0,0,0.06)',
         'card-md':'0 4px 24px 0 rgba(0,0,0,0.10)',
-        'gold':   '0 4px 20px 0 rgba(30,79,202,0.16)',
+        'gold':   '0 4px 20px 0 rgb(var(--accent-rgb) / .16)',
       },
     },
   },

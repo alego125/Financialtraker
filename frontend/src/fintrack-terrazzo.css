@@ -1,0 +1,308 @@
+/* Hallmark v2.0.0 · shape: app screen · theme: Terrazzo · terrazzo: off-white · scope: app */
+/* critique: present the same financial view on white plates and ink rules; rust signals selection and the principal series. */
+@font-face {
+  font-family: Syne;
+  src: url('./assets/syne-700.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Onest;
+  src: url('./assets/onest-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Onest;
+  src: url('./assets/onest-500.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+
+:root {
+  --terrazzo-paper: oklch(96% 0.009 82);
+  --terrazzo-paper-2: oklch(92% 0.012 82);
+  --terrazzo-paper-3: oklch(87.5% 0.014 80);
+  --terrazzo-plate: oklch(99.5% 0.003 82);
+  --terrazzo-ink: oklch(16% 0.006 60);
+  --terrazzo-ink-2: oklch(27% 0.006 60);
+  --terrazzo-muted: oklch(46% 0.01 60);
+  --terrazzo-rule: oklch(81% 0.012 80);
+  --terrazzo-accent: oklch(48% 0.145 38);
+  --terrazzo-accent-soft: oklch(91% 0.035 45);
+  --terrazzo-focus: oklch(50% 0.16 38);
+  --terrazzo-copper: #a94f34;
+  --terrazzo-sand: #b9a18c;
+  --terrazzo-clay: #c47e62;
+  --terrazzo-stone: #776a60;
+  --terrazzo-tile: #708277;
+  --terrazzo-fog: #aaafa0;
+  --terrazzo-positive: #315f47;
+  --terrazzo-negative: #903e32;
+  --terrazzo-amber: #875710;
+  --terrazzo-card-shadow: 8px 8px 0 var(--terrazzo-paper-3);
+  --terrazzo-dark-paper: #1e1c19;
+  --terrazzo-dark-paper-2: #292621;
+  --terrazzo-dark-paper-3: #11100f;
+  --terrazzo-dark-plate: #25221f;
+  --terrazzo-dark-ink: #f3eee3;
+  --terrazzo-dark-ink-2: #e9dfcf;
+  --terrazzo-dark-muted: #c2b8a9;
+  --terrazzo-dark-rule: #73695b;
+  --terrazzo-dark-accent: #ffab87;
+  --terrazzo-dark-accent-soft: #493228;
+  --terrazzo-dark-copper: #ed8b64;
+  --terrazzo-dark-positive: #a8c8a9;
+  --terrazzo-dark-amber: #e3b77b;
+}
+
+:root[data-fintrack-theme="terrazzo"] {
+  --surface: var(--terrazzo-paper);
+  --surface2: var(--terrazzo-plate);
+  --surface3: var(--terrazzo-paper-2);
+  --sidebar: var(--terrazzo-paper-2);
+  --text: var(--terrazzo-ink);
+  --text2: var(--terrazzo-ink-2);
+  --muted: var(--terrazzo-muted);
+  --subtle: var(--terrazzo-muted);
+  --border: var(--terrazzo-rule);
+  --border2: var(--terrazzo-stone);
+  --primary: var(--terrazzo-ink);
+  --primary-hover: var(--terrazzo-ink-2);
+  --on-primary: var(--terrazzo-plate);
+  --accent-rgb: 132 57 35;
+  --accent-pale: var(--terrazzo-accent-soft);
+  --gold: var(--terrazzo-accent);
+  --gold-pale: var(--terrazzo-accent-soft);
+  --gold-border: var(--terrazzo-sand);
+  --income: var(--terrazzo-positive);
+  --expense: var(--terrazzo-negative);
+  --focus-ring: var(--terrazzo-focus);
+  --field-border: var(--terrazzo-ink);
+  --control-disabled: var(--terrazzo-paper-2);
+  --ui-radius: 0;
+  --font-display: Syne, system-ui, sans-serif;
+  --font-ui: Onest, system-ui, sans-serif;
+  --rail-bg: var(--sidebar);
+  --rail-text: var(--text);
+  --rail-muted: var(--text2);
+  --rail-hover: var(--terrazzo-paper-3);
+  --rail-active: var(--terrazzo-accent-soft);
+  --rail-accent: var(--terrazzo-accent);
+  --panel-tint: var(--surface3);
+  --panel-shadow: transparent;
+  --summary-bg: var(--terrazzo-ink);
+  --summary-end: var(--terrazzo-ink);
+  --summary-ink: var(--terrazzo-plate);
+  --summary-muted: var(--terrazzo-paper-3);
+  --summary-line: var(--terrazzo-rule);
+  --summary-focus: var(--terrazzo-copper);
+  --summary-asset: var(--terrazzo-copper);
+  --summary-investment: var(--terrazzo-stone);
+  --chart-rule: var(--terrazzo-rule);
+  --chart-blue: var(--terrazzo-accent);
+  --chart-partner: var(--terrazzo-stone);
+  --chart-secondary: var(--terrazzo-sand);
+  --chart-green: var(--terrazzo-positive);
+  --chart-red: var(--terrazzo-copper);
+  --chart-gold: var(--terrazzo-amber);
+  --chart-category-1: var(--terrazzo-copper);
+  --chart-category-2: var(--terrazzo-stone);
+  --chart-category-3: var(--terrazzo-sand);
+  --chart-category-4: var(--terrazzo-tile);
+  --chart-category-5: var(--terrazzo-clay);
+  --chart-category-6: var(--terrazzo-fog);
+  --chart-category-7: var(--terrazzo-stone);
+  --chart-category-8: var(--terrazzo-sand);
+  --chart-category-9: var(--terrazzo-tile);
+  --chart-category-10: var(--terrazzo-clay);
+  --chart-mark-text: var(--terrazzo-ink);
+  --shared-ink: var(--terrazzo-muted);
+  --transfer-ink: var(--terrazzo-muted);
+  --shared-rgb: 118 106 96;
+  --transfer-rgb: 118 106 96;
+}
+
+:root[data-fintrack-theme="terrazzo"].dark {
+  --surface: var(--terrazzo-dark-paper);
+  --surface2: var(--terrazzo-dark-plate);
+  --surface3: var(--terrazzo-dark-paper-2);
+  --sidebar: var(--terrazzo-dark-paper-2);
+  --text: var(--terrazzo-dark-ink);
+  --text2: var(--terrazzo-dark-ink-2);
+  --muted: var(--terrazzo-dark-muted);
+  --subtle: var(--terrazzo-dark-muted);
+  --border: var(--terrazzo-dark-rule);
+  --primary: var(--terrazzo-dark-ink);
+  --primary-hover: var(--terrazzo-dark-ink-2);
+  --on-primary: var(--terrazzo-ink);
+  --accent-rgb: 255 171 135;
+  --accent-pale: var(--terrazzo-dark-accent-soft);
+  --income: var(--terrazzo-dark-positive);
+  --expense: var(--terrazzo-dark-accent);
+  --focus-ring: var(--terrazzo-dark-accent);
+  --field-border: var(--terrazzo-dark-muted);
+  --control-disabled: var(--terrazzo-dark-paper-2);
+  --rail-hover: var(--terrazzo-dark-rule);
+  --rail-active: var(--terrazzo-dark-accent-soft);
+  --rail-accent: var(--terrazzo-dark-accent);
+  --terrazzo-card-shadow: 8px 8px 0 var(--terrazzo-dark-paper-3);
+  --summary-bg: var(--terrazzo-dark-ink);
+  --summary-end: var(--terrazzo-dark-ink);
+  --summary-ink: var(--terrazzo-ink);
+  --summary-muted: var(--terrazzo-muted);
+  --summary-focus: var(--terrazzo-accent);
+  --chart-rule: var(--terrazzo-dark-rule);
+  --chart-blue: var(--terrazzo-dark-accent);
+  --chart-green: var(--terrazzo-dark-positive);
+  --chart-red: var(--terrazzo-dark-copper);
+  --chart-gold: var(--terrazzo-dark-amber);
+  --chart-category-1: var(--terrazzo-dark-copper);
+}
+
+[data-fintrack-theme="terrazzo"] :focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+[data-fintrack-theme="terrazzo"] .bank-sidebar {
+  border-right: 2px solid var(--text);
+}
+
+[data-fintrack-theme="terrazzo"] .bank-mobile-header,
+[data-fintrack-theme="terrazzo"] .bank-bottom {
+  border-color: var(--text);
+}
+
+[data-fintrack-theme="terrazzo"] .bank-nav-link,
+[data-fintrack-theme="terrazzo"] .bank-icon-button,
+[data-fintrack-theme="terrazzo"] .bank-avatar,
+[data-fintrack-theme="terrazzo"] .bank-brand img {
+  border-radius: 0;
+}
+
+[data-fintrack-theme="terrazzo"] .bank-nav-link.is-active {
+  box-shadow: inset 2px 0 0 var(--rail-accent);
+  font-weight: 500;
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main h1,
+[data-fintrack-theme="terrazzo"] .bank-main h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -.025em;
+  min-width: 0;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+[data-fintrack-theme="terrazzo"] .dashboard-heading h1 {
+  font-size: clamp(2.125rem, 4.2vi, 3.75rem);
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main .btn-primary,
+[data-fintrack-theme="terrazzo"] .bank-main .btn-secondary,
+[data-fintrack-theme="terrazzo"] .bank-main .input {
+  border-radius: 0;
+  font-weight: 500;
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main .btn-primary,
+[data-fintrack-theme="terrazzo"] .bank-main .btn-secondary {
+  border: 2px solid var(--text);
+  box-shadow: none;
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main .btn-secondary {
+  color: var(--text);
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main .btn-secondary:hover {
+  background: var(--surface3);
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main a:not(.btn-primary):not(.btn-secondary):hover {
+  text-decoration-color: var(--rail-accent);
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main .card,
+[data-fintrack-theme="terrazzo"] .bank-main .dashboard-stats,
+[data-fintrack-theme="terrazzo"] .bank-main .overview-dashboard .dashboard-brief .wealth-overview {
+  border: 2px solid var(--text);
+  border-radius: 0;
+  box-shadow: var(--terrazzo-card-shadow);
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main .overview-dashboard .dashboard-brief {
+  gap: 24px;
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main .overview-position {
+  gap: 24px;
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main .overview-dashboard .dashboard-brief .wealth-overview-head {
+  background: var(--summary-bg);
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main .overview-dashboard .wealth-amount {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(1.75rem, 3.5vi, 3.125rem);
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main .wealth-overview-head .input {
+  color: var(--text);
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main .overview-dashboard .dashboard-brief .wealth-section {
+  border-color: var(--border);
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main .overview-spending-bar,
+[data-fintrack-theme="terrazzo"] .bank-main .overview-spending-list .overview-spending-key,
+[data-fintrack-theme="terrazzo"] .bank-main .finance-allocation,
+[data-fintrack-theme="terrazzo"] .bank-main .overview-series i,
+[data-fintrack-theme="terrazzo"] .bank-main .dashboard-filter-panel button,
+[data-fintrack-theme="terrazzo"] .bank-main .dashboard-filter-panel > :first-child > div:first-child {
+  border-radius: 0;
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main table thead {
+  border-top: 2px solid var(--text);
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main table thead th {
+  background: var(--surface2);
+}
+
+[data-fintrack-theme="terrazzo"] .bank-main table tbody tr:hover {
+  background: var(--accent-pale);
+}
+
+@media (max-width: 760px) {
+  [data-fintrack-theme="terrazzo"] .bank-main .card,
+  [data-fintrack-theme="terrazzo"] .bank-main .dashboard-stats,
+  [data-fintrack-theme="terrazzo"] .bank-main .overview-dashboard .dashboard-brief .wealth-overview {
+    box-shadow: 4px 4px 0 var(--surface3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-fintrack-theme="terrazzo"] .bank-main * {
+    transition-duration: .01ms;
+  }
+}
+
+[data-fintrack-theme="terrazzo"] .bank-nav-link:active,
+[data-fintrack-theme="terrazzo"] .bank-main .btn-secondary:active {
+  background: var(--accent-pale);
+}
+
+[data-fintrack-theme="terrazzo"] .auth-screen h1 {
+  font-family: var(--font-display);
+  font-weight: 700;
+}
