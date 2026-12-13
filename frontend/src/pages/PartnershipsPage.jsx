@@ -1,3 +1,4 @@
+import LoadingIndicator from '../components/ui/LoadingIndicator';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import RowActions from '../components/ui/RowActions';
 import Icon from '../components/ui/Icon';
@@ -114,7 +115,7 @@ export default function PartnershipsPage() {
         </form>
       </div>
 
-      {loading ? <div className="text-center py-10 text-[var(--subtle)]">Cargando...</div> : (
+      {loading ? <LoadingIndicator variant="page" label="Cargando vínculos…" /> : (
         <>
           {received.length > 0 && (
             <div>

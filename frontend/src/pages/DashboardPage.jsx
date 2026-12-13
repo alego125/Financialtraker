@@ -1,3 +1,4 @@
+import LoadingIndicator from '../components/ui/LoadingIndicator';
 import DashboardPosition from '../components/charts/DashboardPosition';
 import useLiquidity from '../hooks/useLiquidity';
 import LiquidityPanel from '../components/charts/LiquidityPanel';
@@ -153,7 +154,7 @@ export default function DashboardPage() {
     finally { if (request.current()) setGenerating(false); }
   };
 
-  if(loading && !dashData) return <div className="p-4 sm:p-6 lg:p-8"><div className="overview-loading" role="status" aria-label="Cargando resumen" /></div>;
+  if (loading && !dashData) return <LoadingIndicator variant="page" label="Cargando resumen…" />;
   const kpis = dashData?.kpis;
   const charts = dashData?.charts;
 
@@ -178,6 +179,7 @@ export default function DashboardPage() {
       </div>
 
       <DashboardFilters filters={filters} onChange={setFilters} showAccountFilter={true} />
+      {loading && <LoadingIndicator variant="inline" label="Actualizando resumen…" />}
 
       <div className="dashboard-brief">
         <div className="overview-position">
@@ -216,7 +218,7 @@ export default function DashboardPage() {
         />
         {/* Sentinel scroll infinito */}
         <div ref={loaderRef} className="py-4 text-center text-xs text-[var(--subtle)]">
-          {loadingMore && 'Cargando más...'}
+          {loadingMore && <LoadingIndicator variant="inline" label="Cargando más movimientos…" />}
           {!hasMore && transactions.length > 0 && 'No hay más transacciones'}
         </div>
       </div>

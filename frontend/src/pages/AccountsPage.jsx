@@ -1,3 +1,4 @@
+import LoadingIndicator from '../components/ui/LoadingIndicator';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
@@ -566,7 +567,7 @@ function AccountTransfersList({ accountId, isShared, onEdit, refreshKey }) {
 
   if (loadError) return <p role="alert" className="p-4 text-red-500">{loadError}</p>;
 
-  if (loading) return <div className="flex items-center justify-center h-32 text-[var(--subtle)] text-sm">Cargando...</div>;
+  if (loading) return <LoadingIndicator label="Cargando transferencias…" />;
 
   if (transfers.length === 0) {
     return (
@@ -746,7 +747,7 @@ function AccountDetail({ account, isShared, onClose, onEdit, onDelete, onExchang
           {innerTab === 'transfers' ? (
             <AccountTransfersList accountId={account.id} isShared={isShared} refreshKey={refreshKey} onEdit={setTransferEdit} />
           ) : loading ? (
-            <div className="flex items-center justify-center h-32 text-[var(--subtle)] text-sm">Cargando...</div>
+            <LoadingIndicator label="Cargando movimientos de la cuenta…" />
           ) : transactions.length === 0 ? (
             <p className="px-3 py-12 text-center text-sm text-[var(--muted)]">Sin transacciones</p>
           ) : (
@@ -1174,7 +1175,7 @@ function TransfersTab({ accounts, sharedAccounts, onNew }) {
         </div>
       </div>
 
-      {loading ? <div className="text-center py-20 text-[var(--subtle)]">Cargando...</div>
+      {loading ? <LoadingIndicator variant="page" label="Cargando transferencias…" />
       : transfers.length === 0 ? (
         <div className="card p-10 text-center">
           <div className="text-4xl mb-3">↔️</div>
@@ -1291,7 +1292,7 @@ export default function AccountsPage() {
       {deleteError && <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-3 text-sm">{deleteError}</div>}
 
       {activeTab === 'accounts' && (
-        loading ? <div className="text-center py-20 text-[var(--subtle)]">Cargando...</div> : (
+        loading ? <LoadingIndicator variant="page" label="Cargando cuentas…" /> : (
           <AccountsBalancesTable accounts={accounts} sharedAccounts={sharedAccounts} onOpen={setDetail} />
         )
       )}

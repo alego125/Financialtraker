@@ -1,3 +1,4 @@
+import LoadingIndicator from '../components/ui/LoadingIndicator';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
 import { getCompleteResponse } from '../utils/pagination';
@@ -223,7 +224,7 @@ export default function TransactionsPage() {
       )}
 
       {loading ? (
-        <div className="text-center py-20 text-[var(--subtle)]">Cargando...</div>
+        <LoadingIndicator variant="page" label="Cargando transacciones…" />
       ) : (
         <>
           <TransactionLedger
@@ -235,7 +236,7 @@ export default function TransactionsPage() {
           />
           {/* Sentinel scroll infinito */}
           <div ref={loaderRef} className="py-4 text-center text-xs text-[var(--subtle)]">
-            {loadingMore && 'Cargando más...'}
+            {loadingMore && <LoadingIndicator variant="inline" label="Cargando más movimientos…" />}
             {!hasMore && transactions.length > 0 && 'No hay más transacciones'}
           </div>
         </>

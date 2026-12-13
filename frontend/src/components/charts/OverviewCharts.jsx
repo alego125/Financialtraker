@@ -1,3 +1,4 @@
+import LoadingIndicator from '../ui/LoadingIndicator';
 import { useEffect, useId, useState } from 'react';
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import api from '../../services/api';
@@ -90,8 +91,10 @@ export function OverviewCharts({ month }) {
                 <Bar dataKey="expense" name="Gastos" fill="var(--chart-red)" radius={[2, 2, 0, 0]} maxBarSize={24} isAnimationActive={chartAnimation} />
               </BarChart>}
         </ResponsiveContainer>
-      </div> : <div className="overview-chart overview-empty" role={history.error ? 'alert' : 'status'}>
-        {history.month === month && history.error ? 'No se pudo cargar el historial.' : 'Cargando historial…'}
+      </div> : <div className="overview-chart overview-empty">
+        {history.month === month && history.error
+          ? <p role="alert">No se pudo cargar el historial.</p>
+          : <LoadingIndicator label="Cargando historial…" />}
       </div>}
   </section>;
 }

@@ -1,3 +1,4 @@
+import LoadingIndicator from '../components/ui/LoadingIndicator';
 import TransactionLedger from '../components/ui/TransactionLedger';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
@@ -148,7 +149,7 @@ export default function PartnerViewPage() {
 
   const activeExtraFilters = ['type', 'categoryId', 'currency'].filter(key => filters[key]).length;
 
-  if (loading) return <div className="flex items-center justify-center h-96 text-[var(--subtle)]">Cargando...</div>;
+  if (loading) return <LoadingIndicator variant="page" label="Cargando finanzas…" />;
   if (error) return (
     <div className="partner-finances p-4 sm:p-8">
       <div className="card p-8 text-center max-w-sm mx-auto">
@@ -340,7 +341,7 @@ export default function PartnerViewPage() {
       {/* Transacciones con scroll infinito */}
       <div>
         {txLoading && transactions.length === 0 ? (
-          <p className="py-10 text-center text-sm text-[var(--muted)]">Cargando...</p>
+          <LoadingIndicator label="Cargando movimientos…" />
         ) : (
           <TransactionLedger title={`Transacciones de ${partner.name}`} data={transactions}
             emptyMessage="Sin transacciones para el período seleccionado" />
@@ -348,7 +349,7 @@ export default function PartnerViewPage() {
 
         {/* Sentinel scroll infinito — fuera del card */}
         <div ref={loaderRef} className="py-4 text-center text-xs text-[var(--subtle)]">
-          {loadingMore && 'Cargando más...'}
+          {loadingMore && <LoadingIndicator variant="inline" label="Cargando más movimientos…" />}
           {!hasMore && transactions.length > 0 && 'No hay más transacciones'}
         </div>
       </div>

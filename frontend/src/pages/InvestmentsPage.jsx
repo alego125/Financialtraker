@@ -1,3 +1,4 @@
+import LoadingIndicator from '../components/ui/LoadingIndicator';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
@@ -406,7 +407,7 @@ export default function InvestmentsPage() {
     }).sort((a, b) => b.currentValue - a.currentValue);
   })();
 
-  if (loading) return <div className="p-8 text-center text-[var(--subtle)]">Cargando...</div>;
+  if (loading) return <LoadingIndicator variant="page" label="Cargando inversiones…" />;
 
   const historyAssets = new Map();
   const historyAccounts = new Map();

@@ -1,3 +1,4 @@
+import LoadingIndicator from './LoadingIndicator';
 import api from '../../services/api';
 import { useState, useCallback } from 'react';
 
@@ -206,15 +207,9 @@ En cada sección usá puntos concretos con números reales. Sé directo, especí
 
           {/* Loading */}
           {loading && (
-            <div className="flex flex-col items-center justify-center h-full gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-accent/10 border border-accent/30 flex items-center justify-center animate-pulse text-3xl">🤖</div>
-              <div className="text-[var(--text)] font-display font-semibold">Analizando tus finanzas...</div>
+            <div className="flex flex-col items-center justify-center h-full">
+              <LoadingIndicator label="Analizando tus finanzas…" />
               <div className="text-[var(--subtle)] text-sm text-center max-w-xs">Claude está procesando tus datos y generando recomendaciones personalizadas.</div>
-              <div className="flex gap-1.5">
-                {[0,1,2].map(i => (
-                  <div key={i} className="w-2 h-2 rounded-full bg-accent animate-bounce" style={{animationDelay:`${i*0.15}s`}} />
-                ))}
-              </div>
             </div>
           )}
 

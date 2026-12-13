@@ -1,3 +1,4 @@
+import LoadingIndicator from '../components/ui/LoadingIndicator';
 import RowActions from '../components/ui/RowActions';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { useEffect, useState } from 'react';
@@ -119,7 +120,7 @@ export default function PlanningPage() {
     {error && <p className="text-expense" role="alert">{error}</p>}
     {messageText && <p className="text-income" role="status">{messageText}</p>}
     {error && !busy && <button className="btn-secondary" onClick={() => { setError(''); setReload(value => value + 1); }}>Volver a cargar</button>}
-    {!plan && !error && <div className="overview-loading" role="status" aria-label="Cargando plan" />}
+    {!plan && !error && <LoadingIndicator variant="page" label="Cargando planificación…" />}
     {plan && <div className="grid gap-4">
       {period?.charts && budgeted > 0 && <section className="card section-summary finance-panel finance-budget-summary">
         <div><h2>{used > budgeted ? 'Exceso del presupuesto mensual' : 'Disponible en el presupuesto mensual'}</h2>
@@ -163,7 +164,9 @@ export default function PlanningPage() {
             {period?.charts ? <>
               <Progress label={name} budget value={spent} limit={item.limit} />
               {usd > 0 && !plan.exchangeRate && <p className="text-muted text-sm">Falta la cotización para incluir {formatCurrency(usd, 'USD')}.</p>}
-            </> : <p className="text-muted text-sm">{period?.error ? 'No se pudo consultar el gasto del mes.' : 'Cargando gastos…'}</p>}
+            </> : period?.error
+              ? <p role="alert" className="text-muted text-sm">No se pudo consultar el gasto del mes.</p>
+              : <LoadingIndicator variant="inline" label="Cargando gastos…" />}
           </article>;
         })}
       </section>

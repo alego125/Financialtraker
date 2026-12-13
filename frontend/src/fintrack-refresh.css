@@ -258,6 +258,12 @@ body { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
 .bank-drawer { box-shadow: var(--card-shadow2); }
 .bank-bottom { display: none; }
 .bank-main > * { max-width: 1280px; margin-inline: auto; }
+.bank-shell {
+  --bank-content-start: 216px;
+  --bank-content-top: 0px;
+  --bank-content-bottom: 0px;
+}
+.bank-shell-compact { --bank-content-start: 84px; }
 .bank-brand strong, .bank-user-copy strong { font-size: .875rem; }
 .bank-brand small, .bank-user-copy span { font-size: .75rem; }
 .bank-nav-group + .bank-nav-group { margin-top: 16px; }
@@ -324,11 +330,14 @@ body { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
 .overview-kpis .bank-kpi--featured .bank-kpi-value { color: var(--text); }
 .overview-kpis .bank-kpi--featured .bank-kpi-label,
 .overview-kpis .bank-kpi--featured .bank-kpi-sub { color: var(--muted); }
-.overview-loading { min-height: 260px; border-radius: var(--ui-radius); background: var(--surface2); animation: loading-pulse .9s infinite alternate; }
-@keyframes loading-pulse { to { opacity: .55; } }
 
 @media (max-width: 1023px) {
-  .bank-main { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .bank-shell {
+    --bank-content-start: 0px;
+    --bank-content-top: 68px;
+    --bank-content-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+  .bank-main { padding-block: var(--bank-content-top) var(--bank-content-bottom); }
   .bank-bottom {
     position: fixed; inset: auto 0 0; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0,1fr));
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border);
@@ -343,7 +352,6 @@ body { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
   .overview-chart { height: 224px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .overview-loading { animation: none; }
   .bank-main *, .bank-main *::before, .bank-main *::after { scroll-behavior: auto; transition-duration: .01ms; animation-duration: .01ms; }
 }
 
@@ -443,8 +451,8 @@ body { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
 }
 
 
-.bank-sidebar:not(.bank-drawer) { width: 216px; }
-.bank-shell-compact .bank-sidebar:not(.bank-drawer) { width: 84px; }
+.bank-sidebar:not(.bank-drawer) { width: var(--bank-content-start); }
+.bank-shell-compact .bank-sidebar:not(.bank-drawer) { width: var(--bank-content-start); }
 .bank-sidebar { gap: 12px; padding-inline: 12px; }
 .bank-brand { gap: 8px; }
 .bank-brand strong { font-size: 1rem; }

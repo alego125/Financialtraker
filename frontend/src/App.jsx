@@ -1,3 +1,4 @@
+import LoadingIndicator from './components/ui/LoadingIndicator';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './hooks/useAuth';
@@ -22,13 +23,13 @@ import Layout              from './components/layout/Layout';
 
 const PrivateRoute = ({ children }) => {
   const { user, loading, sessionError } = useAuth();
-  if (loading) return <p role="status" className="p-6">Comprobando sesión…</p>;
+  if (loading) return <LoadingIndicator variant="screen" label="Comprobando sesión…" />;
   if (sessionError) return <p role="alert" className="p-6">{sessionError}</p>;
   return user ? children : <Navigate to="/login" replace />;
 };
 const PublicRoute = ({ children }) => {
   const { user, loading, sessionError } = useAuth();
-  if (loading) return <p role="status" className="p-6">Comprobando sesión…</p>;
+  if (loading) return <LoadingIndicator variant="screen" label="Comprobando sesión…" />;
   if (sessionError) return <p role="alert" className="p-6">{sessionError}</p>;
   return user ? <Navigate to="/" replace /> : children;
 };
@@ -37,7 +38,7 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Suspense fallback={<p role="status" className="p-6">Cargando…</p>}><Routes>
+        <Suspense fallback={<LoadingIndicator variant="screen" label="Cargando pantalla…" />}><Routes>
           <Route path="/login"            element={<PublicRoute><LoginPage /></PublicRoute>} />
           <Route path="/register"         element={<PublicRoute><RegisterPage /></PublicRoute>} />
           <Route path="/forgot-password"  element={<PublicRoute><ForgotPasswordPage /></PublicRoute>} />

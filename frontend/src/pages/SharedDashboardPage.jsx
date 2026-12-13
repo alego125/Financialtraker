@@ -1,3 +1,4 @@
+import LoadingIndicator from '../components/ui/LoadingIndicator';
 import TransactionLedger from '../components/ui/TransactionLedger';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Icon from '../components/ui/Icon';
@@ -151,11 +152,7 @@ export default function SharedDashboardPage() {
   }, [hasMore, loadingMore, loading, page, fetchAll]);
 
   // ── Loading ────────────────────────────────────────────────────────────────
-  if (loading && !data) return (
-    <div className="flex items-center justify-center h-96">
-      <div className="text-[var(--subtle)] text-sm">Cargando...</div>
-    </div>
-  );
+  if (loading && !data) return <LoadingIndicator variant="page" label="Cargando finanzas compartidas…" />;
 
   // ── Error ──────────────────────────────────────────────────────────────────
   if (error && !data) return (
@@ -187,6 +184,7 @@ export default function SharedDashboardPage() {
   return (
     <div className="min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 lg:p-8 space-y-6">
       {error && <div role="alert" className="text-red-500">{error}</div>}
+      {loading && <LoadingIndicator variant="inline" label="Actualizando finanzas compartidas…" />}
 
       {/* Header */}
       <div className="flex items-start justify-between gap-3 flex-wrap">
@@ -614,7 +612,7 @@ export default function SharedDashboardPage() {
           onEdit={tx => setTxModal({ open: true, tx })} onDelete={setDeleteTarget} />
         {/* Sentinel scroll infinito — fuera del card para que el IntersectionObserver detecte el viewport */}
         <div ref={loaderRef} className="py-4 text-center text-xs text-[var(--subtle)]">
-          {loadingMore && 'Cargando más...'}
+          {loadingMore && <LoadingIndicator variant="inline" label="Cargando más movimientos…" />}
           {!hasMore && transactions.length > 0 && 'No hay más transacciones'}
         </div>
       </div>

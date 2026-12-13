@@ -1,3 +1,4 @@
+import LoadingIndicator from '../ui/LoadingIndicator';
 import { useState } from 'react';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCurrency, formatDate } from '../../utils/format';
@@ -14,7 +15,7 @@ export default function LiquidityPanel({ liquidity }) {
     <h2>Flujo de caja</h2><p role="alert">No se pudo cargar la proyección.</p>
     <button type="button" className="btn-secondary" onClick={retry}>Reintentar</button>
   </section>;
-  if (!data) return <div className="overview-loading" role="status" aria-label="Cargando liquidez" />;
+  if (!data) return <LoadingIndicator variant="panel" label="Cargando liquidez…" />;
   if (!data.accountCount) return <section className="card finance-panel">
     <h2>Flujo de caja</h2><p>Agregá una cuenta regular para consultar tu saldo y la proyección.</p>
   </section>;

@@ -1,3 +1,4 @@
+import LoadingIndicator from '../components/ui/LoadingIndicator';
 import Icon from '../components/ui/Icon';
 import RowActions from '../components/ui/RowActions';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
@@ -56,7 +57,7 @@ export default function CategoriesPage() {
         <button onClick={() => setModal({ open:true, cat:null })} className="btn-primary text-sm py-2 px-4"><Icon name="plus" size={16} /> Nueva categoría</button>
       </div>
       {deleteError && <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-3 text-sm">{deleteError}</div>}
-      {loading ? <div className="text-center py-20 text-[var(--subtle)]">Cargando...</div> : (
+      {loading ? <LoadingIndicator variant="page" label="Cargando categorías…" /> : (
         <>
           <div className="grid items-start gap-4 lg:grid-cols-2">
             {renderGroup('Ingresos', income)}

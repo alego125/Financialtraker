@@ -1,3 +1,4 @@
+import LoadingIndicator from '../ui/LoadingIndicator';
 import useLiquidity from '../../hooks/useLiquidity';
 import { formatCurrency } from '../../utils/format';
 
@@ -28,7 +29,9 @@ export default function WealthPanel({ currency, value, cost, realized }) {
             <li><span>Invertido a valor actual</span><strong>{formatCurrency(value, currency)}</strong></li>
             <li><span>Deuda registrada</span><strong>{formatCurrency(position.debt, currency)}</strong></li>
           </ul>
-        </> : <p role={failed ? 'alert' : 'status'}>{failed ? 'No se pudo consultar el saldo de las cuentas.' : 'Cargando saldos…'}</p>}
+        </> : failed
+          ? <p role="alert">No se pudo consultar el saldo de las cuentas.</p>
+          : <LoadingIndicator variant="inline" label="Cargando saldos…" />}
       </section>
       <section className="card finance-panel">
         <h2>Resultado de la cartera</h2>

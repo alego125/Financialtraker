@@ -1,3 +1,4 @@
+import LoadingIndicator from '../ui/LoadingIndicator';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../../services/api';
@@ -32,7 +33,7 @@ export default function DashboardPosition({ liquidity, refreshKey }) {
       if (liquidity.error) liquidity.retry();
     }}>Reintentar</button>
   </section>;
-  if (!balances || !portfolio) return <div className="overview-loading" role="status" aria-label="Cargando patrimonio" />;
+  if (!balances || !portfolio) return <LoadingIndicator variant="panel" label="Cargando patrimonio…" />;
 
   const totals = portfolio.filter(item => item.currency === currency).reduce((sum, item) => ({
     value: sum.value + Number(item.currentValue || 0),

@@ -1,3 +1,4 @@
+import LoadingIndicator from '../components/ui/LoadingIndicator';
 import InvestmentPositions from '../components/ui/InvestmentPositions';
 import WealthPanel from '../components/charts/WealthPanel';
 import Icon from '../components/ui/Icon';
@@ -168,8 +169,10 @@ export default function InvestmentDashboardPage() {
     });
   }, [opsInCurrency]);
 
-  if (loading) return <div className="p-8 text-center text-[var(--subtle)]">
-      {error && <p role="alert" className="text-red-500">{error}</p>}Cargando...</div>;
+  if (loading) return <div className="p-4 sm:p-8">
+    {error && <p role="alert" className="text-red-500">{error}</p>}
+    <LoadingIndicator variant="page" label="Cargando dashboard de inversiones…" />
+  </div>;
 
   return (
     <div className="min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 space-y-5">

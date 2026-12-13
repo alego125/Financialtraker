@@ -1,3 +1,4 @@
+import LoadingIndicator from '../components/ui/LoadingIndicator';
 import { isCanceled } from '../utils/requestScope';
 import { getCompleteResponse } from '../utils/pagination';
 import { useState, useEffect, useCallback } from 'react';
@@ -154,7 +155,7 @@ export default function AnalysisPage() {
   const addAccountFilter = (id) => setSelectedAccounts(prev => prev.includes(id) ? prev : [...prev, id]);
   const addCategoryFilter = (id) => setSelectedCats(prev => prev.includes(id) ? prev : [...prev, id]);
 
-  if (loading && !data) return <div className="flex items-center justify-center h-96 text-[var(--subtle)]">Cargando...</div>;
+  if (loading && !data) return <LoadingIndicator variant="page" label="Cargando análisis…" />;
   const kpis = view?.kpis;
   const shared = stype === 'partner' ? null : data?.shared;
   const hasAccountBalances = stype === 'partner' ? partnerAccounts !== null
@@ -187,6 +188,7 @@ export default function AnalysisPage() {
   return (
     <div className="min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 lg:p-8 space-y-6">
       {error && <div role="alert" className="text-red-500">{error}</div>}
+      {loading && <LoadingIndicator variant="inline" label="Actualizando análisis…" />}
       <div>
         <h1 className="text-2xl sm:text-3xl font-display font-bold text-[var(--text)]">Análisis</h1>
         <p className="text-[var(--muted)] text-sm mt-0.5">Patrimonio, saldos por cuenta y deuda a través del tiempo</p>

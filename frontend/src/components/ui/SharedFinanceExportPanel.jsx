@@ -1,3 +1,4 @@
+import LoadingIndicator from './LoadingIndicator';
 import Icon from './Icon';
 import Modal from './Modal';
 import useRequestScope from '../../hooks/useRequestScope';
@@ -220,7 +221,7 @@ Respondé en español, sé específico con los números y directo en los consejo
           <a href="https://claude.ai" target="_blank" rel="noreferrer" className="text-[var(--rail-accent)] underline">Claude</a>.
         </p>
         <h3 className="text-sm font-semibold">Vista previa</h3>
-        {loading ? <p role="status" className="text-sm text-[var(--muted)]">Generando reporte…</p> : (
+        {loading ? <LoadingIndicator variant="inline" label="Generando reporte…" /> : (
           <pre className="border border-[var(--border)] bg-surface3 p-3 text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] sm:p-4">{report}</pre>
         )}
       </div>

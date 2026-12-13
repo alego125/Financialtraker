@@ -1,0 +1,78 @@
+.loading-indicator {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-block-size: 9rem;
+  padding: 16px;
+}
+
+.loading-indicator--panel {
+  min-block-size: 16.25rem;
+}
+
+.loading-indicator--screen {
+  min-block-size: 100dvh;
+  background: var(--surface);
+}
+
+.bank-shell .bank-main .loading-indicator.loading-indicator--page {
+  position: fixed;
+  inset-block: var(--bank-content-top) var(--bank-content-bottom);
+  inset-inline: var(--bank-content-start) 0;
+  min-block-size: 0;
+  max-inline-size: none;
+  margin: 0;
+  pointer-events: none;
+}
+
+.loading-indicator__mark {
+  display: block;
+  inline-size: 68px;
+  color: var(--rail-accent, var(--text));
+  stroke: currentColor;
+  stroke-width: 9;
+  transform-origin: center;
+  animation: loading-heartbeat 1.25s ease-in-out infinite;
+}
+
+.loading-indicator__baseline {
+  opacity: .4;
+}
+
+.loading-indicator__trace {
+  stroke-dasharray: 35 100;
+  animation: loading-pulse-trace 1.25s ease-in-out infinite;
+}
+
+.loading-indicator--inline {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 0;
+  padding: 0;
+}
+
+.loading-indicator--inline .loading-indicator__mark {
+  inline-size: 28px;
+  flex-shrink: 0;
+}
+
+@keyframes loading-heartbeat {
+  0%, 16%, 46%, 68%, 100% { transform: scaleY(1); }
+  32% { transform: scaleY(1.22); }
+  56% { transform: scaleY(1.09); }
+}
+
+@keyframes loading-pulse-trace {
+  from { stroke-dashoffset: 35; }
+  to { stroke-dashoffset: -100; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-indicator :is(.loading-indicator__mark, .loading-indicator__trace) {
+    animation: none;
+  }
+
+  .loading-indicator__trace {
+    stroke-dasharray: none;
+  }
+}
