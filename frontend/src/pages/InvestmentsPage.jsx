@@ -1,3 +1,4 @@
+import InvestmentEvolution from '../components/charts/InvestmentEvolution';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
@@ -498,6 +499,8 @@ export default function InvestmentsPage() {
       ) : (
         <InvestmentPositions title="Posiciones por activo" positions={board} showAccount />
       )}
+
+      <InvestmentEvolution operations={operations} assets={assets} currency={currency} />
 
       <section aria-labelledby="investment-history-title">
         <div className="card min-w-0">
