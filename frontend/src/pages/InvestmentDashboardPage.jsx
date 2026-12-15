@@ -1,4 +1,3 @@
-import InvestmentEvolution from '../components/charts/InvestmentEvolution';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import InvestmentPositions from '../components/ui/InvestmentPositions';
 import WealthPanel from '../components/charts/WealthPanel';
@@ -192,8 +191,6 @@ export default function InvestmentDashboardPage() {
       </div>
 
       {!error && <WealthPanel currency={currency} value={totalCurrent} cost={totalInvested} realized={totalRealized} />}
-
-      {!error && <InvestmentEvolution operations={operations} assets={assets} currency={currency} />}
 
       {board.length === 0 ? (
         <div className="card p-10 text-center">
