@@ -2,12 +2,19 @@ const prisma = require('../utils/prisma');
 const { financialMutation } = require('../utils/financialMutation');
 const { catalog, normalize } = require('../utils/coupleCategories');
 
+async function budgetCategories(db, users) {
+  const plans = await db.financialPlan.findMany({ where: { userId: { in: users } }, select: { budgets: true } });
+  return new Set(plans.flatMap(plan => plan.budgets.map(item => item.categoryId)));
+}
+
 const list = financialMutation(prisma, async (req, res, next, db) => {
   const { users, categories } = await catalog(db, req.userId);
+  const budgetIds = await budgetCategories(db, users);
+  const budgetNames = new Set(categories.filter(c => budgetIds.has(c.id)).map(c => c.name));
   const counts = new Map();
   for (const c of categories) counts.set(c.name, (counts.get(c.name) || 0) + c._count.transactions);
   res.json(categories.filter(c => c.userId === req.userId).map(c => ({
-    ...c, shared: users.length === 2, _count: { transactions: counts.get(c.name) },
+    ...c, shared: users.length === 2, hasBudget: budgetNames.has(c.name), _count: { transactions: counts.get(c.name) },
   })));
 });
 
@@ -38,8 +45,8 @@ function change(remove) {
       if (copies.some(c => c._count.transactions)) {
         return res.status(409).json({ error: 'La categoría tiene movimientos. No se puede eliminar ni cambiar de tipo.' });
       }
-      const plans = await db.financialPlan.findMany({ where: { userId: { in: users } }, select: { budgets: true } });
-      if (plans.some(p => p.budgets.some(b => ids.includes(b.categoryId)))) {
+      const budgetIds = await budgetCategories(db, users);
+      if (ids.some(id => budgetIds.has(id))) {
         return res.status(409).json({ error: 'La categoría está en uso en un presupuesto.' });
       }
     }

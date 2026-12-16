@@ -2,7 +2,7 @@ import LoadingIndicator from '../components/ui/LoadingIndicator';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
-import { getCompleteResponse } from '../utils/pagination';
+import { calculatorCategories, calculatorTransactions } from '../utils/calculatorCategories';
 import { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import CategoryMultiSelect from '../components/ui/CategoryMultiSelect';
@@ -17,7 +17,7 @@ const getPartnerId = src => src.includes(':') ? src.split(':')[1] : null;
 export default function CalculatorPage() {
   const requestScope = useRequestScope();
   const [error, setError] = useState('');
-  const [categories, setCategories]             = useState([]);       // categorías del usuario
+  const [categories, setCategories]             = useState(null);       // categorías del usuario
   const [partnerships, setPartnerships]         = useState([]);       // partnerships activos
   const [partnerCatsByPid, setPartnerCatsByPid] = useState({});       // { [partnerId]: [...cats] }
   const [loadingPartnerCats, setLoadingPartnerCats] = useState(false);
@@ -46,25 +46,17 @@ export default function CalculatorPage() {
     let active = true;
     setLoadingPartnerCats(false);
     const pid   = getPartnerId(source);
-    const stype = sourceType(source);
-    if ((stype === 'partner' || stype === 'both') && pid && !partnerCatsByPid[pid]) {
+    if (categories && pid && !partnerCatsByPid[pid]) {
       setLoadingPartnerCats(true);
-      getCompleteResponse(api, `/partnerships/partner/${pid}/transactions?page=1&limit=500`, { signal: controller.signal })
+      api.get(`/partnerships/partner/${pid}/categories`, { signal: controller.signal })
         .then(r => {
-          if (!active) return;
-          const txs = r.data.data || [];
-          const cats = new Map();
-          txs.forEach(tx => { if (tx.category) cats.set(tx.category.id, tx.category); });
-          setPartnerCatsByPid(prev => ({ ...prev, [pid]: [...cats.values()] }));
+          if (active) setPartnerCatsByPid(prev => ({ ...prev, [pid]: r.data }));
         })
         .catch(err => { if (active && !isCanceled(err)) setError('No se pudieron cargar las categorías del socio'); })
         .finally(() => { if (active) setLoadingPartnerCats(false); });
     }
     return () => { active = false; controller.abort(); };
-  }, [source]);  // eslint-disable-line
-
-  const toggleCat = id =>
-    setSelectedCats(prev => prev.includes(id) ? prev.filter(c => c !== id) : [...prev, id]);
+  }, [source, categories, partnerCatsByPid]);
 
   const changeSource = (newSource) => {
     setSource(newSource);
@@ -78,19 +70,8 @@ export default function CalculatorPage() {
   const partnerCats  = pid ? (partnerCatsByPid[pid] || []) : [];
   const activePartner = partnerships.find(p => p.partner?.id === pid);
 
-  // Conjuntos de IDs por dueño (para enrutar categorías en modo 'both')
-  const myCatIdSet       = new Set(categories.map(c => c.id));
-  const partnerCatIdSet  = new Set(partnerCats.map(c => c.id));
-
-  // Lista de chips a mostrar según fuente
-  const displayCats = stype === 'mine'
-    ? categories.map(c => ({ ...c, owner: 'mine' }))
-    : stype === 'partner'
-    ? partnerCats.map(c => ({ ...c, owner: 'partner' }))
-    : [
-        ...categories.map(c => ({ ...c, owner: 'mine' })),
-        ...partnerCats.filter(c => !myCatIdSet.has(c.id)).map(c => ({ ...c, owner: 'partner' })),
-      ];
+  const displayCats = calculatorCategories(stype, categories || [], partnerCats);
+  const ready = categories !== null && (!pid || !!partnerCatsByPid[pid]);
 
   const calculate = useCallback(async () => {
     if (!dateFrom || !dateTo) return;
@@ -103,14 +84,6 @@ export default function CalculatorPage() {
     const includesMine    = stype === 'mine'    || stype === 'both';
     const includesPartner = (stype === 'partner' || stype === 'both') && pid;
 
-    // Qué IDs de categoría van a cada endpoint
-    const mineCatFilter    = stype === 'mine'    ? selectedCats
-                           : stype === 'both'    ? selectedCats.filter(id => myCatIdSet.has(id))
-                           : [];
-    const partnerCatFilter = stype === 'partner' ? selectedCats
-                           : stype === 'both'    ? selectedCats.filter(id => partnerCatIdSet.has(id))
-                           : [];
-
     try {
       const baseParams = new URLSearchParams({ page: 1, limit: 500, sortBy: 'date', sortOrder: 'desc' });
       baseParams.set('dateFrom', dateFrom);
@@ -118,48 +91,16 @@ export default function CalculatorPage() {
       if (keyword)    baseParams.set('comment', keyword);
       if (typeFilter) baseParams.set('type', typeFilter);
 
-      /* ── Fetch mis transacciones ── */
-      const fetchMine = async () => {
-        if (!includesMine) return [];
-        if (mineCatFilter.length > 0) {
-          const batches = await Promise.all(mineCatFilter.map(catId => {
-            const p = new URLSearchParams(baseParams); p.set('categoryId', catId);
-            return getCompleteResponse(api, `/transactions?${p}`, { signal: request.signal }).then(r => r.data.data || []);
-          }));
-          const seen = new Set(); const out = [];
-          for (const batch of batches) for (const tx of batch)
-            if (!seen.has(tx.id)) { seen.add(tx.id); out.push(tx); }
-          return out;
-        }
-        const { data } = await getCompleteResponse(api, `/transactions?${baseParams}`, { signal: request.signal });
-        return data.data || [];
-      };
-
-      /* ── Fetch transacciones del partner ── */
-      const fetchPartner = async () => {
-        if (!includesPartner) return [];
-        const base = `/partnerships/partner/${pid}/transactions`;
-        if (partnerCatFilter.length > 0) {
-          const batches = await Promise.all(partnerCatFilter.map(catId => {
-            const p = new URLSearchParams(baseParams); p.set('categoryId', catId);
-            return getCompleteResponse(api, `${base}?${p}`, { signal: request.signal }).then(r => r.data.data || []);
-          }));
-          const seen = new Set(); const out = [];
-          for (const batch of batches) for (const tx of batch)
-            if (!seen.has(tx.id)) { seen.add(tx.id); out.push({ ...tx, _fromPartner: true }); }
-          return out;
-        }
-        const { data } = await getCompleteResponse(api, `${base}?${baseParams}`, { signal: request.signal });
-        return (data.data || []).map(tx => ({ ...tx, _fromPartner: true }));
-      };
-
-      const [myTxs, partnerTxs] = await Promise.all([fetchMine(), fetchPartner()]);
+      const [myTxs, partnerTxs] = await Promise.all([
+        includesMine ? calculatorTransactions(api, baseParams, request.signal, displayCats, selectedCats) : [],
+        includesPartner ? calculatorTransactions(api, baseParams, request.signal, displayCats, selectedCats, pid) : [],
+      ]);
       request.check();
       const allTxs = [...myTxs, ...partnerTxs];
 
       /* ── Totales y breakdown ── */
       let sumARS = 0, sumUSD = 0;
-      const byCategory = {};
+      const byCategory = Object.create(null);
       for (const tx of allTxs) {
         const amt   = parseFloat(tx.amount || 0);
         const name  = tx.category?.name  || 'Sin categoría';
@@ -181,11 +122,11 @@ export default function CalculatorPage() {
     } finally {
       if (request.current()) setLoading(false);
     }
-  }, [dateFrom, dateTo, keyword, typeFilter, selectedCats, source, pid, stype, myCatIdSet, partnerCatIdSet]);
+  }, [dateFrom, dateTo, keyword, typeFilter, selectedCats, pid, stype, displayCats, requestScope]);
 
   useEffect(() => { requestScope.cancel(); setLoading(false); setResult(null); }, [dateFrom, dateTo, keyword, typeFilter, selectedCats, source]);
 
-  const canCalculate = !!(dateFrom && dateTo);
+  const canCalculate = ready && !!(dateFrom && dateTo);
 
   return (
     <div className="min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 lg:p-8 space-y-6">
@@ -294,8 +235,6 @@ export default function CalculatorPage() {
                   categories={displayCats}
                   selected={selectedCats}
                   onChange={setSelectedCats}
-                  showOwner={stype === 'both'}
-                  partnerName={activePartner?.partner?.name}
                 />
                 {selectedCats.length > 0 && (
                   <button onClick={() => setSelectedCats([])} className="text-xs text-[var(--subtle)] hover:text-[var(--text2)] mt-1.5">

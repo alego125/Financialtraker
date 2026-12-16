@@ -35,12 +35,14 @@ export default function CategoriesPage() {
             <span className="mt-1.5 size-3 shrink-0 border border-[var(--border)]" style={{ backgroundColor: cat.color }} aria-hidden="true" />
             <div className="min-w-0">
               <div className="text-sm font-semibold">{cat.name}</div>
-              <div className="text-xs text-[var(--muted)]">{cat._count?.transactions ?? 0} movimientos</div>
+              <div className="text-xs text-[var(--muted)]">{cat._count?.transactions ?? 0} movimientos{cat.hasBudget && ' · Con presupuesto'}</div>
             </div>
           </div>
           <RowActions name="category-actions" actions={[
             { label: 'Editar categoría', icon: 'edit', action: () => setModal({ open: true, cat }) },
-            { label: 'Eliminar categoría', icon: 'trash', danger: true, action: () => setDeleteTarget(cat) },
+            ...(cat._count?.transactions || cat.hasBudget ? [] : [
+              { label: 'Eliminar categoría', icon: 'trash', danger: true, action: () => setDeleteTarget(cat) },
+            ]),
           ]} />
         </li>)}
       </ul> : <p className="p-4 text-sm text-[var(--muted)]">Sin categorías</p>}
@@ -56,6 +58,9 @@ export default function CategoriesPage() {
         </div>
         <button onClick={() => setModal({ open:true, cat:null })} className="btn-primary text-sm py-2 px-4"><Icon name="plus" size={16} /> Nueva categoría</button>
       </div>
+      {categories.some(c => c._count?.transactions || c.hasBudget) && (
+        <p className="text-xs text-[var(--muted)]">Solo se pueden eliminar categorías sin movimientos ni presupuestos.</p>
+      )}
       {deleteError && <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-3 text-sm">{deleteError}</div>}
       {loading ? <LoadingIndicator variant="page" label="Cargando categorías…" /> : (
         <>

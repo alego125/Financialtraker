@@ -383,6 +383,34 @@ test('couple catalog preserves IDs, filters both ledgers and stops syncing on un
     assert.ok(right.some(x => x.id === foodB.id));
     assert.equal((await list(c)).length, 1);
     assert.equal((await run(a, categories.remove, {}, foodA.id)).statusCode, 409);
+    const rentA = left.find(x => x.name === 'Alquiler');
+    assert.equal(rentA.hasBudget, true);
+    assert.equal(rentA._count.transactions, 1);
+    for (const [uid, id] of [[a, rentA.id], [b, rent.id]]) {
+      const blocked = await run(uid, categories.remove, {}, id);
+      assert.equal(blocked.statusCode, 409);
+      assert.match(blocked.body.error, /movimientos/);
+    }
+    const { calculatorCategories, calculatorTransactions } = await import('../../frontend/src/utils/calculatorCategories.js');
+    const { getPartnerData } = require('../src/controllers/partnership.controller');
+    const api = { get: async url => {
+      const [path, search] = url.split('?');
+      const action = path === '/transactions' ? transactions.list : getPartnerData;
+      return { data: (await run(a, action, {}, b, Object.fromEntries(new URLSearchParams(search)))).body };
+    } };
+    const options = calculatorCategories('both', left, right);
+    assert.equal(options.length, 4);
+    const params = { dateFrom: '2026-01-01', dateTo: '2026-01-31', type: 'EXPENSE' };
+    const calculate = async ids => [
+      ...await calculatorTransactions(api, params, undefined, options, ids),
+      ...await calculatorTransactions(api, params, undefined, options, ids, b),
+    ];
+    const food = await calculate([foodA.id]);
+    assert.deepEqual(food.map(tx => tx.categoryId), [foodA.id, foodB.id]);
+    assert.deepEqual((await calculate([rentA.id])).map(tx => tx.categoryId), [rent.id]);
+    assert.equal((await calculate([foodA.id, rentA.id])).length, 3);
+    assert.equal((await calculate([])).length, 3);
+    assert.equal((await calculate([left.find(c => c.type === 'INCOME').id])).length, 0);
     const query = { categoryId: foodA.id, month: '2026-01', currency: 'USD', source: 'both', partnerId: b };
     const dashboard = await run(a, getSharedDashboard, {}, b, query);
     assert.equal(dashboard.body.recentTransactions.length, 2);
@@ -396,7 +424,14 @@ test('couple catalog preserves IDs, filters both ledgers and stops syncing on un
     assert.equal((await run(a, categories.remove, {}, created.body.id)).statusCode, 200);
     assert.equal((await list(b)).length, 4);
     await prisma.transaction.deleteMany({ where: { categoryId: rent.id } });
-    assert.equal((await run(a, categories.remove, {}, left.find(x => x.name === 'Alquiler').id)).statusCode, 409);
+    for (const [uid, id] of [[a, rentA.id], [b, rent.id]]) {
+      const blocked = await run(uid, categories.remove, {}, id);
+      assert.equal(blocked.statusCode, 409);
+      assert.match(blocked.body.error, /presupuesto/);
+    }
+    assert.equal(await prisma.category.count({ where: { id: { in: [rentA.id, rent.id] } } }), 2);
+    await prisma.transaction.deleteMany({ where: { categoryId: foodB.id } });
+    assert.equal((await run(b, categories.remove, {}, foodB.id)).statusCode, 409);
     const third = await prisma.partnership.create({ data: { senderId: a, receiverId: c, status: 'ACCEPTED' } });
     assert.equal((await list(c)).length, 1);
     assert.ok((await list(b)).every(x => !x.shared));
