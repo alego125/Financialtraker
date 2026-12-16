@@ -52,7 +52,7 @@ export default function CategoriesPage() {
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-2xl sm:text-3xl font-display font-bold text-[var(--text)]">Categorías</h1>
-          <p className="text-[var(--muted)] text-sm mt-0.5">Organizá tus ingresos y gastos</p>
+          <p className="text-[var(--muted)] text-sm mt-0.5">{categories.some(c => c.shared) ? 'Compartís estas categorías con tu pareja. Los cambios y el conteo de movimientos incluyen a ambos.' : 'Organizá tus ingresos y gastos'}</p>
         </div>
         <button onClick={() => setModal({ open:true, cat:null })} className="btn-primary text-sm py-2 px-4"><Icon name="plus" size={16} /> Nueva categoría</button>
       </div>
@@ -68,7 +68,7 @@ export default function CategoriesPage() {
       {deleteTarget && <ConfirmDialog title="Eliminar categoría" onClose={() => setDeleteTarget(null)} onConfirm={async () => {
         await api.delete(`/categories/${deleteTarget.id}`);
         fetch();
-      }}>¿Querés eliminar la categoría <strong>{deleteTarget.name}</strong>?</ConfirmDialog>}
+      }}>¿Querés eliminar la categoría <strong>{deleteTarget.name}</strong>{deleteTarget.shared && ' para ambos'}?</ConfirmDialog>}
       <CategoryModal open={modal.open} category={modal.cat}
         onClose={() => setModal({ open:false, cat:null })} onSaved={fetch} />
     </div>

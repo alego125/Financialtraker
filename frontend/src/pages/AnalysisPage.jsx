@@ -1,6 +1,5 @@
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import { isCanceled } from '../utils/requestScope';
-import { getCompleteResponse } from '../utils/pagination';
 import { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import { formatCurrency } from '../utils/format';
@@ -65,14 +64,8 @@ export default function AnalysisPage() {
     api.get(`/partnerships/partner/${pid}/accounts`, { signal: controller.signal })
       .then(r => { if (active) setPartnerBalanceData({ id: pid, accounts: r.data || [] }); })
       .catch(err => { if (active && !isCanceled(err)) setError('No se pudieron cargar los filtros del socio'); });
-    getCompleteResponse(api, `/partnerships/partner/${pid}/transactions?page=1&limit=500`, { signal: controller.signal })
-      .then(r => {
-        if (!active) return;
-        const txs = r.data.data || [];
-        const cats = new Map();
-        txs.forEach(tx => { if (tx.category) cats.set(tx.category.id, tx.category); });
-        setPartnerCats([...cats.values()]);
-      })
+    api.get(`/partnerships/partner/${pid}/categories`, { signal: controller.signal })
+      .then(r => { if (active) setPartnerCats(r.data || []); })
       .catch(err => { if (active && !isCanceled(err)) setError('No se pudieron cargar los filtros del socio'); });
     return () => { active = false; controller.abort(); };
   }, [pid, stype]);
@@ -85,10 +78,8 @@ export default function AnalysisPage() {
   const sharedOptions = (relevantSharedAccounts ?? []).map(account => ({ ...account, name: `${account.name} (compartida)` }));
   const accountOptions = stype === 'mine' ? [...ownOptions, ...sharedOptions]
     : stype === 'both' ? [...ownOptions, ...partnerOptions, ...sharedOptions] : partnerOptions;
-  const categoryOptions = stype === 'mine'
-    ? categories.map(c => ({ ...c, owner: 'mine' }))
-    : [...categories.map(c => ({ ...c, owner: 'mine' })), ...partnerCats.map(c => ({ ...c, owner: 'partner' }))];
-  const activePartnerName = pid ? partnerships.find(p => p.partner?.id === pid)?.partner?.name : null;
+  const categoryOptions = stype === 'mine' ? categories : stype === 'partner' ? partnerCats
+    : [...categories, ...partnerCats.filter(p => !categories.some(c => c.name === p.name && c.type === p.type))];
 
   const monthOptions = [];
   {
@@ -179,9 +170,6 @@ export default function AnalysisPage() {
     ...(shared?.accounts ?? []).map(account => ({ ...account, owner: 'shared' })),
   ];
   const balanceScope = balanceAccounts.some(account => account.owner === 'shared') ? 'Incluye cuentas compartidas' : undefined;
-  // Cuando se filtra solo por USD, la serie ARS queda vacía por diseño (el backend la filtra) —
-  // mostramos el breakdown en USD en ese caso si está disponible (no aplica en modo 'both', que no lo trae combinado:
-  // en ese caso caemos al categoryBreakdown combinado, que el backend ya filtra en ARS o USD según `currency`).
   const showingUSD = currency === 'USD' && !!view?.categoryBreakdownUSD;
   const catData = showingUSD ? view.categoryBreakdownUSD : view?.categoryBreakdown;
 
@@ -245,7 +233,7 @@ export default function AnalysisPage() {
         )}
 
         <div className="w-48"><AccountMultiSelect accounts={accountOptions} selected={selectedAccounts} onChange={setSelectedAccounts} /></div>
-        <div className="w-56"><CategoryMultiSelect categories={categoryOptions} selected={selectedCats} onChange={setSelectedCats} showOwner={stype === 'both'} partnerName={activePartnerName} /></div>
+        <div className="w-56"><CategoryMultiSelect categories={categoryOptions} selected={selectedCats} onChange={setSelectedCats} /></div>
         <select className="input text-xs w-auto" value={currency} onChange={e => setCurrency(e.target.value)}>
           <option value="">Todas las monedas</option>
           <option value="ARS">$ ARS</option>
@@ -297,7 +285,7 @@ export default function AnalysisPage() {
             {catData?.length > 0 ? (
               <div className="flex flex-col gap-1">
                 {catData.slice(0, 8).map(c => (
-                  <button key={c.categoryId} onClick={() => addCategoryFilter(c.categoryId)}
+                  <button key={c.categoryId} onClick={() => addCategoryFilter(categoryOptions.find(option => option.name === c.name)?.id ?? c.categoryId)}
                     className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-surface3 text-left text-xs">
                     <span className="min-w-0 flex flex-wrap items-center gap-2"><span className="w-2 h-2 rounded-full" style={{ backgroundColor: c.color }} />{c.name}</span>
                     <span className="font-mono">{formatCurrency(c.amount, showingUSD ? 'USD' : 'ARS')} · {c.percentage}%</span>

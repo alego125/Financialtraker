@@ -344,3 +344,67 @@ test('PostgreSQL: dedicated card payments credit a shared card in the selected c
     await prisma.user.delete({ where: { id: partner.id } });
   }
 });
+
+test('couple catalog preserves IDs, filters both ledgers and stops syncing on unlink', async () => {
+  const categories = require('../src/controllers/categories.controller');
+  const { getSharedDashboard } = require('../src/controllers/dashboard.controller');
+  const { getAnalysis } = require('../src/controllers/analysis.controller');
+  const people = [];
+  async function run(userId, action, body = {}, id, query = {}) {
+    const res = response();
+    await action({ userId, params: { id, partnerId: id }, query, body }, res, next);
+    return res;
+  }
+  try {
+    for (const name of ['Ana', 'Juan', 'Leo']) {
+      const person = await prisma.user.create({ data: { name, email: randomUUID() + '@test.invalid', passwordHash: 'test' } });
+      people.push(person.id);
+    }
+    const [a, b, c] = people;
+    const link = await prisma.partnership.create({ data: { senderId: a, receiverId: b, status: 'ACCEPTED' } });
+    await prisma.partnership.create({ data: { senderId: b, receiverId: c, status: 'PENDING' } });
+    const add = (userId, name, type = 'EXPENSE') => prisma.category.create({ data: { userId, name, type } });
+    const foodA = await add(a, 'Comida');
+    const foodB = await add(b, 'comida');
+    await add(a, 'Extra', 'INCOME');
+    await add(b, 'Extra');
+    const rent = await add(b, 'Alquiler');
+    await add(c, 'Privada');
+    await prisma.financialPlan.create({ data: { userId: b, budgets: [{ categoryId: rent.id, month: '2026-01', limit: '100' }] } });
+    for (const cat of [foodA, foodB, rent]) {
+      await prisma.transaction.create({ data: { userId: cat.userId, categoryId: cat.id, date: new Date('2026-01-10'), amount: 10, type: 'EXPENSE', currency: 'USD' } });
+    }
+    const list = async id => (await run(id, categories.list)).body;
+    const [left, right] = await Promise.all([list(a), list(b)]);
+    const labels = rows => rows.map(({ name, type, color }) => ({ name, type, color }));
+    assert.deepEqual(labels(left), labels(right));
+    assert.equal(left.length, 4);
+    assert.equal(left.find(x => x.id === foodA.id)._count.transactions, 2);
+    assert.ok(right.some(x => x.id === foodB.id));
+    assert.equal((await list(c)).length, 1);
+    assert.equal((await run(a, categories.remove, {}, foodA.id)).statusCode, 409);
+    const query = { categoryId: foodA.id, month: '2026-01', currency: 'USD', source: 'both', partnerId: b };
+    const dashboard = await run(a, getSharedDashboard, {}, b, query);
+    assert.equal(dashboard.body.recentTransactions.length, 2);
+    const analysis = await run(a, getAnalysis, {}, b, query);
+    assert.deepEqual(analysis.body.combined.categoryBreakdownUSD.map(x => [x.amount, x.percentage]), [[20, 100]]);
+    const created = await run(a, categories.create, { name: 'Nuevo', type: 'EXPENSE' });
+    assert.equal(created.statusCode, 201);
+    const copy = (await list(b)).find(x => x.name === 'Nuevo');
+    assert.equal((await run(b, categories.update, { name: 'Viajes', color: '#112233' }, copy.id)).statusCode, 200);
+    assert.equal((await list(a)).find(x => x.id === created.body.id).name, 'Viajes');
+    assert.equal((await run(a, categories.remove, {}, created.body.id)).statusCode, 200);
+    assert.equal((await list(b)).length, 4);
+    await prisma.transaction.deleteMany({ where: { categoryId: rent.id } });
+    assert.equal((await run(a, categories.remove, {}, left.find(x => x.name === 'Alquiler').id)).statusCode, 409);
+    const third = await prisma.partnership.create({ data: { senderId: a, receiverId: c, status: 'ACCEPTED' } });
+    assert.equal((await list(c)).length, 1);
+    assert.ok((await list(b)).every(x => !x.shared));
+    await prisma.partnership.delete({ where: { id: third.id } });
+    await prisma.partnership.delete({ where: { id: link.id } });
+    await run(a, categories.create, { name: 'Solo mía', type: 'EXPENSE' });
+    assert.equal((await list(b)).length, 4);
+  } finally {
+    await prisma.user.deleteMany({ where: { id: { in: people } } });
+  }
+});

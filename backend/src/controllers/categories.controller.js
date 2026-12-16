@@ -1,59 +1,57 @@
-const { validationResult } = require('express-validator');
 const prisma = require('../utils/prisma');
+const { financialMutation } = require('../utils/financialMutation');
+const { catalog, normalize } = require('../utils/coupleCategories');
 
-const list = async (req, res, next) => {
-  try {
-    const categories = await prisma.category.findMany({
-      where: { userId: req.userId },
-      include: { _count: { select: { transactions: true } } },
-      orderBy: [{ type: 'asc' }, { name: 'asc' }],
-    });
-    res.json(categories);
-  } catch (err) { next(err); }
-};
+const list = financialMutation(prisma, async (req, res, next, db) => {
+  const { users, categories } = await catalog(db, req.userId);
+  const counts = new Map();
+  for (const c of categories) counts.set(c.name, (counts.get(c.name) || 0) + c._count.transactions);
+  res.json(categories.filter(c => c.userId === req.userId).map(c => ({
+    ...c, shared: users.length === 2, _count: { transactions: counts.get(c.name) },
+  })));
+});
 
-const create = async (req, res, next) => {
-  try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
+const duplicate = (categories, name) => categories.some(c => normalize(c.name) === normalize(name));
+const conflict = res => res.status(409).json({ error: 'Ya existe una categoría con ese nombre.' });
 
+const create = financialMutation(prisma, async (req, res, next, db) => {
+  const { name, type, color } = req.body;
+  const { users, categories } = await catalog(db, req.userId);
+  if (duplicate(categories, name)) return conflict(res);
+  const data = { name, type, color: color || '#6366f1' };
+  const category = await db.category.create({ data: { ...data, userId: req.userId } });
+  for (const userId of users) {
+    if (userId !== req.userId) await db.category.create({ data: { ...data, userId } });
+  }
+  res.status(201).json(category);
+});
+
+function change(remove) {
+  return financialMutation(prisma, async (req, res, next, db) => {
+    const { users, categories } = await catalog(db, req.userId);
+    const current = categories.find(c => c.id === req.params.id && c.userId === req.userId);
+    if (!current) return res.status(404).json({ error: 'Categoría no encontrada' });
+    const copies = categories.filter(c => c.name === current.name && c.type === current.type);
+    const ids = copies.map(c => c.id);
+    const where = { id: { in: ids } };
+    if (remove || (req.body.type && req.body.type !== current.type)) {
+      if (copies.some(c => c._count.transactions)) {
+        return res.status(409).json({ error: 'La categoría tiene movimientos. No se puede eliminar ni cambiar de tipo.' });
+      }
+      const plans = await db.financialPlan.findMany({ where: { userId: { in: users } }, select: { budgets: true } });
+      if (plans.some(p => p.budgets.some(b => ids.includes(b.categoryId)))) {
+        return res.status(409).json({ error: 'La categoría está en uso en un presupuesto.' });
+      }
+    }
+    if (remove) {
+      await db.category.deleteMany({ where });
+      return res.json({ message: 'Categoría eliminada' });
+    }
     const { name, type, color } = req.body;
-    const category = await prisma.category.create({
-      data: { name, type, color: color || '#6366f1', userId: req.userId },
-    });
-    res.status(201).json(category);
-  } catch (err) { next(err); }
-};
+    if (name && duplicate(categories.filter(c => !ids.includes(c.id)), name)) return conflict(res);
+    await db.category.updateMany({ where, data: { name, type, color } });
+    res.json(await db.category.findUnique({ where: { id: current.id } }));
+  });
+}
 
-const update = async (req, res, next) => {
-  try {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
-
-    const { id } = req.params;
-    const category = await prisma.category.findFirst({ where: { id, userId: req.userId } });
-    if (!category) return res.status(404).json({ error: 'Categoría no encontrada' });
-
-    const updated = await prisma.category.update({
-      where: { id },
-      data: { name: req.body.name, type: req.body.type, color: req.body.color },
-    });
-    res.json(updated);
-  } catch (err) { next(err); }
-};
-
-const remove = async (req, res, next) => {
-  try {
-    const { id } = req.params;
-    const category = await prisma.category.findFirst({ where: { id, userId: req.userId } });
-    if (!category) return res.status(404).json({ error: 'Categoría no encontrada' });
-
-    const txCount = await prisma.transaction.count({ where: { categoryId: id } });
-    if (txCount > 0) return res.status(400).json({ error: `No puedes eliminar una categoría con ${txCount} transacciones` });
-
-    await prisma.category.delete({ where: { id } });
-    res.json({ message: 'Categoría eliminada' });
-  } catch (err) { next(err); }
-};
-
-module.exports = { list, create, update, remove };
+module.exports = { list, create, update: change(false), remove: change(true) };

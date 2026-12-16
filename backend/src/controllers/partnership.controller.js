@@ -1,3 +1,4 @@
+const { coupleFilters } = require('../utils/coupleCategories');
 const { getAccountBalances } = require('../utils/accountBalances');
 const { buildTransactionWhere } = require('../utils/reportFilters');
 const { parsePagination } = require('../utils/query');
@@ -96,7 +97,7 @@ const getPartnerData = async (req, res, next) => {
 
     const {page, limit, skip, take} = parsePagination(req.query);
     const {sortBy = 'date', sortOrder = 'desc'} = req.query;
-    const where = buildTransactionWhere(partnerId, req.query, {excludeTransfers: false});
+    const where = buildTransactionWhere(partnerId, await coupleFilters(prisma, req.userId, partnerId, req.query), {excludeTransfers: false});
 
     const validSort = ['date','amount','type','createdAt'];
     const orderField = validSort.includes(sortBy) ? sortBy : 'date';
@@ -152,7 +153,7 @@ const getPartnerSolo = async (req, res, next) => {
     const partner = await prisma.user.findUnique({ where:{id:partnerId}, select:{id:true,name:true,email:true} });
     if (!partner) return res.status(404).json({ error: 'Usuario no encontrado' });
 
-    const where = buildTransactionWhere(partnerId, req.query);
+    const where = buildTransactionWhere(partnerId, await coupleFilters(prisma, req.userId, partnerId, req.query));
 
     const transactions = await prisma.transaction.findMany({
       where,
@@ -172,11 +173,11 @@ const getPartnerDashboard = async (req, res, next) => {
     const ok = await verifyPartnership(req.userId, partnerId);
     if (!ok) return res.status(403).json({ error: 'No tenés un vínculo activo con este usuario' });
 
-    const buildWhere = (userId, query) => buildTransactionWhere(userId, query);
+    const query = await coupleFilters(prisma, req.userId, partnerId, req.query);
 
     const [myTx, partnerTx, me, partner, sharedAccounts] = await Promise.all([
-      prisma.transaction.findMany({ where: buildWhere(req.userId, req.query), include:{category:true,account:true,sharedAccount:true}, orderBy:{date:'asc'} }),
-      prisma.transaction.findMany({ where: buildWhere(partnerId, req.query), include:{category:true,account:true,sharedAccount:true}, orderBy:{date:'asc'} }),
+      prisma.transaction.findMany({ where: buildTransactionWhere(req.userId, query), include:{category:true,account:true,sharedAccount:true}, orderBy:{date:'asc'} }),
+      prisma.transaction.findMany({ where: buildTransactionWhere(partnerId, query), include:{category:true,account:true,sharedAccount:true}, orderBy:{date:'asc'} }),
       prisma.user.findUnique({ where:{id:req.userId}, select:{id:true,name:true,email:true} }),
       prisma.user.findUnique({ where:{id:partnerId}, select:{id:true,name:true,email:true} }),
       prisma.sharedAccount.findMany({

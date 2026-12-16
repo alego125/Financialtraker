@@ -1,3 +1,4 @@
+const { coupleFilters } = require('../utils/coupleCategories');
 const prisma = require('../utils/prisma');
 const { decimal } = require('../utils/decimal');
 
@@ -48,7 +49,8 @@ const getSharedDashboard = async (req, res, next) => {
     });
     if (!partnership) return res.status(403).json({ error: 'No tenés un vínculo activo con este usuario' });
 
-    const buildQ = uid => buildWhere(uid, req.query);
+    const query = await coupleFilters(prisma, req.userId, partnerId, req.query);
+    const buildQ = uid => buildWhere(uid, query);
 
     const [myTx, partnerTx, me, partner, sharedAccounts] = await Promise.all([
       prisma.transaction.findMany({ where: buildQ(req.userId), include: { category: true, account: true, sharedAccount: true }, orderBy: { date: 'asc' } }),

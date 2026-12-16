@@ -26,7 +26,14 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
   const [showCalc, setShowCalc]     = useState(false);
 
   useEffect(() => {
-    api.get('/categories').then(r => setCategories(r.data)).catch(() => {});
+    if (!open) return;
+    const controller = new AbortController();
+    api.get('/categories', { signal: controller.signal }).then(r => setCategories(r.data))
+      .catch(() => { if (!controller.signal.aborted) setError('No se pudieron cargar las categorías'); });
+    return () => controller.abort();
+  }, [open]);
+
+  useEffect(() => {
     api.get('/accounts').then(r => setAccounts(r.data)).catch(() => {});
     api.get('/shared-accounts').then(r => setShared(r.data)).catch(() => {});
   }, []);

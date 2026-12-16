@@ -22,10 +22,10 @@ test('shared dashboard account filter never creates an unconstrained OR branch',
 });
 test('partner listing applies currency and list account/category filters with inclusive UTC dates', async () => {
   let seen;
-  const prisma = { partnership: {findFirst:async()=>({})}, transaction:{ findMany:async args => {seen=args; return [];}, count:async()=>0 }, user:{findUnique:async()=>({})} };
+  const prisma = { category: {findMany:async()=>[{id:'c',name:'Viajes',type:'EXPENSE'},{id:'d',name:'Viajes',type:'EXPENSE'}]}, partnership: {findFirst:async()=>({})}, transaction:{ findMany:async args => {seen=args; return [];}, count:async()=>0 }, user:{findUnique:async()=>({})} };
   await loadController('partnership', prisma).getPartnerData({userId:'u',params:{partnerId:'p'},query:{currency:'USD',accountIds:'a,b',categoryIds:'c',dateTo:'2026-10-03'}},response(),next);
   assert.equal(seen.where.currency,'USD');
-  assert.equal(seen.where.categoryId.in[0],'c');
+  assert.deepEqual([...seen.where.categoryId.in],['c','d']);
   assert.equal(seen.where.OR[1].sharedAccountId.in[1],'b');
   assert.equal(seen.where.date.lte.toISOString(),'2026-10-03T23:59:59.999Z');
 });

@@ -1,3 +1,4 @@
+const { coupleFilters } = require('../utils/coupleCategories');
 const { Prisma } = require('@prisma/client');
 const { decimal, money } = require('../utils/decimal');
 const prisma = require('../utils/prisma');
@@ -355,6 +356,21 @@ function mergeMonthly(mine, partner) {
     .sort((a, b) => a.month.localeCompare(b.month));
 }
 
+function mergeCategories(mine, partner) {
+  const groups = new Map();
+  let total = decimal(0);
+  for (const row of [...mine, ...partner]) {
+    const group = groups.get(row.name) || { ...row, amount: decimal(0) };
+    group.amount = group.amount.plus(row.amount);
+    total = total.plus(row.amount);
+    groups.set(row.name, group);
+  }
+  return [...groups.values()].map(row => ({
+    ...row, amount: money(row.amount),
+    percentage: total.gt(0) ? row.amount.div(total).mul(100).toDecimalPlaces(1).toNumber() : 0,
+  })).sort((a, b) => b.amount - a.amount);
+}
+
 const getAnalysis = async (req, res, next) => {
   try {
     const source = req.query.source || 'mine';
@@ -378,19 +394,20 @@ const getAnalysis = async (req, res, next) => {
     });
     if (!partnership) return res.status(403).json({ error: 'No tenés un vínculo activo con este usuario' });
 
+    const query = await coupleFilters(prisma, req.userId, partnerId, req.query);
     if (source === 'partner') {
       const [partner, shared] = await Promise.all([
-        computeUserAnalysis(partnerId, req.query, 'partner'),
-        sharedAccountsAnalysis(req.userId, from, to, req.query),
+        computeUserAnalysis(partnerId, query, 'partner'),
+        sharedAccountsAnalysis(req.userId, from, to, query),
       ]);
       return res.json({ partner, shared });
     }
 
     // source === 'both'
     const [mine, partner, shared] = await Promise.all([
-      computeUserAnalysis(req.userId, req.query, 'mine'),
-      computeUserAnalysis(partnerId, req.query, 'partner'),
-      sharedAccountsAnalysis(req.userId, from, to, req.query, partnerId),
+      computeUserAnalysis(req.userId, query, 'mine'),
+      computeUserAnalysis(partnerId, query, 'partner'),
+      sharedAccountsAnalysis(req.userId, from, to, query, partnerId),
     ]);
     const mergedMonthly = mergeMonthly(mine, partner);
     res.json({
@@ -399,10 +416,8 @@ const getAnalysis = async (req, res, next) => {
         kpis: mergeCombinedKpis(mine, partner),
         monthlySeries: mergedMonthly,
         currencyComparison: mergedMonthly.map(m => ({ month: m.month, expenseARS: m.expense, expenseUSD: m.expenseUSD })),
-        categoryBreakdown: [
-          ...mine.categoryBreakdown.map(c => ({ ...c, owner: 'mine' })),
-          ...partner.categoryBreakdown.map(c => ({ ...c, owner: 'partner' })),
-        ],
+        categoryBreakdown: mergeCategories(mine.categoryBreakdown, partner.categoryBreakdown),
+        categoryBreakdownUSD: mergeCategories(mine.categoryBreakdownUSD, partner.categoryBreakdownUSD),
         accounts: [
           ...mine.accounts.map(a => ({ ...a, owner: 'mine' })),
           ...partner.accounts.map(a => ({ ...a, owner: 'partner' })),
