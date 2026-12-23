@@ -287,3 +287,61 @@ test('PostgreSQL: analysis SQL series accepts shared report filters and keeps cu
   assert.equal(month.expense,0.1);assert.equal(month.expenseUSD,0.2);
   assert.equal(result.recentActivity.length,2);
 });
+
+const {snapshot}=require('../src/utils/snapshot');
+const {health}=require('../src/utils/health');
+test('PostgreSQL: duplicate review rolls back, linked refunds cannot overrun or cross owners',async()=>{
+ const a=await account(200),categoryIn=await prisma.category.create({data:{userId:user.id,name:randomUUID(),type:'INCOME'}});
+ const body={...expense(a.id,100),date:'2023-01-20'};
+ const original=await call(transactions.create,body);
+ assert.equal(original.statusCode,201);
+ assert.equal((await call(transactions.create,body)).body.code,'REVIEW');
+ assert.equal((await balances(a.id)).currentBalance,100);
+ const refund={...body,amount:60,categoryId:categoryIn.id,type:'INCOME',isReimbursement:true,originalId:original.body.id,date:'2023-02-01',confirm:true};
+ const results=await Promise.all([call(transactions.create,refund),call(transactions.create,refund)]);
+ assert.deepEqual(results.map(r=>r.statusCode).sort(),[201,400]);
+ assert.equal((await call(transactions.create,{...refund,amount:40})).statusCode,201);
+ assert.equal((await call(transactions.update,{amount:99},original.body.id)).statusCode,400);
+ assert.equal((await call(transactions.remove,{},original.body.id)).statusCode,409);
+ const snap=(month,basis)=>snapshot(prisma,user.id,{month,basis,accountId:a.id});
+ assert.equal((await snap('2023-01')).kpis.balance,-100);
+ assert.equal((await snap('2023-02')).kpis.balance,100);
+ assert.equal((await snap('2023-01','economic')).kpis.balance,0);
+ assert.equal((await snap('2023-02','economic')).transactions.length,0);
+ const stranger=await prisma.user.create({data:{name:'Other',email:randomUUID()+'@test.invalid',passwordHash:'unused'}});
+ try{
+   await assert.rejects(snapshot(prisma,stranger.id,{partnerId:user.id}),{status:403});
+   await assert.rejects(require('../src/utils/quality').metadata(prisma,stranger.id,{...refund,amount:1}),{status:400});
+ }finally{await prisma.user.delete({where:{id:stranger.id}})}
+ for(const r of await prisma.transaction.findMany({where:{originalId:original.body.id}}))assert.equal((await call(transactions.remove,{},r.id)).statusCode,200);
+});
+test('PostgreSQL: card installment is consumption once and payment only affects cash and debt',async()=>{
+ const a=await account(150);
+ const card=await prisma.account.create({data:{userId:user.id,name:randomUUID(),accountType:'CREDIT'}});
+ const body={...expense(card.id,90),date:'2021-01-10',paymentType:'CREDITO',meta:{plan:{due:'2021-02-28',n:3}}};
+ assert.equal((await call(transactions.create,body)).statusCode,201);
+ assert.equal((await call(transfers.payCreditCard,{creditAccountId:card.id,sourceAccountId:a.id,amount:30,date:'2021-01-25',currency:'ARS'})).statusCode,201);
+ assert.equal((await balances(a.id)).currentBalance,120);assert.equal((await balances(card.id)).currentBalance,-60);
+ const q={month:'2021-01'};
+ assert.equal((await snapshot(prisma,user.id,q)).kpis.totalExpense,90);
+ assert.equal((await health(prisma,user.id,q)).position.ARS.effective,-30);
+});
+test('PostgreSQL: signed FX buy and sale leave operating income and expense unchanged',async()=>{
+ const a=await account(300);
+ for(const usdAmount of [2,-1]) assert.equal((await call(accounts.exchange,{date:'2021-04-30',usdAmount,rate:100},a.id)).statusCode,201);
+ assert.deepEqual(await balances(a.id),{currentBalance:200,currentBalanceUSD:1});
+ assert.equal((await call(accounts.exchange,{date:'2021-04-30',usdAmount:-2,rate:100},a.id)).statusCode,400);
+ assert.equal((await snapshot(prisma,user.id,{accountId:a.id})).kpis.count,0);
+});
+test('PostgreSQL: single export snapshot and analysis agree past 500 movements',async()=>{
+ const a=await account(60);
+ await prisma.transaction.createMany({data:Array.from({length:511},()=>({...expense(a.id,0.01),userId:user.id,date:new Date('2022-03-25')}))});
+ const q={accountIds:a.id,month:'2022-03'};
+ const report=await prisma.$transaction(tx=>snapshot(tx,user.id,q),{isolationLevel:'RepeatableRead'});
+ const analysis=await require('../src/controllers/analysis.controller').computeUserAnalysis(user.id,q,'mine');
+ const d=response();await require('../src/controllers/dashboard.controller').getDashboard({userId:user.id,query:q},d,next);
+ assert.equal(report.transactions.length,511);assert.equal(report.kpis.balance,-5.11);
+ assert.equal(d.body.kpis.version,report.kpis.version);
+ assert.equal(analysis.kpis.net,report.kpis.balance);
+ assert.equal((await snapshot(prisma,user.id,{...q,group:1})).byCategory[0].ARS,5.11);
+});
