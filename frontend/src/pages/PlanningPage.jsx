@@ -1,3 +1,4 @@
+import Health from '../components/ui/Health';
 import { useEffect, useState } from 'react';
 import api from '../services/api';
 import { formatCurrency, formatDate } from '../utils/format';
@@ -113,6 +114,7 @@ export default function PlanningPage() {
 
   return <div className="p-4 sm:p-6 lg:p-8 space-y-6">
     <header><h1 className="text-3xl font-bold">Planificación</h1><p className="text-muted text-sm mt-1">Presupuestos, metas y conversión de monedas.</p></header>
+    <Health month={month}/>
     {error && <p className="text-expense" role="alert">{error}</p>}
     {messageText && <p className="text-income" role="status">{messageText}</p>}
     {error && !busy && <button className="btn-secondary" onClick={() => { setError(''); setReload(value => value + 1); }}>Volver a cargar</button>}
