@@ -5,7 +5,7 @@ const { getAccountBalances } = require('../utils/accountBalances');
 const { accountBalanceSeries } = require('../utils/accountHistory');
 
 const toNum = d => parseFloat(d?.toString() || '0');
-const pctChange = (curr, prev) => prev > 0 ? parseFloat((((curr - prev) / prev) * 100).toFixed(1)) : null;
+const pctChange = (curr, prev) => prev > 0 ? decimal(curr).minus(prev).div(prev).mul(100).toDecimalPlaces(1).toNumber() : null;
 
 const { resolveDateRange: resolveRange, resolvePriorRange, parseListParam, buildAccountFilter, buildTransactionWhere } = require('../utils/reportFilters');
 const resolveDateRange = query => {
@@ -256,6 +256,7 @@ const getAnalysis = async (req, res, next) => {
         kpis,
         monthlySeries: mergedMonthly,
         currencyComparison: mergedMonthly.map(m => ({ month: m.month, expenseARS: m.expense, expenseUSD: m.expenseUSD })),
+        categoryBreakdownUSD:[...mine.categoryBreakdownUSD,...partner.categoryBreakdownUSD],
         categoryBreakdown: [
           ...mine.categoryBreakdown.map(c => ({ ...c, owner: 'mine' })),
           ...partner.categoryBreakdown.map(c => ({ ...c, owner: 'partner' })),

@@ -26,6 +26,7 @@ const getDashboard = async (req, res, next) => {
       
     });
     const previous = computeKpis(prevTx).kpis;
+    result.previous=previous;
     for (const suffix of ['', 'USD']) {
       for (const [variation, total] of [['incomeVariation', 'totalIncome'], ['expenseVariation', 'totalExpense']]) {
         const prev = decimal(previous[total + suffix]);

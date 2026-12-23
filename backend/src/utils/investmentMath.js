@@ -16,7 +16,7 @@ function replay(ops) {
       const realizedGain = money(price.minus(avg).mul(q));
       invested = invested.minus(avg.mul(q)); quantity = quantity.minus(q);
       if (quantity.isZero()) invested = decimal(0);
-      steps.push({ op, realizedGain });
+      steps.push({ op, realizedGain, recoveredCapital:money(avg.mul(q)), proceeds:money(price.mul(q)) });
     }
   }
   const avg = quantity.gt(0) ? invested.div(quantity) : decimal(0);

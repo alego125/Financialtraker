@@ -118,13 +118,13 @@ const exchange = async (req, res, next, prisma) => {
 
     const parsedUSD  = parseFloat(usdAmount);
     const parsedRate = parseFloat(rate);
-    const arsAmount  = parseFloat((parsedUSD * parsedRate).toFixed(2));
+    const arsAmount  = require('../utils/exchangeRules').exchangeAmount(usdAmount,rate);
 
     const ex = await prisma.sharedAccountExchange.create({
       data: {
         sharedAccountId: id,
         userId: req.userId,
-        date: new Date(date || new Date().toISOString().slice(0,10)),
+        date: date ? require('../utils/reportFilters').dateBound(date) : require('../utils/liquidity').localDay(),
         usdAmount: parsedUSD,
         arsAmount,
         rate: parsedRate,

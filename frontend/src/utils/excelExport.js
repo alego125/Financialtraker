@@ -14,7 +14,7 @@ export const generateExcel = ({ transactions, filters, kpis, legacy=false, conso
       'Transferencia interna':!!tx.transferId, Extraordinario:tx.type==='INCOME'&&tx.meta?.frequency==='Extraordinaria',
       Frecuencia:tx.meta?.frequency, Clasificación:tx.isReimbursement?'Reembolso':tx.meta?.classification,
       Conceptos:tx.meta?.parts?.length?JSON.stringify(tx.meta.parts):'', Cotización:tx.rateUsed, Equivalente:tx.equivalent, Destino:consolidated?.target}),
-    'Fecha':           formatDate(tx.date),
+    'Fecha':           formatDate(tx.receivedAt||tx.date),
     'Tipo':            tx.type === 'INCOME' ? 'Ingreso' : 'Gasto',
     'Moneda':          tx.currency || 'ARS',
     'Monto':           parseFloat(tx.amount),
@@ -24,8 +24,11 @@ export const generateExcel = ({ transactions, filters, kpis, legacy=false, conso
     'Comentario':      tx.comment || '—',
   }));
 
-  const summaryRows = kpis ? currencyKpiRows(kpis).map(row => ({ Indicador: row.label, Moneda: row.currency, Valor: row.value, Filtros:JSON.stringify(filters), Conversión:consolidated?consolidated.target+" / "+filters.source:"Monedas originales" })) : [];
+  const summaryRows = kpis ? currencyKpiRows(kpis).map(row => ({ Indicador: row.label, Moneda: row.currency, Valor: row.value, Filtros:JSON.stringify(filters), Conversión:consolidated?consolidated.target+" / "+filters.fxSource:"Monedas originales" })) : [];
 
+  if(consolidated)for(const r of currencyKpiRows(consolidated.kpis).filter(r=>r.currency===consolidated.target)){
+    summaryRows.push({Indicador:r.label,Moneda:r.currency,Valor:r.value,Filtros:JSON.stringify(filters),Conversión:'Consolidado '+filters.fxSource+(consolidated.missing.length?' parcial':'')});
+  }
   // Filename with filter info
   let suffix = new Date().toISOString().slice(0, 10);
   if (filters?.month) suffix = filters.month;

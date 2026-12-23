@@ -19,7 +19,7 @@ function reconcile({charts,kpis:k,transactions:rows}){
 function consolidate(rows,rates,target,range){
   const missing=[], converted=[];
   for(const t of rows){
-    const day=new Date(t.date).toISOString().slice(0,10);
+    const day=new Date(t.receivedAt||t.date).toISOString().slice(0,10);
     const rate=t.meta?.rate || rates.get(day);
     if(t.currency===target){converted.push(t);t.equivalent=money(t.amount);continue;}
     if(!rate){missing.push({id:t.id,day});continue;}
@@ -39,7 +39,11 @@ async function snapshot(db,userId,q){
     if(q.scope==='partner')owners.shift();
   }
   const where=buildTransactionWhere({in:owners},q,{defaultMonth:q.scope!=='calculator'});
-  const rows=await db.transaction.findMany({where,include:{category:true,account:true,sharedAccount:true,original:{select:{date:true}}},orderBy:[{date:'desc'},{id:'asc'}]});
+  const {date,...other}=where;
+  const byExpense=q.basis==='economic'&&date;
+  const criteria=byExpense?{AND:[other,{OR:[{originalId:null,date},{original:{is:{date,userId:{in:owners}}}}]}]}:where;
+  const rows=await db.transaction.findMany({where:criteria,include:{category:true,account:true,sharedAccount:true,original:{select:{date:true}}},orderBy:[{date:'desc'},{id:'asc'}]});
+  if(byExpense)for(const t of rows)if(t.original){t.receivedAt=t.date;t.date=t.original.date;}
   const result={...computeKpis(rows,where.date),transactions:rows};
   reconcile(result);
   if(['USD','ARS'].includes(q.target)){

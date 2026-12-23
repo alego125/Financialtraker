@@ -1,3 +1,4 @@
+import Indicators from '../components/ui/Indicators';
 import {reportSnapshot} from '../utils/reportSnapshot';
 import DashboardPosition from '../components/charts/DashboardPosition';
 import useLiquidity from '../hooks/useLiquidity';
@@ -118,14 +119,14 @@ export default function DashboardPage() {
     finally { if (request.current()) setGenerating(false); }
   };
 
-  const handleGenerateExcel = async() => {
+  const handleGenerateExcel = async(legacy=false) => {
     const request = requestRef.current;
     if (!request?.current() || loading) return;
     setGenerating('excel');
     try {
       const snapshot=await reportSnapshot(filters,dashData.kpis,request.signal);
               request.check();
-              generateExcel(snapshot);
+              generateExcel({...snapshot,legacy});
     } catch(err){ if (!isCanceled(err)) setError(err.response?.data?.error || err.message || 'Error al cargar'); }
     finally { if (request.current()) setGenerating(false); }
   };
@@ -146,9 +147,10 @@ export default function DashboardPage() {
           <button onClick={handleGeneratePDF} disabled={!!generating || loading} className="btn-secondary text-sm py-2 px-3">
             <Icon name="file" size={16} />{generating==='pdf'?'Generando...':'PDF'}
           </button>
-          <button onClick={handleGenerateExcel} disabled={!!generating || loading} className="btn-secondary text-sm py-2 px-3">
+          <button onClick={()=>handleGenerateExcel()} disabled={!!generating || loading} className="btn-secondary text-sm py-2 px-3">
             <Icon name="file" size={16} />{generating==='excel'?'Generando...':'CSV'}
           </button>
+          <button disabled={loading||!!generating} className="btn-secondary text-sm" onClick={()=>handleGenerateExcel(true)}>CSV histórico</button>
           <button onClick={()=>setExportPanel(true)} className="btn-secondary text-sm py-2 px-3 border-accent/40 text-accent-light hover:bg-accent/10"><Icon name="arrow" size={16} />Exportar datos</button>
           <button onClick={()=>setTxModal({open:true,tx:null})} className="btn-primary text-sm py-2 px-4"><Icon name="plus" size={16} />Nuevo movimiento</button>
         </div>
@@ -167,6 +169,7 @@ export default function DashboardPage() {
 
       <DashboardFilters filters={filters} onChange={setFilters} showAccountFilter={true} />
 
+      {kpis && <Indicators filters={filters} report={dashData}/>}
       {kpis && <OverviewCharts filters={filters} charts={charts} kpis={kpis} />}
 
       <LiquidityPanel liquidity={liquidity} />

@@ -57,10 +57,12 @@ ${period}
 • Ingresos totales:      ${fmtARS(kpis.totalIncome)}
 • Gastos totales (ARS):  ${fmtARS(kpis.totalExpense)}
 • Gastos totales (USD):  ${fmtUSD(kpis.totalExpenseUSD || 0)}
+• Reembolsos ${fmtARS(kpis.totalReimbursement)} / ${fmtUSD(kpis.totalReimbursementUSD)}
+• Gastos netos ${fmtARS(kpis.netExpense)} / ${fmtUSD(kpis.netExpenseUSD)}
 • Balance neto:          ${fmtARS(kpis.balance)}
 • Tasa de ahorro:        ${formatRate(kpis.savingsRate)}
-• Promedio ing. mensual: ${fmtARS(kpis.avgMonthlyIncome)}
-• Promedio gst. mensual: ${fmtARS(kpis.avgMonthlyExpense)}
+• Promedio calendario ing. mensual: ${fmtARS(kpis.avgMonthlyIncome)}
+• Promedio calendario gst. mensual: ${fmtARS(kpis.avgMonthlyExpense)}
 ${kpis.topExpenseCategory ? `• Mayor gasto en:        ${kpis.topExpenseCategory.name} (${fmtARS(kpis.topExpenseCategory.amount)})` : ''}
 
 💸 GASTOS POR CATEGORÍA (ARS)

@@ -111,17 +111,21 @@ PERÍODO ANALIZADO: ${period}
 • Ingresos: ${fmtARS(kpis.totalIncome)} ARS / ${fmtUSD(kpis.totalIncomeUSD)} USD
 • Gastos ARS: ${fmtARS(kpis.totalExpense)}
 • Gastos USD: ${fmtUSD(kpis.totalExpenseUSD || 0)}
+• Reembolsos ${fmtARS(kpis.totalReimbursement)} / ${fmtUSD(kpis.totalReimbursementUSD)}
+• Gastos netos ${fmtARS(kpis.netExpense)} / ${fmtUSD(kpis.netExpenseUSD)}
 • Balance: ${fmtARS(kpis.balance)} ARS / ${fmtUSD(kpis.balanceUSD)} USD
 • Tasa de ahorro: ${formatRate(kpis.savingsRate)} ARS / ${formatRate(kpis.savingsRateUSD)} USD
 • Categorías top (ARS): ${topCats || 'sin datos'}
 • Categorías top (USD): ${topCatsUSD || 'sin gastos en USD'}
-• Promedio mensual ingresos: ${fmtARS(kpis.avgMonthlyIncome)}
-• Promedio mensual gastos: ${fmtARS(kpis.avgMonthlyExpense)}
+• Promedio calendario mensual ingresos: ${fmtARS(kpis.avgMonthlyIncome)}
+• Promedio calendario mensual gastos: ${fmtARS(kpis.avgMonthlyExpense)}
 
 ═══ FINANZAS DEL PARTNER (Usuario 2) ═══
 • Ingresos: ${fmtARS(pKpis.totalIncome)} ARS / ${fmtUSD(pKpis.totalIncomeUSD)} USD
 • Gastos ARS: ${fmtARS(pKpis.totalExpense)}
 • Gastos USD: ${fmtUSD(pKpis.totalExpenseUSD)}
+• Reembolsos ${fmtARS(pKpis.totalReimbursement)} / ${fmtUSD(pKpis.totalReimbursementUSD)}
+• Gastos netos ${fmtARS(pKpis.netExpense)} / ${fmtUSD(pKpis.netExpenseUSD)}
 • Balance: ${fmtARS(pKpis.balance)} ARS / ${fmtUSD(pKpis.balanceUSD)} USD
 • Tasa de ahorro: ${formatRate(pKpis.savingsRate)} ARS / ${formatRate(pKpis.savingsRateUSD)} USD
 • Categorías top: ${pTopCats || 'sin datos'}
@@ -132,9 +136,13 @@ ${sharedSummary}
 ═══ TOTALES COMBINADOS (POR MONEDA) ═══
 • Ingresos USD: ${fmtUSD((kpis.totalIncomeUSD||0) + (pKpis.totalIncomeUSD||0))}
 • Gastos USD: ${fmtUSD((kpis.totalExpenseUSD||0) + (pKpis.totalExpenseUSD||0))}
+• Reembolsos ${fmtARS(pKpis.totalReimbursement)} / ${fmtUSD(pKpis.totalReimbursementUSD)}
+• Gastos netos ${fmtARS(pKpis.netExpense)} / ${fmtUSD(pKpis.netExpenseUSD)}
 • Balance USD: ${fmtUSD((kpis.balanceUSD||0) + (pKpis.balanceUSD||0))}
 • Ingresos totales: ${fmtARS((kpis.totalIncome||0) + (pKpis.totalIncome||0))}
 • Gastos totales ARS: ${fmtARS((kpis.totalExpense||0) + (pKpis.totalExpense||0))}
+• Reembolsos ${fmtARS(pKpis.totalReimbursement)} / ${fmtUSD(pKpis.totalReimbursementUSD)}
+• Gastos netos ${fmtARS(pKpis.netExpense)} / ${fmtUSD(pKpis.netExpenseUSD)}
 • Balance combinado: ${fmtARS((kpis.balance||0) + (pKpis.balance||0))}
 
 Estructurá el análisis así:

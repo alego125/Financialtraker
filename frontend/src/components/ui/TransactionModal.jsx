@@ -82,6 +82,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
 
   const set = (k, v) => setForm(p => {
     const u = { ...p, [k]: v };
+    if(k==='isReimbursement'){u.meta={...u.meta,parts:[],classification:'',frequency:''};u.originalId=null;}
     if (k === 'type') { u.categoryId = ''; u.paymentType = ''; u.isReimbursement = false; u.meta={};u.originalId=null; }
     if (k === 'accountId' && v) u.sharedAccountId = '';
     if (k === 'sharedAccountId' && v) u.accountId = '';
@@ -103,7 +104,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
   // Filter accounts based on type
   const availableAccounts = accounts.filter(a => {
     if (form.type === 'INCOME')  return a.accountType !== 'CREDIT'; // inversiones SÍ aceptan ingresos (intereses/ganancias)
-    if (form.type === 'EXPENSE') return a.accountType !== 'CREDIT';
+    if (form.type === 'EXPENSE') return true;
     return true;
   });
 

@@ -1,3 +1,5 @@
+import AccountMultiSelect from './AccountMultiSelect';
+import CategoryMultiSelect from './CategoryMultiSelect';
 import useYears from '../../hooks/useYears';
 import { useState, useEffect } from 'react';
 import api from '../../services/api';
@@ -63,7 +65,7 @@ export default function DashboardFilters({ filters, onChange, showAccountFilter 
 
   const monthOptions = [];
   const now = new Date();
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < Math.max(24,(now.getFullYear()-Number(yearOptions.at(-1))+1)*12); i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const val = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
     const label = d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
@@ -134,10 +136,7 @@ export default function DashboardFilters({ filters, onChange, showAccountFilter 
           </div>
           <div>
             <label className="label">Categoría</label>
-            <select className="input text-xs" value={filters.categoryId||''} onChange={e => set('categoryId', e.target.value)}>
-              <option value="">Todas</option>
-              {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <CategoryMultiSelect categories={categories} selected={filters.categoryIds?.split(',')||[]} onChange={ids=>set('categoryIds',ids.join(','))}/>
           </div>
           <div>
             <label className="label">Moneda</label>
@@ -152,17 +151,7 @@ export default function DashboardFilters({ filters, onChange, showAccountFilter 
           {showAccountFilter && (
             <div>
               <label className="label">Cuenta</label>
-              <select className="input text-xs" value={filters.accountId?'personal::'+filters.accountId:filters.sharedAccountId?'shared::'+filters.sharedAccountId:''} onChange={e => {
-                const val = e.target.value;
-                if (!val) { onChange({ ...filters, accountId: undefined, sharedAccountId: undefined }); return; }
-                const [type, id] = val.split('::');
-                if (type === 'personal') onChange({ ...filters, accountId: id, sharedAccountId: undefined });
-                else onChange({ ...filters, sharedAccountId: id, accountId: undefined });
-              }}>
-                <option value="">Todas</option>
-                {accounts.length > 0 && <optgroup label="Personales">{accounts.map(a => <option key={a.id} value={`personal::${a.id}`}>{a.name}</option>)}</optgroup>}
-                {sharedAccounts.length > 0 && <optgroup label="Compartidas">{sharedAccounts.map(a => <option key={a.id} value={`shared::${a.id}`}>{a.name}</option>)}</optgroup>}
-              </select>
+              <AccountMultiSelect accounts={[...accounts,...sharedAccounts.map(a=>({...a,name:a.name+' · Compartida'}))]} selected={filters.accountIds?.split(',')||[]} onChange={ids=>set('accountIds',ids.join(','))}/>
             </div>
           )}
           <div>
