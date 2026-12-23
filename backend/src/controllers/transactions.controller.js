@@ -1,3 +1,4 @@
+const {metadata,warnings}=require('../utils/quality');
 const { validationResult } = require('express-validator');
 const prisma = require('../utils/prisma');
 const { financialMutation } = require('../utils/financialMutation');
@@ -12,7 +13,8 @@ const buildWhere = (userId, query) => buildTransactionWhere(userId, query, {excl
 const parseLocalDate = (dateStr) => {
   if (!dateStr) return new Date();
   // "2025-03-04" → stored as 2025-03-04T12:00:00Z (noon UTC = same day in AR -3)
-  return new Date(dateStr + 'T12:00:00.000Z');
+  require('../utils/reportFilters').dateBound(dateStr);
+  return new Date(dateStr.slice(0,10) + 'T12:00:00.000Z');
 };
 
 const list = async (req, res, next) => {
@@ -49,11 +51,13 @@ const create = async (req, res, next, prisma) => {
     const { type, amount, comment, date, categoryId, accountId, sharedAccountId, paymentType, currency = 'ARS', isReimbursement = false } = req.body;
 
     const category = await prisma.category.findFirst({ where: { id: categoryId, userId: req.userId } });
-    if (!category) return res.status(400).json({ error: 'Categoría inválida' });
+    if (!category || category.type!==type) return res.status(400).json({ error: 'Categoría inválida' });
 
-    const accountError = await validateAccounts(prisma, req.userId, { type, amount, currency, accountId, sharedAccountId });
+    const accountError = await validateAccounts(prisma, req.userId, { type, amount, currency, accountId, sharedAccountId, paymentType, confirm:req.body.confirm, plan:req.body.meta?.plan });
     if (accountError) return res.status(400).json(accountError);
 
+    if(!accountId&&!sharedAccountId)return res.status(400).json({error:'Cuenta requerida'});
+    const extra=await metadata(prisma,req.userId,req.body);
     const transaction = await prisma.transaction.create({
       data: {
         type,
@@ -66,10 +70,15 @@ const create = async (req, res, next, prisma) => {
         accountId: accountId || null,
         sharedAccountId: sharedAccountId || null,
         paymentType: type === 'EXPENSE' && paymentType ? paymentType : null,
-        isReimbursement: type === 'INCOME' ? Boolean(isReimbursement) : false,
+        ...extra,
       },
       include: { category: true, account: true, sharedAccount: true },
     });
+    if(req.body.confirm!==true && transaction.id){
+      const rows=await prisma.transaction.findMany({where:{userId:req.userId,date:{gte:require('../utils/reportFilters').dateBound(date),lte:require('../utils/reportFilters').dateBound(date,true)},id:{not:transaction.id}},include:{category:true,account:true,sharedAccount:true}});
+      const alert=warnings([...rows,transaction]).find(a=>a.id===transaction.id&&!a.reason.includes('pendiente'));
+      if(alert)return res.status(409).json({code:'REVIEW',error:alert.reason});
+    }
     res.status(201).json(transaction);
   } catch (err) { next(err); }
 };
@@ -80,21 +89,21 @@ const update = async (req, res, next, prisma) => {
     if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array() });
 
     const { id } = req.params;
-    const existing = await prisma.transaction.findFirst({ where: { id, userId: req.userId } });
+    const existing = await prisma.transaction.findFirst({ where: { id, userId: req.userId },include:{refunds:true} });
     if (!existing) return res.status(404).json({ error: 'Transacción no encontrada' });
 
     if (await isDerived(prisma, existing)) return res.status(409).json({ error: 'Este movimiento se gestiona desde su transferencia u operación de inversión' });
 
     const { type, amount, comment, date, categoryId, accountId, sharedAccountId, paymentType, currency, isReimbursement } = req.body;
 
-    if (categoryId) {
-      const category = await prisma.category.findFirst({ where: { id: categoryId, userId: req.userId } });
-      if (!category) return res.status(400).json({ error: 'Categoría inválida' });
+    if (categoryId || type && type!==existing.type) {
+      const category = await prisma.category.findFirst({ where: { id: categoryId||existing.categoryId, userId: req.userId } });
+      if (!category || category.type!==(type||existing.type)) return res.status(400).json({ error: 'Categoría inválida' });
     }
 
     const effectiveType = type || existing.type;
     const effectiveState = {
-      type: effectiveType,
+      type: effectiveType, paymentType:effectiveType==="EXPENSE"?(paymentType??existing.paymentType):null, confirm:req.body.confirm, plan:req.body.meta?.plan,
       amount: amount !== undefined ? amount : existing.amount,
       currency: currency !== undefined ? currency : existing.currency,
       accountId: accountId !== undefined ? accountId : existing.accountId,
@@ -104,6 +113,7 @@ const update = async (req, res, next, prisma) => {
     if (accountError) return res.status(400).json(accountError);
     const balanceError = await validateBalanceChanges(prisma, [transactionChange(existing, -1), transactionChange(effectiveState)]);
     if (balanceError) return res.status(400).json(balanceError);
+    const extra=await metadata(prisma,req.userId,req.body,existing);
     const updated = await prisma.transaction.update({
       where: { id },
       data: {
@@ -116,10 +126,11 @@ const update = async (req, res, next, prisma) => {
         ...(sharedAccountId !== undefined && { sharedAccountId: sharedAccountId || null }),
         ...(currency && { currency }),
         paymentType: effectiveType === 'EXPENSE' ? (paymentType !== undefined ? paymentType || null : existing.paymentType) : null,
-        isReimbursement: isReimbursement !== undefined ? (effectiveType === 'INCOME' ? Boolean(isReimbursement) : false) : undefined,
+        ...extra,
       },
       include: { category: true, account: true, sharedAccount: true },
     });
+    if(existing.date)await prisma.financeEntry.create({data:{userId:req.userId,kind:'edit',key:id,data:JSON.parse(JSON.stringify({before:existing,after:updated}))}});
     res.json(updated);
   } catch (err) { next(err); }
 };
@@ -127,11 +138,12 @@ const update = async (req, res, next, prisma) => {
 const remove = async (req, res, next, prisma) => {
   try {
     const { id } = req.params;
-    const existing = await prisma.transaction.findFirst({ where: { id, userId: req.userId } });
+    const existing = await prisma.transaction.findFirst({ where: { id, userId: req.userId },include:{refunds:true} });
     if (!existing) return res.status(404).json({ error: 'Transacción no encontrada' });
     if (await isDerived(prisma, existing)) return res.status(409).json({ error: 'Este movimiento se gestiona desde su transferencia u operación de inversión' });
     const balanceError = await validateBalanceChanges(prisma, [transactionChange(existing, -1)]);
     if (balanceError) return res.status(400).json(balanceError);
+    if(existing.refunds?.length)return res.status(409).json({error:"Hay reintegros vinculados"});
     await prisma.transaction.delete({ where: { id } });
     res.json({ message: 'Transacción eliminada' });
   } catch (err) { next(err); }

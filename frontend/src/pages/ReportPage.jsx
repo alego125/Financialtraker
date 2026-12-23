@@ -82,7 +82,7 @@ function drawKpiGrid(doc, y, kpis, totalUSD) {
   };
 
   const net = kpis.net || 0;
-  const savePct = (kpis.income || 0) > 0 ? (((net / (kpis.income || 1)) * 100).toFixed(1) + '%') : '0.0%';
+  const savePct = kpis.savingsRate==null?'No calculable':kpis.savingsRate+'%';
   drawCard(MARGIN, y, 'INGRESOS ARS', fmtARS(kpis.income), fmtPct(kpis.variation?.income), INCOME);
   drawCard(MARGIN + cardW + 4, y, 'GASTOS ARS', fmtARS(kpis.expense), fmtPct(kpis.variation?.expense), EXPENSE);
   drawCard(MARGIN + 2 * (cardW + 4), y, 'AHORRO NETO', fmtARS(net), 'Tasa: ' + savePct, net >= 0 ? INCOME : EXPENSE);

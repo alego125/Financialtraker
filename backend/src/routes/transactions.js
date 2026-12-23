@@ -4,6 +4,7 @@ const { list, create, update, remove, getOne } = require('../controllers/transac
 const { authenticate } = require('../middlewares/auth');
 
 router.use(authenticate);
+router.use('/quality',require('./quality'));
 
 const txValidation = [
   body('type').isIn(['INCOME', 'EXPENSE']).withMessage('Tipo inválido'),

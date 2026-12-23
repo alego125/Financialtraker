@@ -44,7 +44,7 @@ async function snapshot(db,userId,q){
   reconcile(result);
   if(['USD','ARS'].includes(q.target)){
     const entries=await db.financeEntry.findMany({where:{userId,kind:'fx'},orderBy:{createdAt:'asc'}});
-    const rates=new Map(entries.filter(e=>e.data.source===(q.source||'Manual')).map(e=>[e.data.date,e.data.value]));
+    const rates=new Map(entries.filter(e=>e.data.source===(q.fxSource||'Manual')).map(e=>[e.data.date,e.data.value]));
     result.consolidated=consolidate(rows,rates,q.target,where.date);
   }
   if(q.group){

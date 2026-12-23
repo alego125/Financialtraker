@@ -20,7 +20,9 @@ async function validateAccounts(prisma, userId, state, previous = null) {
     if (!account) return { error: 'Cuenta compartida inválida' };
   }
   // Keep legacy transactions without accounts editable.
-  if (!account) return null;
+  if (!account) return previous&&(previous.accountId||previous.sharedAccountId)?{error:'Cuenta requerida'}:null;
+  if(state.plan&&account.accountType!=='CREDIT')return {error:'Las cuotas requieren tarjeta de crédito'};
+  if(state.paymentType && state.confirm!==true && (account.accountType==='CREDIT')!==(state.paymentType==='CREDITO'))return {error:'Revisá el medio de pago de la cuenta',code:'REVIEW'};
   if (account.accountType === 'CREDIT' && state.type === 'INCOME') {
     return { error: 'Las cuentas de crédito solo aceptan gastos' };
   }

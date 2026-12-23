@@ -1,3 +1,4 @@
+import Quality from '../components/ui/Quality';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
 import { getCompleteResponse } from '../utils/pagination';
@@ -70,18 +71,10 @@ export default function TransactionsPage() {
       setPage(pg);
 
       if (hasFilters && reset) {
-        const allParams = buildParams(1);
-        allParams.set('limit', 500);
-        const { data: all } = await getCompleteResponse(api, `/transactions?${allParams}`, { signal: request?.signal });
+        params.set('scope','calculator');
+        const {data:{kpis:k}}=await api.get(`/dashboard/snapshot?${params}`,{signal:request?.signal});
         request?.check();
-        let incARS=0, expARS=0, incUSD=0, expUSD=0;
-        for (const tx of (all.data||[])) {
-          const amt = parseFloat(tx.amount||0);
-          const isUSD = tx.currency === 'USD';
-          if (tx.type==='INCOME') { isUSD ? (incUSD+=amt) : (incARS+=amt); }
-          else                    { isUSD ? (expUSD+=amt) : (expARS+=amt); }
-        }
-        setTotals({ incARS, expARS, incUSD, expUSD, count: all.pagination?.total||0 });
+        setTotals({incARS:k.totalIncome,expARS:k.totalExpense,incUSD:k.totalIncomeUSD,expUSD:k.totalExpenseUSD,balance:k.balance,count:k.count+k.countUSD});
       } else if (reset) {
         setTotals(null);
       }
@@ -95,7 +88,7 @@ export default function TransactionsPage() {
     setError('');
     setLoading(true);
     setLoadingMore(false);
-    setPage(1);
+    setPage(1);setTxs([]);setTotals(null);
     setHasMore(false);
     fetchTxPage(1, true, request).finally(() => { if (request.current()) setLoading(false); });
     return () => requestScope.cancel();
@@ -131,6 +124,7 @@ export default function TransactionsPage() {
         <button onClick={() => setModal({ open:true, tx:null })} className="btn-primary text-sm py-2 px-4">+ Nueva</button>
       </div>
 
+      <Quality edit={tx=>setModal({open:true,tx})} version={modal.open}/>
       {/* Filters */}
       <div className="card p-3 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2">
@@ -201,8 +195,8 @@ export default function TransactionsPage() {
             </div>
             <div className="bg-surface3 rounded-xl p-2.5 text-center">
               <div className="text-xs text-[var(--subtle)] mb-0.5">Balance ARS</div>
-              <div className={`font-mono font-bold text-sm ${(totals.incARS-totals.expARS)>=0?'text-income':'text-expense'}`}>
-                {fmtARS(totals.incARS - totals.expARS)}
+              <div className={`font-mono font-bold text-sm ${(totals.balance)>=0?'text-income':'text-expense'}`}>
+                {fmtARS(totals.balance)}
               </div>
             </div>
             {(totals.incUSD > 0 || totals.expUSD > 0) && (

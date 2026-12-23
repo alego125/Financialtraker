@@ -1,3 +1,4 @@
+import Classification from './Classification';
 import Icon from './Icon';
 import { useState, useEffect } from 'react';
 import api from '../../services/api';
@@ -33,7 +34,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
   useEffect(() => {
     if (transaction) {
       setForm({
-        type: transaction.type,
+        originalId:transaction.originalId,meta:transaction.meta||{},type: transaction.type,
         amount: String(parseFloat(transaction.amount)),
         comment: transaction.comment || '',
         date: transaction.date?.slice(0, 10) || localToday(),
@@ -53,7 +54,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
 
   const filteredCategories = categories.filter(c => c.type === form.type);
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e,confirm=false) => {
     e.preventDefault();
     if (!form.amount || parseFloat(form.amount) <= 0) return setError('Monto debe ser mayor a 0');
     if (!form.date) return setError('Fecha requerida');
@@ -62,7 +63,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
     setError(''); setLoading(true);
     try {
       const payload = {
-        ...form,
+        ...form,confirm,
         amount: parseFloat(form.amount),
         accountId: form.accountId || null,
         sharedAccountId: form.sharedAccountId || null,
@@ -73,6 +74,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
       onSaved(); onClose();
     } catch (err) {
       const code = err.response?.data?.code;
+      if(code==='REVIEW'&&window.confirm(err.response.data.error+'. ¿Guardar de todas formas?'))return handleSubmit(e,true);
       setIsBalanceError(code === 'INSUFFICIENT_BALANCE');
       setError(err.response?.data?.error || err.response?.data?.errors?.[0]?.msg || 'Error al guardar');
     } finally { setLoading(false); }
@@ -80,7 +82,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
 
   const set = (k, v) => setForm(p => {
     const u = { ...p, [k]: v };
-    if (k === 'type') { u.categoryId = ''; u.paymentType = ''; u.isReimbursement = false; }
+    if (k === 'type') { u.categoryId = ''; u.paymentType = ''; u.isReimbursement = false; u.meta={};u.originalId=null; }
     if (k === 'accountId' && v) u.sharedAccountId = '';
     if (k === 'sharedAccountId' && v) u.accountId = '';
     return u;
@@ -244,6 +246,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
             value={form.comment} onChange={e => set('comment', e.target.value)} />
         </div>
 
+        <Classification form={form} set={set}/>
         <div className="flex gap-3 pt-2">
           <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
           <button type="submit" disabled={loading} className="btn-primary flex-1">
