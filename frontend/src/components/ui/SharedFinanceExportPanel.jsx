@@ -1,3 +1,5 @@
+import {reportSnapshot} from '../../utils/reportSnapshot';
+import {formatRate} from '../../utils/format';
 import Modal from './Modal';
 import useRequestScope from '../../hooks/useRequestScope';
 import { isCanceled } from '../../utils/requestScope';
@@ -62,17 +64,12 @@ export default function SharedFinanceExportPanel({ open, onClose, me, partner, m
       ).toString();
 
       // Fetch all transactions + transfers
-      const [r1, r2, rt] = await Promise.all([
-        getCompleteResponse(api, `/transactions?sortBy=date&sortOrder=desc${q?'&'+q:''}`, { signal: request.signal }),
-        getCompleteResponse(api, `/partnerships/partner/${partnerId}/transactions?${q}`, { signal: request.signal }),
-        getCompleteResponse(api, `/transfers?${q}`, { signal: request.signal }),
-      ]);
-
+      const snapshot=await reportSnapshot(filters,combined,request.signal,partnerId);
+      const rt=await getCompleteResponse(api, `/transfers?${q}`,{signal:request.signal});
       request.check();
-      const myTx      = r1.data.data || [];
-      const partnerTx = r2.data.data || [];
-      const transfers = rt.data.data || [];
-
+      const myTx=snapshot.transactions.filter(t=>t.userId!==partnerId);
+      const partnerTx=snapshot.transactions.filter(t=>t.userId===partnerId);
+      const transfers=rt.data.data||[];
       // Category maps per person
       const myCatMap      = buildCategoryMap(myTx);
       const partnerCatMap = buildCategoryMap(partnerTx);
@@ -85,10 +82,7 @@ export default function SharedFinanceExportPanel({ open, onClose, me, partner, m
       ).join('\n');
 
       // Combined income/expense
-      const totalIncome  = (myKpis?.totalIncome||0)  + (partnerKpis?.totalIncome||0);
-      const totalExpense = (myKpis?.totalExpense||0) + (partnerKpis?.totalExpense||0);
-      const totalBalance = (myKpis?.balance||0)      + (partnerKpis?.balance||0);
-
+      const {totalIncome,totalExpense,balance:totalBalance}=snapshot.kpis;
       const period = filters?.month
         ? `Mes: ${filters.month}`
         : filters?.year ? `Año: ${filters.year}`
@@ -118,8 +112,8 @@ ${period}
 • Ingresos totales:   ${fmtARS(totalIncome)}
 • Gastos totales ARS: ${fmtARS(totalExpense)}
 • Balance combinado:  ${fmtARS(totalBalance)}
-• Ahorro ${me?.name}:  ${myKpis?.savingsRate||0}%
-• Ahorro ${partner?.name}: ${partnerKpis?.savingsRate||0}%
+• Ahorro ${me?.name}:  ${formatRate(myKpis?.savingsRate)}
+• Ahorro ${partner?.name}: ${formatRate(partnerKpis?.savingsRate)}
 
  ${me?.name?.toUpperCase()}
 ─────────────────────
@@ -127,7 +121,7 @@ ${period}
 • Gastos ARS: ${fmtARS(myKpis?.totalExpense)}
 • Gastos USD: ${fmtUSD(myKpis?.totalExpenseUSD||0)}
 • Balance:    ${fmtARS(myKpis?.balance)}
-• Tasa ahorro: ${myKpis?.savingsRate||0}%
+• Tasa ahorro: ${formatRate(myKpis?.savingsRate)}
 
 💸 Gastos por categoría (ARS):
 ${formatCatBlock(myCatMap,'ARS') || '  Sin datos'}
@@ -138,7 +132,7 @@ ${Object.values(myCatMap).some(c=>c.isUSD) ? `\n Gastos por categoría (USD):\n$
 • Ingresos:   ${fmtARS(partnerKpis?.totalIncome)}
 • Gastos ARS: ${fmtARS(partnerKpis?.totalExpense)}
 • Balance:    ${fmtARS(partnerKpis?.balance)}
-• Tasa ahorro: ${partnerKpis?.savingsRate||0}%
+• Tasa ahorro: ${formatRate(partnerKpis?.savingsRate)}
 
 💸 Gastos por categoría (ARS):
 ${formatCatBlock(partnerCatMap,'ARS') || '  Sin datos'}

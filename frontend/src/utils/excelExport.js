@@ -4,11 +4,16 @@ import { formatDate } from './format';
 
 const PT = { EFECTIVO:'Efectivo', DEBITO:'Débito', CREDITO:'Crédito', TRANSFERENCIA:'Transferencia' };
 
-export const generateExcel = ({ transactions, filters, kpis }) => {
+export const generateExcel = ({ transactions, filters, kpis, legacy=false, consolidated }) => {
 
 
   // ── Sheet 1: Transactions ──
   const txRows = transactions.map(tx => ({
+    ...(!legacy && {ID:tx.id, Subcategoría:tx.meta?.subcategory, 'Tipo de cuenta':(tx.account||tx.sharedAccount)?.accountType,
+      Reembolso:tx.isReimbursement, 'Gasto asociado':tx.originalId,'Fecha económica':tx.original?.date?.slice(0,10),
+      'Transferencia interna':!!tx.transferId, Extraordinario:tx.type==='INCOME'&&tx.meta?.frequency==='Extraordinaria',
+      Frecuencia:tx.meta?.frequency, Clasificación:tx.isReimbursement?'Reembolso':tx.meta?.classification,
+      Conceptos:tx.meta?.parts?.length?JSON.stringify(tx.meta.parts):'', Cotización:tx.rateUsed, Equivalente:tx.equivalent, Destino:consolidated?.target}),
     'Fecha':           formatDate(tx.date),
     'Tipo':            tx.type === 'INCOME' ? 'Ingreso' : 'Gasto',
     'Moneda':          tx.currency || 'ARS',
@@ -19,7 +24,7 @@ export const generateExcel = ({ transactions, filters, kpis }) => {
     'Comentario':      tx.comment || '—',
   }));
 
-  const summaryRows = kpis ? currencyKpiRows(kpis).map(row => ({ Indicador: row.label, Moneda: row.currency, Valor: row.value })) : [];
+  const summaryRows = kpis ? currencyKpiRows(kpis).map(row => ({ Indicador: row.label, Moneda: row.currency, Valor: row.value, Filtros:JSON.stringify(filters), Conversión:consolidated?consolidated.target+" / "+filters.source:"Monedas originales" })) : [];
 
   // Filename with filter info
   let suffix = new Date().toISOString().slice(0, 10);
@@ -27,5 +32,6 @@ export const generateExcel = ({ transactions, filters, kpis }) => {
   else if (filters?.year) suffix = filters.year;
   else if (filters?.dateFrom) suffix = `${filters.dateFrom}_${filters.dateTo || 'hoy'}`;
 
-  downloadCsv([...txRows, ...summaryRows], `financialtracker-movimientos-${suffix}.csv`);
+  if(!legacy)downloadCsv(summaryRows, `financialtracker-resumen-${suffix}.csv`);
+  downloadCsv(legacy?[...txRows,...summaryRows]:txRows, `financialtracker-movimientos-${suffix}.csv`);
 };

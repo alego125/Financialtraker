@@ -1,3 +1,4 @@
+import {formatRate} from '../utils/format';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
 import { getCompleteResponse } from '../utils/pagination';
@@ -277,7 +278,7 @@ export default function PartnerViewPage() {
         <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)}  color="income"  icon="↑" />
         <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)} color="expense" icon="↓" />
         <KpiCard label="Balance ARS" sub={formatCurrency(kpis.balanceUSD, 'USD')} value={formatCurrency(kpis.balance)}      color={kpis.balance>=0?'income':'expense'} icon="" />
-        <KpiCard label="Tasa Ahorro ARS" sub={`USD: ${kpis.savingsRateUSD ?? 0}%`} value={`${kpis.savingsRate}%`}            color="accent"  icon="" />
+        <KpiCard label="Tasa Ahorro ARS" sub={`USD: ${formatRate(kpis.savingsRateUSD)}`} value={`${formatRate(kpis.savingsRate)}`}            color="accent"  icon="" />
       </div>
 
       {/* Cuentas del partner */}

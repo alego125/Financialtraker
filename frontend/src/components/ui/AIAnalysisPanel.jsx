@@ -1,3 +1,4 @@
+import {formatRate} from '../../utils/format';
 import api from '../../services/api';
 import { useState, useCallback } from 'react';
 
@@ -111,7 +112,7 @@ PERÍODO ANALIZADO: ${period}
 • Gastos ARS: ${fmtARS(kpis.totalExpense)}
 • Gastos USD: ${fmtUSD(kpis.totalExpenseUSD || 0)}
 • Balance: ${fmtARS(kpis.balance)} ARS / ${fmtUSD(kpis.balanceUSD)} USD
-• Tasa de ahorro: ${kpis.savingsRate}% ARS / ${kpis.savingsRateUSD ?? 0}% USD
+• Tasa de ahorro: ${formatRate(kpis.savingsRate)} ARS / ${formatRate(kpis.savingsRateUSD)} USD
 • Categorías top (ARS): ${topCats || 'sin datos'}
 • Categorías top (USD): ${topCatsUSD || 'sin gastos en USD'}
 • Promedio mensual ingresos: ${fmtARS(kpis.avgMonthlyIncome)}
@@ -122,7 +123,7 @@ PERÍODO ANALIZADO: ${period}
 • Gastos ARS: ${fmtARS(pKpis.totalExpense)}
 • Gastos USD: ${fmtUSD(pKpis.totalExpenseUSD)}
 • Balance: ${fmtARS(pKpis.balance)} ARS / ${fmtUSD(pKpis.balanceUSD)} USD
-• Tasa de ahorro: ${pKpis.savingsRate}% ARS / ${pKpis.savingsRateUSD ?? 0}% USD
+• Tasa de ahorro: ${formatRate(pKpis.savingsRate)} ARS / ${formatRate(pKpis.savingsRateUSD)} USD
 • Categorías top: ${pTopCats || 'sin datos'}
 
 ═══ CUENTAS COMPARTIDAS ═══

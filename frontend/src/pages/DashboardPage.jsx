@@ -1,3 +1,4 @@
+import {reportSnapshot} from '../utils/reportSnapshot';
 import DashboardPosition from '../components/charts/DashboardPosition';
 import useLiquidity from '../hooks/useLiquidity';
 import LiquidityPanel from '../components/charts/LiquidityPanel';
@@ -29,7 +30,7 @@ const INFINITE_LIMIT = 20;
 export default function DashboardPage() {
   const [dashData, setDashData]     = useState(null);
   const liquidity = useLiquidity(dashData);
-  const [accountTotals, setAccountTotals] = useState(null);
+
   const [transactions, setTxs]      = useState([]);
   const [page, setPage]             = useState(1);
   const [hasMore, setHasMore]       = useState(true);
@@ -55,17 +56,9 @@ export default function DashboardPage() {
   const fetchDashboard = useCallback(async(request = requestRef.current) => {
     try {
       const config = { signal: request?.signal };
-      const [result, accountResult] = await Promise.allSettled([
-        api.get(`/dashboard?${buildParams()}`, config),
-        api.get('/accounts', config),
-      ]);
+      const result=await api.get(`/dashboard?${buildParams()}`, config);
       request?.check();
-      if (result.status === 'rejected') throw result.reason;
-      setDashData(result.value.data);
-      setAccountTotals(accountResult.status === 'fulfilled' ? accountResult.value.data.reduce((sum, account) => ({
-        ars: sum.ars + Number(account.currentBalance || 0),
-        usd: sum.usd + Number(account.currentBalanceUSD || 0),
-      }), { ars: 0, usd: 0 }) : null);
+      setDashData(result.data);
     } catch(err){ if ((!request || request.current()) && !isCanceled(err)) setError(err.response?.data?.error || err.message || 'Error al cargar'); }
   }, [buildParams]);
 
@@ -93,7 +86,7 @@ export default function DashboardPage() {
     setGenerating(false);
     setLoading(true);
     setLoadingMore(false);
-    setPage(1);
+    setPage(1); setDashData(null); setTxs([]);
     setHasMore(false);
     Promise.all([fetchDashboard(request), fetchTxPage(1, true, request)]).finally(() => { if (request.current()) setLoading(false); });
     return () => requestScope.cancel();
@@ -118,11 +111,9 @@ export default function DashboardPage() {
     if (!request?.current() || loading) return;
     setGenerating('pdf');
     try {
-      const params = buildParams();
-      params.set('page',1); params.set('limit',500); params.set('sortBy',sortBy); params.set('sortOrder',sortOrder);
-      const { data } = await getCompleteResponse(api, `/transactions?${params}`, { signal: request.signal });
-      request.check();
-      generatePDF({ kpis:dashData?.kpis, charts:dashData?.charts, transactions:data.data, filters });
+      const snapshot=await reportSnapshot(filters,dashData.kpis,request.signal);
+              request.check();
+              generatePDF(snapshot);
     } catch(err){ if (!isCanceled(err)) setError(err.response?.data?.error || err.message || 'Error al cargar'); }
     finally { if (request.current()) setGenerating(false); }
   };
@@ -132,16 +123,14 @@ export default function DashboardPage() {
     if (!request?.current() || loading) return;
     setGenerating('excel');
     try {
-      const params = buildParams();
-      params.set('page',1); params.set('limit',500); params.set('sortBy',sortBy); params.set('sortOrder',sortOrder);
-      const { data } = await getCompleteResponse(api, `/transactions?${params}`, { signal: request.signal });
-      request.check();
-      generateExcel({ transactions:data.data, filters, kpis:dashData?.kpis });
+      const snapshot=await reportSnapshot(filters,dashData.kpis,request.signal);
+              request.check();
+              generateExcel(snapshot);
     } catch(err){ if (!isCanceled(err)) setError(err.response?.data?.error || err.message || 'Error al cargar'); }
     finally { if (request.current()) setGenerating(false); }
   };
 
-  if(loading && !dashData) return <div className="p-4 sm:p-6 lg:p-8"><div className="overview-loading" role="status" aria-label="Cargando resumen" /></div>;
+  if(loading && !dashData && !requestRef.current) return <div className="p-4 sm:p-6 lg:p-8"><div className="overview-loading" role="status" aria-label="Cargando resumen" /></div>;
   const kpis = dashData?.kpis;
   const charts = dashData?.charts;
 
@@ -169,16 +158,16 @@ export default function DashboardPage() {
 
       {kpis && (
         <div className="overview-kpis grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="dashboard-balance"><KpiCard label={accountTotals ? "Saldo total de tus cuentas" : "Flujo neto del período"} sub={formatCurrency(accountTotals?.usd ?? kpis.balanceUSD, 'USD')} value={formatCurrency(accountTotals?.ars ?? kpis.balance)}           color="accent" icon="" /></div>
+          <div className="dashboard-balance"><KpiCard label="Flujo neto del período" sub={formatCurrency(kpis.cashFlowUSD, 'USD')} value={formatCurrency(kpis.cashFlow)}           color="accent" icon="" /></div>
           <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)}      color="income"  icon="↑" trend={kpis.incomeVariation} />
           <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)}      color="expense" icon="↓" trend={kpis.expenseVariation} />
-          <KpiCard label="Ahorro neto ARS" sub={formatCurrency(kpis.totalIncomeUSD - kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalIncome - kpis.totalExpense)} color="neutral" icon="target" />
+          <KpiCard label="Ahorro neto ARS" sub={formatCurrency(kpis.netSavingsUSD, 'USD')} value={formatCurrency(kpis.netSavings)} color="neutral" icon="target" />
         </div>
       )}
 
       <DashboardFilters filters={filters} onChange={setFilters} showAccountFilter={true} />
 
-      {kpis && <OverviewCharts month={filters.month || defaultFilters().month} categories={charts?.categoryExpense} />}
+      {kpis && <OverviewCharts filters={filters} charts={charts} kpis={kpis} />}
 
       <LiquidityPanel liquidity={liquidity} />
 

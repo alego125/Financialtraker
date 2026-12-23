@@ -1,3 +1,4 @@
+import useYears from '../../hooks/useYears';
 import { useState, useEffect } from 'react';
 import api from '../../services/api';
 
@@ -8,6 +9,7 @@ const currentMonth = () => {
 const currentYear = () => String(new Date().getFullYear());
 
 export default function DashboardFilters({ filters, onChange, showAccountFilter = false }) {
+  const yearOptions = useYears();
   const [categories, setCategories] = useState([]);
   const [accounts, setAccounts]     = useState([]);
   const [sharedAccounts, setShared] = useState([]);
@@ -67,7 +69,7 @@ export default function DashboardFilters({ filters, onChange, showAccountFilter 
     const label = d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
     monthOptions.push({ val, label });
   }
-  const yearOptions = [2023,2024,2025,2026].map(y => String(y));
+
 
   return (
     <div className="dashboard-filter-panel space-y-2">
@@ -145,10 +147,12 @@ export default function DashboardFilters({ filters, onChange, showAccountFilter 
               <option value="USD">USD $</option>
             </select>
           </div>
+          <div><label className="label">Medio de pago</label><select className="input text-xs" value={filters.paymentType||''} onChange={e=>set('paymentType',e.target.value)}>
+            <option value="">Todos</option>{['EFECTIVO','DEBITO','CREDITO','TRANSFERENCIA'].map(v=><option key={v}>{v}</option>)}</select></div>
           {showAccountFilter && (
             <div>
               <label className="label">Cuenta</label>
-              <select className="input text-xs" value={filters.accountId||filters.sharedAccountId||''} onChange={e => {
+              <select className="input text-xs" value={filters.accountId?'personal::'+filters.accountId:filters.sharedAccountId?'shared::'+filters.sharedAccountId:''} onChange={e => {
                 const val = e.target.value;
                 if (!val) { onChange({ ...filters, accountId: undefined, sharedAccountId: undefined }); return; }
                 const [type, id] = val.split('::');

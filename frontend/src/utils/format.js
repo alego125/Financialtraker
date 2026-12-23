@@ -52,3 +52,5 @@ export const parseLocalNumber = (str) => {
   // Remove thousands dots, replace comma with dot
   return str.replace(/\./g, '').replace(',', '.');
 };
+
+export const formatRate = value => value == null ? 'No calculable' : value.toLocaleString('es-AR') + '%';
