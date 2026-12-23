@@ -96,7 +96,7 @@ const getPartnerData = async (req, res, next) => {
 
     const {page, limit, skip, take} = parsePagination(req.query);
     const {sortBy = 'date', sortOrder = 'desc'} = req.query;
-    const where = buildTransactionWhere(partnerId, req.query, {excludeTransfers: false});
+    const where = buildTransactionWhere(partnerId, req.query, {excludeTransfers: req.query.includeTransfers!=='false'});
 
     const validSort = ['date','amount','type','createdAt'];
     const orderField = validSort.includes(sortBy) ? sortBy : 'date';

@@ -1,4 +1,13 @@
 const {decimal: D, money} = require('./decimal');
+const {createHash}=require('node:crypto');
+// Version the visible detail, including edits that leave every total unchanged.
+function version(detail){
+  const digest=createHash('sha256');
+  for(const t of [...detail].sort((a,b)=>String(a.id).localeCompare(String(b.id)))){
+    digest.update(JSON.stringify([t.id,t.userId,t.date,t.amount,t.type,t.currency,t.comment,t.paymentType,t.categoryId,t.category?.name,t.accountId,t.sharedAccountId,t.account?.name,t.sharedAccount?.name,t.isReimbursement,t.meta,t.originalId]));
+  }
+  return digest.digest('hex');
+}
 const {localDay} = require('./liquidity');
 const monthOf = date => new Date(date).toISOString().slice(0,7);
 const sum = values => values.reduce((a,b)=>a.plus(b),D(0));
@@ -35,8 +44,8 @@ function add(row,t){
     const inc=key=>{row[key]=row[key].plus(p.amount);};
     inc(p.kind);
     if(p.kind==='income'){
-      if(p.frequency==='Recurrente') inc('recurring');
-      if(p.frequency==='Extraordinaria') inc('extraordinary');
+      if(p.frequency==='Recurrente'||(!p.frequency&&p.classification==='Ingreso recurrente')) inc('recurring');
+      if(p.frequency==='Extraordinaria'||(!p.frequency&&p.classification==='Ingreso extraordinario')) inc('extraordinary');
       if(p.classification==='Salario') inc('salary');
     }
     if(p.kind==='expense'){
@@ -70,7 +79,7 @@ function assign(target,data,s,summary=false){
 }
 function computeKpis(transactions,range,today=localDay()){
   const detail=transactions.filter(t=>!t.transferId);
-  const monthly=monthsFor(range,detail,today),kpis={},charts={monthly};
+  const monthly=monthsFor(range,detail,today),kpis={version:version(detail)},charts={monthly};
   for(const s of ['','USD']){
     const total=empty(), buckets=new Map(monthly.map(m=>[m.month,empty()])), cats=new Map();
     for(const t of detail){

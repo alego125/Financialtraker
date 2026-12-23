@@ -66,7 +66,7 @@ const parseAnalysis = (text) => {
   return { executive, sections };
 };
 
-export default function AIAnalysisPanel({ open, onClose, dashboardData, partnerData, sharedAccounts, filters }) {
+export default function AIAnalysisPanel({ open, onClose, dashboardData, partnerData, combined, sharedAccounts, filters }) {
   const [loading, setLoading]   = useState(false);
   const [analysis, setAnalysis] = useState(null);
   const [error, setError]       = useState('');
@@ -133,17 +133,12 @@ PERÍODO ANALIZADO: ${period}
 ═══ CUENTAS COMPARTIDAS ═══
 ${sharedSummary}
 
-═══ TOTALES COMBINADOS (POR MONEDA) ═══
-• Ingresos USD: ${fmtUSD((kpis.totalIncomeUSD||0) + (pKpis.totalIncomeUSD||0))}
-• Gastos USD: ${fmtUSD((kpis.totalExpenseUSD||0) + (pKpis.totalExpenseUSD||0))}
-• Reembolsos ${fmtARS(pKpis.totalReimbursement)} / ${fmtUSD(pKpis.totalReimbursementUSD)}
-• Gastos netos ${fmtARS(pKpis.netExpense)} / ${fmtUSD(pKpis.netExpenseUSD)}
-• Balance USD: ${fmtUSD((kpis.balanceUSD||0) + (pKpis.balanceUSD||0))}
-• Ingresos totales: ${fmtARS((kpis.totalIncome||0) + (pKpis.totalIncome||0))}
-• Gastos totales ARS: ${fmtARS((kpis.totalExpense||0) + (pKpis.totalExpense||0))}
-• Reembolsos ${fmtARS(pKpis.totalReimbursement)} / ${fmtUSD(pKpis.totalReimbursementUSD)}
-• Gastos netos ${fmtARS(pKpis.netExpense)} / ${fmtUSD(pKpis.netExpenseUSD)}
-• Balance combinado: ${fmtARS((kpis.balance||0) + (pKpis.balance||0))}
+${combined?`═══ TOTALES COMBINADOS (POR MONEDA) ═══
+• Ingresos ${fmtARS(combined.totalIncome)} / ${fmtUSD(combined.totalIncomeUSD)}
+• Gastos brutos ${fmtARS(combined.totalExpense)} / ${fmtUSD(combined.totalExpenseUSD)}
+• Reembolsos ${fmtARS(combined.totalReimbursement)} / ${fmtUSD(combined.totalReimbursementUSD)}
+• Gastos netos ${fmtARS(combined.netExpense)} / ${fmtUSD(combined.netExpenseUSD)}
+• Balance ${fmtARS(combined.balance)} / ${fmtUSD(combined.balanceUSD)}`:''}
 
 Estructurá el análisis así:
 1. Empezá con 2-3 oraciones de resumen ejecutivo (sin título, directo al punto)
@@ -156,7 +151,7 @@ Estructurá el análisis así:
 ## 🎯 Metas Recomendadas
 
 En cada sección usá puntos concretos con números reales. Sé directo, específico y accionable. Máximo 600 palabras total.`;
-  }, [dashboardData, partnerData, sharedAccounts, filters]);
+  }, [dashboardData, partnerData, combined, sharedAccounts, filters]);
 
   const runAnalysis = async () => {
     setLoading(true); setError(''); setAnalysis(null); setExpanded({});

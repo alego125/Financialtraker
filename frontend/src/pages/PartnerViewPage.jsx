@@ -79,7 +79,7 @@ export default function PartnerViewPage() {
 
   const buildTxParams = useCallback((page, f) => {
     const params = buildFilterParams(f);
-    params.set('page', page);
+    params.set('includeTransfers','false');params.set('page', page);
     params.set('limit', INFINITE_LIMIT);
     return params;
   }, [buildFilterParams]);
@@ -101,7 +101,7 @@ export default function PartnerViewPage() {
   useEffect(() => {
     const request = requestScope.start();
     requestRef.current = request;
-    setLoading(true); setError(''); setHasMore(false);
+    setLoading(true); setDashData(null);setTxs([]);setError(''); setHasMore(false);
     Promise.all([
       api.get(`/partnerships/partner/${partnerId}/solo?${buildFilterParams(filters)}`, { signal: request.signal }),
       api.get(`/partnerships/partner/${partnerId}/accounts`, { signal: request.signal }),
@@ -385,7 +385,7 @@ export default function PartnerViewPage() {
                       <td className="px-3 py-3 text-xs text-[var(--muted)] whitespace-nowrap">{tx.paymentType?PT[tx.paymentType]:'—'}</td>
                       <td className="px-3 py-3 text-[var(--muted)] text-xs truncate max-w-28">{tx.comment||'—'}</td>
                       <td className={`px-3 py-3 text-right font-mono font-semibold text-sm whitespace-nowrap ${tx.type==='INCOME'?'text-income':'text-expense'}`}>
-                        {tx.type==='INCOME'?'+':'-'}{formatCurrency(tx.amount)}
+                        {tx.type==='INCOME'?'+':'-'}{formatCurrency(tx.amount,tx.currency)}
                       </td>
                     </tr>
                   ))}
@@ -402,7 +402,7 @@ export default function PartnerViewPage() {
                       : <span className={tx.type==='INCOME'?'badge-income':'badge-expense'}>{tx.type==='INCOME'?'↑ Ing':'↓ Gst'}</span>
                     }
                     <span className={`font-mono font-bold text-sm min-w-0 max-w-full [overflow-wrap:anywhere] ${tx.isReimbursement?'text-blue-300':tx.type==='INCOME'?'text-income':'text-expense'}`}>
-                      {tx.type==='INCOME'?'+':'-'}{formatCurrency(tx.amount)}
+                      {tx.type==='INCOME'?'+':'-'}{formatCurrency(tx.amount,tx.currency)}
                     </span>
                   </div>
                   <div className="text-xs text-[var(--subtle)] space-y-0.5">

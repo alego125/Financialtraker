@@ -387,7 +387,7 @@ export default function InvestmentsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="border-b border-[var(--border)]">
-                {['Fecha', 'Activo', 'Cuenta', 'Tipo', 'Cantidad', 'Precio', 'Total', 'Result.', ''].map((h, i) => (
+                {['Fecha', 'Activo', 'Cuenta', 'Tipo', 'Cantidad', 'Precio', 'Total', 'Capital recuperado', 'Result.', ''].map((h, i) => (
                   <th key={i} className={`px-3 py-2.5 text-xs font-display font-semibold text-[var(--subtle)] uppercase whitespace-nowrap ${i >= 4 && i <= 7 ? 'text-right' : 'text-left'}`}>{h}</th>
                 ))}
               </tr></thead>
@@ -403,6 +403,7 @@ export default function InvestmentsPage() {
                     <td className="px-3 py-2.5 text-right font-mono">{formatQuantity(o.quantity)}</td>
                     <td className="px-3 py-2.5 text-right font-mono">{formatCurrency(o.unitPrice, o.currency, 4)}</td>
                     <td className="px-3 py-2.5 text-right font-mono">{formatCurrency(o.total, o.currency)}</td>
+                    <td className="text-right font-mono">{o.recoveredCapital==null?'—':formatCurrency(o.recoveredCapital,o.currency)}</td>
                     <td className={`px-3 py-2.5 text-right font-mono ${o.realizedGain == null ? 'text-[var(--subtle)]' : o.realizedGain >= 0 ? 'text-income' : 'text-expense'}`}>
                       {o.realizedGain == null ? '—' : `${o.realizedGain >= 0 ? '+' : ''}${formatCurrency(o.realizedGain, o.currency)}`}
                     </td>
@@ -413,7 +414,7 @@ export default function InvestmentsPage() {
                   </tr>
                 ))}
                 {operations.length === 0 && (
-                  <tr><td colSpan={9} className="px-3 py-6 text-center text-[var(--subtle)] text-sm">Sin operaciones</td></tr>
+                  <tr><td colSpan={10} className="px-3 py-6 text-center text-[var(--subtle)] text-sm">Sin operaciones</td></tr>
                 )}
               </tbody>
             </table>

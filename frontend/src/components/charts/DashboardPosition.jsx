@@ -11,9 +11,9 @@ export default function DashboardPosition({ liquidity, refreshKey }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    api.get('/investments/board', { signal: controller.signal }).then(({ data }) => {
+    api.get('/planning/health', { signal: controller.signal }).then(({ data }) => {
       if (!controller.signal.aborted) {
-        setPortfolio(data);
+        setPortfolio(data.position);
         setFailed(false);
       }
     }).catch(() => {
@@ -23,7 +23,7 @@ export default function DashboardPosition({ liquidity, refreshKey }) {
   }, [refreshKey, attempt]);
 
   const format = value => formatCurrency(value, currency);
-  const balances = liquidity.data?.breakdown?.[currency];
+  const balances = portfolio?.[currency];
   if (failed || liquidity.error) return <section className="card finance-panel">
     <h2>Patrimonio neto</h2>
     <p role="alert">No se pudo consultar la posición actual.</p>
@@ -34,21 +34,13 @@ export default function DashboardPosition({ liquidity, refreshKey }) {
   </section>;
   if (!balances || !portfolio) return <div className="overview-loading" role="status" aria-label="Cargando patrimonio" />;
 
-  const totals = portfolio.filter(item => item.currency === currency).reduce((sum, item) => ({
-    value: sum.value + Number(item.currentValue || 0),
-    realized: sum.realized + Number(item.realizedGain || 0),
-    unrealized: sum.unrealized + Number(item.unrealizedGain || 0),
-  }), { value: 0, realized: 0, unrealized: 0 });
-  const assets = balances.cash + totals.value;
-  const cardDebt = balances.registeredCardDebt ?? balances.creditDebt ?? balances.debt;
-  const share = assets > 0 ? balances.cash / assets * 100 : 0;
-
+  const assets=balances.assets,cardDebt=balances.debt,share=balances.cashShare;
   return <section className="wealth-overview" aria-labelledby="wealth-title">
     <header className="wealth-overview-head">
       <div>
         <h2 id="wealth-title">Patrimonio neto</h2>
-        <strong className="wealth-amount">{format(assets - cardDebt - (balances.otherDebt ?? 0))}</strong>
-        <p>Cuentas regulares, cartera y deudas registradas</p>
+        <strong className="wealth-amount">{format(balances.withSharedDebt)}</strong>
+        <p>Posición actual · incluye la deuda completa de tarjetas compartidas</p>
       </div>
       <label className="plan-month">Moneda
         <select className="input" value={currency} onChange={event => setCurrency(event.target.value)}>
@@ -60,26 +52,26 @@ export default function DashboardPosition({ liquidity, refreshKey }) {
       <section className="wealth-section">
         <h3>Composición de activos</h3>
         {assets > 0 && <div className="finance-allocation" role="img"
-          aria-label={`Disponible ${Math.round(share)}%, invertido ${100 - Math.round(share)}%`}>
+          aria-label={`Disponible ${Math.round(share)}%, otros activos ${100 - Math.round(share)}%`}>
           <span style={{ width: `${share}%` }} /><span style={{ width: `${100 - share}%` }} />
         </div>}
         <dl className="wealth-breakdown">
           <div><dt>Disponible</dt><dd>{format(balances.cash)}</dd></div>
-          <div><dt>Invertido</dt><dd>{format(totals.value)}</dd></div>
-          <div><dt>Deuda</dt><dd className={cardDebt > 0 ? 'finance-negative' : undefined}>
+          <div><dt>Otros activos</dt><dd>{format(balances.otherAssets)}</dd></div>
+          <div><dt>Deuda personal</dt><dd className={cardDebt > 0 ? 'finance-negative' : undefined}>
             {format(cardDebt > 0 ? -cardDebt : 0)}
           </dd></div>
-          {balances.otherDebt > 0 && <div><dt>Otros saldos negativos</dt><dd className="finance-negative">
-            {format(-balances.otherDebt)}
-          </dd></div>}
+          {balances.sharedDebt>0&&<div><dt>Deuda compartida</dt><dd>{format(-balances.sharedDebt)}</dd></div>}
         </dl>
       </section>
       <section className="wealth-section">
         <h3>Resultado de la cartera</h3>
         <dl className="wealth-results">
-          <div><dt>Resultado realizado</dt><dd>{format(totals.realized)}</dd></div>
-          <div><dt>No realizado</dt><dd>{format(totals.unrealized)}</dd></div>
+          <div><dt>Resultado realizado</dt><dd>{format(balances.realized)}</dd></div>
+          <div><dt>No realizado</dt><dd>{format(balances.gain)}</dd></div>
         </dl>
+        <p>Patrimonio personal {format(balances.net)} · Cartera {format(balances.portfolio)}</p>
+        {balances.unfunded&&<p role="alert">El capital invertido supera los fondos registrados. Revisá las cuentas vinculadas.</p>}
         <Link className="wealth-link" to="/investments/dashboard">Ver inversiones</Link>
       </section>
     </div>

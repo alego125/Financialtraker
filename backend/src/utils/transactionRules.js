@@ -1,3 +1,4 @@
+const {decimal,money}=require('./decimal');
 const { calcBalances } = require('./balances');
 
 // Validate the final state, including unchanged fields in a partial update.
@@ -33,10 +34,10 @@ async function validateAccounts(prisma, userId, state, previous = null) {
       ? state.accountId === previous.accountId
       : state.sharedAccountId === previous.sharedAccountId);
     if (sameAccount && state.currency === previous.currency) {
-      available -= (previous.type === 'INCOME' ? 1 : -1) * Number(previous.amount);
+      available=money(decimal(available).minus(decimal(previous.amount).mul(previous.type==='INCOME'?1:-1)));
     }
     // Compare cents to avoid binary floating point errors at an exact boundary.
-    if (Math.round(available * 100) < Math.round(Number(state.amount) * 100)) {
+    if (decimal(available).lt(state.amount)) {
       return { error: `Saldo insuficiente en "${account.name}"`, code: 'INSUFFICIENT_BALANCE', currentBalance: available, currency: state.currency };
     }
   }

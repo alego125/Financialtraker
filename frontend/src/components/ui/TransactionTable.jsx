@@ -57,7 +57,7 @@ export default function TransactionTable({ data, onSort, sortBy, sortOrder, onEd
                 <td className="px-4 py-3 text-xs text-[var(--muted)] whitespace-nowrap">{tx.paymentType ? PT_LABELS[tx.paymentType] || tx.paymentType : '—'}</td>
                 <td className="px-4 py-3 text-[var(--muted)] text-xs whitespace-normal break-words">{tx.comment || '—'}</td>
                 <td className={`px-4 py-3 text-right font-mono font-semibold text-sm whitespace-nowrap ${tx.isReimbursement ? 'text-accent-light' : tx.type === 'INCOME' ? 'text-income' : 'text-expense'}`}>
-                  {tx.type === 'INCOME' ? '+' : '-'}{formatCurrency(tx.amount)}
+                  {tx.type === 'INCOME' ? '+' : '-'}{formatCurrency(tx.amount,tx.currency)}
                 </td>
                 {!readOnly && (
                   <td className="px-4 py-3 text-center">
@@ -92,7 +92,7 @@ export default function TransactionTable({ data, onSort, sortBy, sortOrder, onEd
                 )}
               </div>
               <span className={`font-mono font-bold text-sm break-words max-w-full ${tx.isReimbursement ? 'text-accent-light' : tx.type === 'INCOME' ? 'text-income' : 'text-expense'}`}>
-                {tx.type === 'INCOME' ? '+' : '-'}{formatCurrency(tx.amount)}
+                {tx.type === 'INCOME' ? '+' : '-'}{formatCurrency(tx.amount,tx.currency)}
               </span>
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">

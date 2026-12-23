@@ -177,6 +177,7 @@ const listOperations = async (req, res, next) => {
       accountId: o.accountId, accountName: o.account?.name || null,
       type: o.type, quantity: toNum(o.quantity), unitPrice: toNum(o.unitPrice),
       total: money(decimal(o.quantity).mul(o.unitPrice)),
+      recoveredCapital:o.realizedGain==null?null:money(decimal(o.quantity).mul(o.unitPrice).minus(o.realizedGain)),
       date: o.date, notes: o.notes,
       realizedGain: o.realizedGain != null ? toNum(o.realizedGain) : null,
       createdAt: o.createdAt,

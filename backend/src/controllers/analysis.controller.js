@@ -21,7 +21,7 @@ const rollingMonths = (n = 12) => {
   return months;
 };
 
-const {computeKpis,monthsFor} = require('../utils/financeReport');
+const {computeKpis,monthsFor,sum} = require('../utils/financeReport');
 async function report(userId,query,from,to,prior){
   const read = date => prisma.transaction.findMany({where:{...buildTransactionWhere(userId,query),date},include:{category:true}});
   const date={gte:from,lte:to}, before={gte:prior.from,lte:prior.to};
@@ -201,6 +201,11 @@ async function computeUserAnalysis(userId, query, owner) {
     accounts: accountsInfo.accountsDetail, accountBalanceSeries: accountsInfo.balanceSeries,
     recentActivity: activity,
     topExpenses: topExp,
+    exchangeSummary: {
+      purchased:money(sum(exchanges.filter(e=>e.usdAmount>0).map(e=>e.usdAmount))),
+      sold:money(sum(exchanges.filter(e=>e.usdAmount<0).map(e=>-e.usdAmount))),
+      netARS:money(sum(exchanges.map(e=>-e.arsAmount))),
+    },
     usdExchanges: exchanges,
     usdTransactions: usdTxs,
   };
@@ -227,6 +232,7 @@ const getAnalysis = async (req, res, next) => {
 
     if (source === 'mine') {
       const mine = await computeUserAnalysis(req.userId, req.query, 'mine');
+      mine.kpis.withSharedUSD=money(decimal(mine.kpis.accountBalanceUSD).plus(shared.totalBalanceUSD));
       return res.json({ mine, shared });
     }
 

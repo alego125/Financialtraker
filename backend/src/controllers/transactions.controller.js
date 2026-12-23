@@ -96,14 +96,14 @@ const update = async (req, res, next, prisma) => {
 
     const { type, amount, comment, date, categoryId, accountId, sharedAccountId, paymentType, currency, isReimbursement } = req.body;
 
-    if (categoryId || type && type!==existing.type) {
+    if (categoryId!==undefined || type && type!==existing.type) {
       const category = await prisma.category.findFirst({ where: { id: categoryId||existing.categoryId, userId: req.userId } });
-      if (!category || category.type!==(type||existing.type)) return res.status(400).json({ error: 'Categoría inválida' });
+      if (categoryId===null||categoryId===''||!category || category.type!==(type||existing.type)) return res.status(400).json({ error: 'Categoría inválida' });
     }
 
     const effectiveType = type || existing.type;
     const effectiveState = {
-      type: effectiveType, paymentType:effectiveType==="EXPENSE"?(paymentType??existing.paymentType):null, confirm:req.body.confirm, plan:req.body.meta?.plan,
+      type: effectiveType, paymentType:effectiveType==="EXPENSE"?(paymentType??existing.paymentType):null, confirm:req.body.confirm, plan:req.body.meta===undefined?existing.meta?.plan:req.body.meta?.plan,
       amount: amount !== undefined ? amount : existing.amount,
       currency: currency !== undefined ? currency : existing.currency,
       accountId: accountId !== undefined ? accountId : existing.accountId,

@@ -18,6 +18,8 @@ function validateMeta(meta,type,amount,refund){
     out[k]=meta[k];
   }
   if(meta.rate)out.rate=inputDecimal(meta.rate,6,9,true);
+  if(meta.behavior&&!['Fijo','Variable'].includes(meta.behavior))fail('Comportamiento inválido');
+  if(meta.parts!=null&&!Array.isArray(meta.parts))fail('Desglose inválido');
   if(meta.parts?.length){
     if(refund||!Array.isArray(meta.parts)||meta.parts.length>50)fail('Desglose inválido');
     out.parts=meta.parts.map(p=>({...part(p),amount:inputDecimal(p.amount,2,10,true)}));
@@ -26,7 +28,7 @@ function validateMeta(meta,type,amount,refund){
   if(meta.plan){
     const {n,due,close,interest='0',paid=0}=meta.plan;
     if(type!=='EXPENSE'||!Number.isInteger(+n)||+n<1||+n>360||!Number.isInteger(+paid)||+paid<0||+paid>+n||!/^\d{4}-\d\d-\d\d$/.test(due))fail('Cuotas inválidas');
-    dateBound(due);if(close&&dateBound(close)>dateBound(due))fail('Cierre posterior al vencimiento');
+    dateBound(due);if(close&&(!/^\d{4}-\d\d-\d\d$/.test(close)||dateBound(close)>dateBound(due)))fail('Cierre posterior al vencimiento');
     out.plan={n:+n,due,close:close||null,interest:inputDecimal(interest||0,2,10),paid:+paid};
     if(D(out.plan.interest).gte(amount)||D(amount).mul(100).lt(n))fail('Revisá costo y cantidad de cuotas');
   }
@@ -49,13 +51,16 @@ function schedule(t){
 }
 async function metadata(db,uid,body,old={}){
   const t={...old,...body};
+  if(body.paymentType&&!['EFECTIVO','CREDITO','DEBITO','TRANSFERENCIA'].includes(body.paymentType))fail('Medio de pago inválido');
+  if(body.meta===null)fail('Clasificación inválida');
+  if(body.date&&typeof body.date!=='string')fail('Fecha inválida');
   const refund=t.type==='INCOME'&&t.isReimbursement===true;
   if(body.isReimbursement!==undefined&&typeof body.isReimbursement!=='boolean')fail('Reembolso inválido');
   const originalId=refund?t.originalId||null:null;
   if(originalId){
     if(typeof originalId!=='string'||originalId===old.id)fail('Gasto inválido');
     const source=await db.transaction.findFirst({where:{id:originalId,userId:uid,type:'EXPENSE',transferId:null,currency:t.currency||'ARS'},include:{refunds:true}});
-    if(!source||day(source.date)>day(t.date)||sum(source.refunds.filter(r=>r.id!==old.id).map(r=>r.amount)).plus(t.amount).gt(source.amount))fail('Gasto incompatible o reintegro superior al saldo');
+    if(!source||await db.investmentOperation.findFirst({where:{gainTransactionId:originalId}})||day(source.date)>day(t.date)||sum(source.refunds.filter(r=>r.id!==old.id).map(r=>r.amount)).plus(t.amount).gt(source.amount))fail('Gasto incompatible o reintegro superior al saldo');
   }
   if(old.refunds?.length&&(t.type!=='EXPENSE'||old.currency!==t.currency||sum(old.refunds.map(r=>r.amount)).gt(t.amount)||old.refunds.some(r=>day(r.date)<day(t.date))))fail('Revisá primero los reintegros vinculados');
   const meta=t.meta?validateMeta(t.meta,t.type,t.amount,refund):undefined;

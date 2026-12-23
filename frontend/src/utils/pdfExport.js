@@ -30,16 +30,7 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
     // Page background
     setFill(doc, COLORS.dark);
     doc.rect(0, 0, W, H, 'F');
-    addPageNumber();
-  };
 
-  const addPageNumber = () => {
-    const pageCount = doc.internal.getNumberOfPages();
-    const current = doc.internal.getCurrentPageInfo().pageNumber;
-    setTextColor(doc, COLORS.muted);
-    doc.setFontSize(8);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`Página ${current} / ${pageCount}`, W - 15, H - 8, { align: 'right' });
   };
 
   // === COVER PAGE ===
@@ -110,7 +101,7 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
     doc.text(kpi.label, x + kpiW / 2, kpiY + 22, { align: 'center' });
   });
 
-  addPageNumber();
+
 
   doc.setFontSize(8);
   doc.text(doc.splitTextToSize('Filtros · '+JSON.stringify(filters||{})+' · Monedas originales',W-40),20,205);
@@ -215,7 +206,7 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
       head: [['Fecha', 'Tipo', 'Cat.', 'Cuenta', 'Moneda', 'Monto']],
       body: transactions.map(tx => [
         formatDate(tx.date),
-        tx.type === 'INCOME' ? 'Ingreso' : 'Gasto',
+        tx.isReimbursement?'Reembolso':tx.type === 'INCOME' ? 'Ingreso' : 'Gasto',
         tx.category?.name || '—',
         tx.account?.name || tx.sharedAccount?.name || '—',
         tx.currency || 'ARS',

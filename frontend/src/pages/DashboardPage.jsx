@@ -51,6 +51,7 @@ export default function DashboardPage() {
   const buildParams = useCallback(() => {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([k,v]) => { if(v) params.set(k,v); });
+    if(!filters.month&&!filters.year&&!filters.dateFrom&&!filters.dateTo)params.set('month',defaultFilters().month);
     return params;
   }, [filters]);
 

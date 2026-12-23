@@ -58,7 +58,7 @@ const getSharedDashboard = async (req, res, next) => {
       prisma.user.findUnique({ where: { id: partnerId },  select: { id: true, name: true, email: true } }),
       prisma.sharedAccount.findMany({
         where: { OR: [{ userAId: req.userId, userBId: partnerId }, { userAId: partnerId, userBId: req.userId }] },
-        include: { transactions: { include: { category: true } } },
+        include: { transactions: { where:{...buildQ({in:[req.userId,partnerId]})}, include: { category: true } } },
       }),
     ]);
 

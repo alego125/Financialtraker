@@ -68,10 +68,10 @@ export default function SharedDashboardPage() {
     const request = pg === 1 ? requestScope.start() : requestRef.current;
     if (pg === 1) requestRef.current = request;
     if (!request) return;
-    if (pg === 1) { setLoading(true); setLoadingMore(false); setHasMore(false); setGenerating(false); setError(''); }
+    if (pg === 1) { setData(null);setTx([]);setLoading(true); setLoadingMore(false); setHasMore(false); setGenerating(false); setError(''); }
     try {
       const q = new URLSearchParams(
-        Object.fromEntries(Object.entries(f).filter(([,v])=>v))
+        Object.fromEntries(Object.entries({...f,includeTransfers:"false",...(!f.month&&!f.year&&!f.dateFrom&&!f.dateTo?{month:currentMonth()}:{})}).filter(([,v])=>v))
       ).toString();
 
       let txMineRes, txPartnerRes;
@@ -638,7 +638,7 @@ export default function SharedDashboardPage() {
                       <td className="px-3 py-3 text-xs text-[var(--muted)] whitespace-nowrap">{tx.paymentType?PT[tx.paymentType]:'—'}</td>
                       <td className="px-3 py-3 text-[var(--muted)] text-xs truncate max-w-24">{tx.comment||'—'}</td>
                       <td className={`px-3 py-3 text-right font-mono font-semibold text-sm whitespace-nowrap ${tx.type==='INCOME'?'text-income':'text-expense'}`}>
-                        {tx.type==='INCOME'?'+':'-'}{formatCurrency(tx.amount)}
+                        {tx.type==='INCOME'?'+':'-'}{formatCurrency(tx.amount,tx.currency)}
                       </td>
                       <td className="px-3 py-3 text-center">
                         {isMe?(
@@ -669,7 +669,7 @@ export default function SharedDashboardPage() {
                         : <span className={tx.type==='INCOME'?'badge-income':'badge-expense'}>{tx.type==='INCOME'?'↑ Ing':'↓ Gst'}</span>
                       }
                     </div>
-                    <span className={`font-mono font-bold text-sm min-w-0 max-w-full [overflow-wrap:anywhere] ${tx.type==='INCOME'?'text-income':'text-expense'}`}>{tx.type==='INCOME'?'+':'-'}{formatCurrency(tx.amount)}</span>
+                    <span className={`font-mono font-bold text-sm min-w-0 max-w-full [overflow-wrap:anywhere] ${tx.type==='INCOME'?'text-income':'text-expense'}`}>{tx.type==='INCOME'?'+':'-'}{formatCurrency(tx.amount,tx.currency)}</span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <div className="text-xs text-[var(--subtle)] space-y-0.5">
