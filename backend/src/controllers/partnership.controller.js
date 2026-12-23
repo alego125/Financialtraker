@@ -160,7 +160,7 @@ const getPartnerSolo = async (req, res, next) => {
       orderBy: { date:'asc' },
     });
 
-    res.json({ partner, ...computeKpis(transactions) });
+    res.json({ partner, ...computeKpis(transactions,where.date) });
   } catch (err) { next(err); }
 };
 
@@ -188,7 +188,7 @@ const getPartnerDashboard = async (req, res, next) => {
       }),
     ]);
 
-    const myCalc = computeKpis(myTx), partCalc = computeKpis(partnerTx);
+    const myCalc = computeKpis(myTx,buildWhere(req.userId,req.query).date), partCalc = computeKpis(partnerTx,buildWhere(partnerId,req.query).date);
     const combinedMonthly = combineMonthly(myCalc.charts.monthly, partCalc.charts.monthly);
 
     const sharedBalances = await getAccountBalances(prisma, sharedAccounts.map(account => account.id), true);
@@ -206,7 +206,7 @@ const getPartnerDashboard = async (req, res, next) => {
       me, partner,
       my: myCalc,
       partnerData: partCalc,
-      combined: combineKpis(myCalc.kpis, partCalc.kpis),
+      combined: computeKpis([...myTx,...partnerTx],buildWhere(req.userId,req.query).date).kpis,
       combinedMonthly,
       sharedAccounts: enrichedShared,
     });

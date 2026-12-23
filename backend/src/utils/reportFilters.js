@@ -9,7 +9,7 @@ function dateBound(value, end = false) {
   return date;
 }
 // Calendar selectors have the same precedence in every report: month, year, explicit range.
-function resolveDateRange(query, { defaultMonth = true, now = new Date() } = {}) {
+function resolveDateRange(query, { defaultMonth = true, now = require('./liquidity').localDay() } = {}) {
   let from, to;
   if (query.month) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(query.month)) throw badQuery('Mes inválido');

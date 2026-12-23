@@ -12,7 +12,7 @@ const getDashboard = async (req, res, next) => {
     const transactions = await prisma.transaction.findMany({
       where, include: { category: true, account: true, sharedAccount: true }, orderBy: { date: 'asc' },
     });
-    const result = computeKpis(transactions);
+    const result = computeKpis(transactions,where.date);
 
     const from = where.date.gte, to = where.date.lte;
     if (!from || !to) {
@@ -23,7 +23,7 @@ const getDashboard = async (req, res, next) => {
     const prior = {gte: previousRange.from, lte: previousRange.to};
     const prevTx = await prisma.transaction.findMany({
       where: { ...where, date: prior },
-      select: { type: true, amount: true, currency: true, isReimbursement: true, date: true },
+      
     });
     const previous = computeKpis(prevTx).kpis;
     for (const suffix of ['', 'USD']) {
@@ -61,9 +61,9 @@ const getSharedDashboard = async (req, res, next) => {
       }),
     ]);
 
-    const myResult      = computeKpis(myTx);
-    const partnerResult = computeKpis(partnerTx);
-    const combined = combineKpis(myResult.kpis, partnerResult.kpis);
+    const myResult      = computeKpis(myTx,buildQ(req.userId).date);
+    const partnerResult = computeKpis(partnerTx,buildQ(partnerId).date);
+    const combined = computeKpis([...myTx,...partnerTx],buildQ(req.userId).date).kpis;
     const combinedMonthly = combineMonthly(myResult.charts.monthly, partnerResult.charts.monthly);
 
     const allTransactions = [
