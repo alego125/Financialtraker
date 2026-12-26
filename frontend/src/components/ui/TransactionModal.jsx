@@ -103,7 +103,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
 
   // Filter accounts based on type
   const availableAccounts = accounts.filter(a => {
-    if (form.type === 'INCOME')  return a.accountType !== 'CREDIT'; // inversiones SÍ aceptan ingresos (intereses/ganancias)
+    if (form.type === 'INCOME')  return form.isReimbursement||a.accountType !== 'CREDIT'; // inversiones SÍ aceptan ingresos (intereses/ganancias)
     if (form.type === 'EXPENSE') return true;
     return true;
   });

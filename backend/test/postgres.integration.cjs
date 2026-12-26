@@ -355,3 +355,16 @@ test('PostgreSQL: fund fees reduce linked realized gain once',async()=>{
  assert.equal(report.kpis.totalIncome,8);
  assert.equal(report.kpis.count,1);
 });
+test('PostgreSQL: card refund requires same card, reduces debt and is not cash received',async()=>{
+ const createCard=()=>prisma.account.create({data:{userId:user.id,name:randomUUID(),accountType:'CREDIT'}});
+ const a=await createCard(),b=await createCard();
+ const original=await call(transactions.create,{...expense(a.id,40),date:'2020-09-01',paymentType:'CREDITO'});
+ const c=await prisma.category.create({data:{name:randomUUID(),type:'INCOME',userId:user.id}});
+ const refund={type:'INCOME',originalId:original.body.id,amount:20,currency:'ARS',isReimbursement:true,date:'2020-09-02',categoryId:c.id};
+ assert.equal((await call(transactions.create,{...refund,accountId:b.id})).statusCode,400);
+ const result=await call(transactions.create,{...refund,accountId:a.id});
+ assert.equal(result.statusCode,201);
+ assert.equal((await balances(a.id)).currentBalance,-20);
+ assert.equal((await health(prisma,user.id,{month:'2020-09'})).position.ARS.effective,0);
+ await call(transactions.remove,{},result.body.id);
+});

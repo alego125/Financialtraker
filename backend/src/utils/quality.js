@@ -50,7 +50,7 @@ function validateMeta(meta, type, amount, refund) {
     if (!sum(out.parts.map((p) => p.amount)).eq(amount)) fail('Los conceptos deben sumar el importe');
   }
   if (meta.plan) {
-    const { n, due, close, interest = '0', paid = 0 } = meta.plan;
+    const { n, due, close, charges=0, interest = '0', paid = 0 } = meta.plan;
     if (
       type !== 'EXPENSE' ||
       !Number.isInteger(+n) ||
@@ -69,16 +69,18 @@ function validateMeta(meta, type, amount, refund) {
       n: +n,
       due,
       close: close || null,
+      charges:inputDecimal(charges||0,2,10),
       interest: inputDecimal(interest || 0, 2, 10),
       paid: +paid,
     };
-    if (D(out.plan.interest).gte(amount) || D(amount).mul(100).lt(n))
+    if (D(out.plan.interest).plus(out.plan.charges).gte(amount) || D(amount).mul(100).lt(n))
       fail('Revisá costo y cantidad de cuotas');
   }
   return out;
 }
 function schedule(t) {
-  const { n, due, paid, interest } = t.meta.plan;
+  const { n, due, paid, interest,charges=0,close } = t.meta.plan;
+  const cost=D(interest).plus(charges);
   const divide = (value, i) => {
     const cents = D(value).mul(100);
     return cents
@@ -92,16 +94,22 @@ function schedule(t) {
     const date = new Date(Date.UTC(year, month + i, 0));
     date.setUTCDate(Math.min(d, date.getUTCDate()));
     const total = divide(t.amount, i);
+    let closing=null;
+    if(close){
+      const [y,m,d]=close.split('-').map(Number);
+      const cut=new Date(Date.UTC(y,m+i,0));
+      cut.setUTCDate(Math.min(d,cut.getUTCDate()));closing=day(cut);
+    }
     return {
-      date: day(date),
+      closing,date: day(date),
       number: i + 1,
       amount: money(total),
       paid: i < paid,
-      principal: money(total.minus(divide(interest, i))),
+      principal: money(total.minus(divide(cost, i))),
     };
   });
   return {
-    rows,
+    rows,cost:money(cost),
     pending: money(sum(rows.slice(paid).map((r) => r.principal))),
     status: paid === n ? 'Pagada' : 'Pendiente',
   };
@@ -142,6 +150,7 @@ async function metadata(db, uid, body, old = {}) {
     old.refunds?.length &&
     (t.type !== 'EXPENSE' ||
       old.currency !== t.currency ||
+      (old.accountId||null)!==(t.accountId||null) || (old.sharedAccountId||null)!==(t.sharedAccountId||null) ||
       sum(old.refunds.map((r) => r.amount)).gt(t.amount) ||
       old.refunds.some((r) => day(r.date) < day(t.date)))
   )

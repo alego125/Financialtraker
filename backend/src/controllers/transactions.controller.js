@@ -53,7 +53,7 @@ const create = async (req, res, next, prisma) => {
     const category = await prisma.category.findFirst({ where: { id: categoryId, userId: req.userId } });
     if (!category || category.type!==type) return res.status(400).json({ error: 'Categoría inválida' });
 
-    const accountError = await validateAccounts(prisma, req.userId, { type, amount, currency, accountId, sharedAccountId, paymentType, confirm:req.body.confirm, plan:req.body.meta?.plan });
+    const accountError = await validateAccounts(prisma, req.userId, { type, amount, currency, accountId, sharedAccountId, paymentType, isReimbursement, originalId:req.body.originalId, confirm:req.body.confirm, plan:req.body.meta?.plan });
     if (accountError) return res.status(400).json(accountError);
 
     if(!accountId&&!sharedAccountId)return res.status(400).json({error:'Cuenta requerida'});
@@ -103,7 +103,7 @@ const update = async (req, res, next, prisma) => {
 
     const effectiveType = type || existing.type;
     const effectiveState = {
-      type: effectiveType, paymentType:effectiveType==="EXPENSE"?(paymentType??existing.paymentType):null, confirm:req.body.confirm, plan:req.body.meta===undefined?existing.meta?.plan:req.body.meta?.plan,
+      type: effectiveType,isReimbursement:isReimbursement??existing.isReimbursement, originalId:req.body.originalId===undefined?existing.originalId:req.body.originalId,paymentType:effectiveType==="EXPENSE"?(paymentType??existing.paymentType):null, confirm:req.body.confirm, plan:req.body.meta===undefined?existing.meta?.plan:req.body.meta?.plan,
       amount: amount !== undefined ? amount : existing.amount,
       currency: currency !== undefined ? currency : existing.currency,
       accountId: accountId !== undefined ? accountId : existing.accountId,

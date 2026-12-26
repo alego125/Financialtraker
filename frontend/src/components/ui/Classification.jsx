@@ -137,7 +137,7 @@ export default function Classification({ form, set }) {
                   n: 'Cantidad de cuotas',
                   due: 'Primer vencimiento',
                   close: 'Primer cierre',
-                  interest: 'Intereses incluidos',
+                  interest: 'Intereses incluidos',charges:'Otros costos financieros incluidos',
                   paid: 'Cuotas pagadas',
                 }).map(([k, l]) => (
                   <label className="block" key={k}>
@@ -146,8 +146,8 @@ export default function Classification({ form, set }) {
                       className="input"
                       type={['due', 'close'].includes(k) ? 'date' : 'number'}
                       min={k === 'n' ? 1 : 0}
-                      required={k !== 'close'}
-                      step={k === 'interest' ? 0.01 : 1}
+                      required={!['close','charges'].includes(k)}
+                      step={['interest','charges'].includes(k) ? 0.01 : 1}
                       value={m.plan[k] ?? ''}
                       onChange={(e) => patch({ plan: { ...m.plan, [k]: e.target.value } })}
                     />

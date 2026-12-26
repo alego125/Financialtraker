@@ -184,10 +184,9 @@ async function health(db, userId, q) {
         .filter(
           (t) =>
             t.currency === currency &&
-            t.type === 'EXPENSE' &&
             (t.account || t.sharedAccount)?.accountType === 'CREDIT',
         )
-        .map((t) => t.amount),
+        .map((t) => t.type==='EXPENSE'?t.amount:D(t.amount).neg()),
     );
     const cardPayments = sum(payments.filter((t) => t.currency === currency).map((t) => t.amount));
     w.paid = money(cardPayments);

@@ -114,13 +114,13 @@ export default function Quality({ edit, version }) {
                 </button>
                 <p>
                   Capital pendiente {formatCurrency(p.pending, t.currency)} · {t.meta.plan.paid}/
-                  {t.meta.plan.n} pagadas
+                  {t.meta.plan.n} pagadas · Costo financiero total {formatCurrency(p.cost,t.currency)}
                 </p>
                 {p.rows
                   .filter((r) => !r.paid && r.date < until.toISOString().slice(0, 10))
                   .map((r) => (
                     <p key={r.number}>
-                      {r.date} · Cuota {r.number} · {formatCurrency(r.amount, t.currency)}
+                      {r.closing&&'Cierre '+r.closing+' · '}Vence {r.date} · Cuota {r.number} · {formatCurrency(r.amount, t.currency)}
                     </p>
                   ))}
               </div>
