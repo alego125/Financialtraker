@@ -74,7 +74,7 @@ export default function TransactionsPage() {
         params.set('scope','calculator');
         const {data:{kpis:k}}=await api.get(`/dashboard/snapshot?${params}`,{signal:request?.signal});
         request?.check();
-        setTotals({incARS:k.totalIncome,expARS:k.totalExpense,incUSD:k.totalIncomeUSD,expUSD:k.totalExpenseUSD,balance:k.balance,count:k.count+k.countUSD});
+        setTotals({...k,count:k.count+k.countUSD});
       } else if (reset) {
         setTotals(null);
       }
@@ -185,26 +185,11 @@ export default function TransactionsPage() {
             Totales — {totals.count} transacciones
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-            <div className="bg-surface3 rounded-xl p-2.5 text-center">
-              <div className="text-xs text-[var(--subtle)] mb-0.5">Ingresos ARS</div>
-              <div className="font-mono font-bold text-income text-sm">{fmtARS(totals.incARS)}</div>
-            </div>
-            <div className="bg-surface3 rounded-xl p-2.5 text-center">
-              <div className="text-xs text-[var(--subtle)] mb-0.5">Gastos ARS</div>
-              <div className="font-mono font-bold text-expense text-sm">{fmtARS(totals.expARS)}</div>
-            </div>
-            <div className="bg-surface3 rounded-xl p-2.5 text-center">
-              <div className="text-xs text-[var(--subtle)] mb-0.5">Balance ARS</div>
-              <div className={`font-mono font-bold text-sm ${(totals.balance)>=0?'text-income':'text-expense'}`}>
-                {fmtARS(totals.balance)}
-              </div>
-            </div>
-            {(totals.incUSD > 0 || totals.expUSD > 0) && (
-              <div className="bg-surface3 rounded-xl p-2.5 text-center">
-                <div className="text-xs text-[var(--subtle)] mb-0.5">Gastos USD</div>
-                <div className="font-mono font-bold text-accent-light text-sm">{fmtUSD(totals.expUSD)}</div>
-              </div>
-            )}
+            {Object.entries({totalIncome:'Ingresos',totalExpense:'Gastos brutos',totalReimbursement:'Reembolsos',balance:'Balance'}).map(([k,label])=><div key={k} className="bg-surface3 rounded-xl p-2.5 text-center">
+              <div className="text-xs text-[var(--subtle)] mb-0.5">{label}</div>
+              <div className="font-mono font-bold text-sm">{fmtARS(totals[k])}</div>
+              <div className="font-mono text-xs">{fmtUSD(totals[k+'USD'])}</div>
+            </div>)}
           </div>
         </div>
       )}

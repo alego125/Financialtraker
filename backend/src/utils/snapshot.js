@@ -16,18 +16,45 @@ function reconcile({charts,kpis:k,transactions:rows}){
       ratio(balance,k['totalIncome'+s])!==k['savingsRate'+s])invalid();
   }
 }
+// Allocate rounding residuals chronologically within each economic type.
+// The last displayed cent always agrees with the full-precision aggregate.
 function consolidate(rows,rates,target,range){
-  const missing=[], converted=[];
-  for(const t of rows){
+  const missing=[], converted=[], cumulative=new Map();
+  const ordered=[...rows].sort((a,b)=>new Date(a.date)-new Date(b.date)||String(a.id).localeCompare(String(b.id)));
+  for(const t of ordered){
     const day=new Date(t.receivedAt||t.date).toISOString().slice(0,10);
     const rate=t.meta?.rate || rates.get(day);
     if(t.currency===target){converted.push(t);t.equivalent=money(t.amount);continue;}
     if(!rate){missing.push({id:t.id,day});continue;}
     const convert=n=>target==='USD'?decimal(n).div(rate):decimal(n).mul(rate);
-    t.rateUsed=rate;t.equivalent=money(convert(t.amount));
-    converted.push({...t,currency:target,amount:convert(t.amount),meta:{...t.meta,parts:t.meta?.parts?.map(p=>({...p,amount:convert(p.amount)}))}});
+    const parts=economicParts(t).map(p=>{
+      const before=cumulative.get(p.kind)||decimal(0),after=before.plus(convert(p.amount));
+      cumulative.set(p.kind,after);
+      return {...p,amount:after.toDecimalPlaces(2).minus(before.toDecimalPlaces(2))};
+    });
+    const amount=sum(parts.map(p=>p.amount));
+    t.rateUsed=rate;t.equivalent=money(amount);
+    t.rounding=money(amount.minus(convert(t.amount).toDecimalPlaces(2)));
+    t.convertedParts=parts;
+    converted.push({...t,currency:target,amount,meta:{...t.meta,parts}});
   }
-  return {target,missing,...computeKpis(converted,range)};
+  const report=computeKpis(converted,range);
+  reconcile({...report,transactions:converted});
+  return {target,missing,...report};
+}
+function contributes(t,key){
+  const parts=economicParts(t);
+  switch(key){
+    case 'totalReimbursement':return parts.some(p=>p.kind==='reimbursement');
+    case 'netExpense':return parts.some(p=>['expense','reimbursement'].includes(p.kind));
+    case 'totalExpense':return parts.some(p=>p.kind==='expense');
+    case 'totalIncome':return parts.some(p=>p.kind==='income');
+    case 'essential':return parts.some(p=>p.classification==='Esencial');
+    case 'discretionary':return parts.some(p=>p.classification==='Discrecional');
+    case 'extraExpense':return parts.some(p=>p.kind==='expense'&&p.frequency==='Extraordinaria');
+    case 'recurring':case 'capacity':return parts.some(p=>p.kind==='income'?(p.frequency==='Recurrente'||(!p.frequency&&p.classification==='Ingreso recurrente')):key==='capacity'&&p.kind!=='capital');
+    default:return parts.some(p=>p.kind!=='capital');
+  }
 }
 async function snapshot(db,userId,q){
   const owners=[userId];
@@ -51,6 +78,7 @@ async function snapshot(db,userId,q){
     const rates=new Map(entries.filter(e=>e.data.source===(q.fxSource||'Manual')).map(e=>[e.data.date,e.data.value]));
     result.consolidated=consolidate(rows,rates,q.target,where.date);
   }
+  if(q.metric)for(const t of rows)t.contributes=contributes(t,q.metric);
   if(q.group){
     const groups=new Map();
     for(const t of rows){

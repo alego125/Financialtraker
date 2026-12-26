@@ -1,3 +1,4 @@
+import {LineChart,Line,Tooltip,ResponsiveContainer,XAxis,YAxis} from 'recharts';
 import {useState,useEffect} from 'react';
 import {formatCurrency,formatRate} from '../../utils/format';
 import {generateExcel} from '../../utils/excelExport';
@@ -9,6 +10,8 @@ const metrics={
  netExpense:['Gastos netos','Gastos brutos menos reembolsos'],
  savingsRate:['Tasa de ahorro','Ahorro neto / ingresos reales × 100'],
  capacity:['Capacidad recurrente','Ingresos recurrentes menos gastos netos'],
+ totalIncome:['Ingresos reales','Entradas ordinarias y extraordinarias sin reintegros ni capital'],
+ totalExpense:['Gastos brutos','Consumos antes de descontar reembolsos'],
  balance:['Ahorro acumulado','Ingresos reales menos gastos netos'],
  recurring:['Ingreso recurrente','Conceptos con frecuencia recurrente'],
  essential:['Esenciales','Importes clasificados como esenciales'],
@@ -23,8 +26,8 @@ export default function Indicators({filters,report}){
    set(null);fail('');
    if(!target&&!key&&basis==='cash')return;
    const controller=new AbortController();
-   const params=Object.fromEntries(Object.entries({...filters,target,fxSource,basis}).filter(([,v])=>v));
-   api.get('/dashboard/snapshot',{params,signal:controller.signal}).then(r=>{if(!controller.signal.aborted)set(r.data)}).catch(()=>{if(!controller.signal.aborted)fail('No se pudo conciliar el detalle')});
+   const params=Object.fromEntries(Object.entries({...filters,target,fxSource,basis,metric:key}).filter(([,v])=>v));
+   api.get('/dashboard/snapshot',{params,signal:controller.signal}).then(r=>{if(controller.signal.aborted)return;if(basis==='cash'&&r.data.kpis.version!==report.kpis.version)fail('Hay movimientos nuevos. Actualizá el tablero.');else set(r.data)}).catch(()=>{if(!controller.signal.aborted)fail('No se pudo conciliar el detalle')});
    return ()=>controller.abort();
  },[target,fxSource,basis,filters,report,key]);
  const view=target?data?.consolidated:basis==='cash'?report:data;
@@ -60,10 +63,15 @@ export default function Indicators({filters,report}){
       <button className="btn-secondary" onClick={()=>pick('')}>Cerrar detalle</button>
       <p>{metrics[key].join(' · ')}</p>
       {!target&&basis==='cash'&&report.previous&&<p>Período anterior · {fmt(key,report.previous[key+s])}</p>}
-      <details><summary>Movimientos del período filtrado</summary>{data?.transactions.filter(t=>target?t.equivalent!=null:t.currency===c).map(t=><p key={t.id}>{t.date.slice(0,10)} · {t.comment||t.category.name} · {formatCurrency(t.amount,t.currency)} {t.rateUsed&&' × TC '+t.rateUsed+' → '+formatCurrency(t.equivalent,c)}</p>)}</details>
+      <p>Fuente · Movimientos filtrados, por mes</p>
+      <div style={{height:165}}><ResponsiveContainer><LineChart data={rows}>
+       <XAxis dataKey="month"/><YAxis width={60} tickFormatter={v=>v.toLocaleString('es-AR',{notation:'compact'})}/><Tooltip formatter={v=>fmt(key,v)}/>
+       <Line dataKey={(({totalReimbursement:'reimbursement',totalIncome:'income',totalExpense:'expense',balance:'cumulative',averageRate:'savingsRate'})[key]||key)+s} name={metrics[key][0]} stroke="var(--chart-blue)" strokeWidth={2}/>
+      </LineChart></ResponsiveContainer></div>
+      <details><summary>Movimientos que intervienen (importe original completo)</summary>{data?.transactions.filter(t=>t.contributes&&(target?t.equivalent!=null:t.currency===c)).map(t=><p key={t.id}>{t.date.slice(0,10)} · {t.comment||t.category.name} · {formatCurrency(t.amount,t.currency)} {t.rateUsed&&' · TC '+t.rateUsed+' → '+formatCurrency(t.equivalent,c)}</p>)}</details>
     </div>}
    </div>
   }):!error&&'Cargando indicadores…'}
-  {data&&target&&<button className="btn-secondary" onClick={()=>generateExcel({...data,filters:{...filters,target,fxSource,basis}})}>CSV con equivalencias</button>}
+  {data&&target&&<button className="btn-secondary" onClick={()=>generateExcel({...data,filters:{...filters,target,fxSource,basis,metric:key}})}>CSV con equivalencias</button>}
  </section>
 }

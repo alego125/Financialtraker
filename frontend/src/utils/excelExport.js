@@ -11,9 +11,9 @@ export const generateExcel = ({ transactions, filters, kpis, legacy=false, conso
   const txRows = transactions.map(tx => ({
     ...(!legacy && {ID:tx.id, Subcategoría:tx.meta?.subcategory, 'Tipo de cuenta':(tx.account||tx.sharedAccount)?.accountType,
       Reembolso:tx.isReimbursement, 'Gasto asociado':tx.originalId,'Fecha económica':tx.original?.date?.slice(0,10),
-      'Transferencia interna':!!tx.transferId, Extraordinario:tx.type==='INCOME'&&tx.meta?.frequency==='Extraordinaria',
+      'Transferencia interna':!!tx.transferId, Extraordinario:tx.type==='INCOME'&&!tx.isReimbursement&&(tx.meta?.parts?.length?tx.meta.parts:[tx.meta]).some(p=>p?.frequency==='Extraordinaria'||(!p?.frequency&&p?.classification==='Ingreso extraordinario')),
       Frecuencia:tx.meta?.frequency, Clasificación:tx.isReimbursement?'Reembolso':tx.meta?.classification,
-      Conceptos:tx.meta?.parts?.length?JSON.stringify(tx.meta.parts):'', Cotización:tx.rateUsed, Equivalente:tx.equivalent, Destino:consolidated?.target}),
+      Conceptos:tx.meta?.parts?.length?JSON.stringify(tx.meta.parts):'', Cotización:tx.rateUsed, Equivalente:tx.equivalent, Destino:consolidated?.target, Redondeo:tx.rounding, 'Conceptos convertidos':tx.convertedParts?JSON.stringify(tx.convertedParts):undefined}),
     'Fecha':           formatDate(tx.receivedAt||tx.date),
     'Tipo':            tx.type === 'INCOME' ? 'Ingreso' : 'Gasto',
     'Moneda':          tx.currency || 'ARS',

@@ -100,3 +100,9 @@ test('category budgets use historical rates, leave gaps pending and allow explic
  assert.equal(result.used,30);assert.equal(result.items[0].pending,2);assert.equal(result.missingRate,true);
  assert.equal(budgetSummary(budgets,rows,rates,15).used,90);
 });
+test('FX residual cents reconcile detail and monthly balances',()=>{
+ const rows=[1,2,3].map(id=>tx(1,'INCOME',{id,currency:'ARS',meta:{rate:3},date:new Date(Date.UTC(2020,id,1))}));
+ const result=consolidate(rows,new Map(),'USD',range);
+ assert.equal(result.kpis.balanceUSD,1);assert.deepEqual(rows.map(t=>t.equivalent),[.33,.34,.33]);
+ assert.equal(result.charts.monthly[3].cumulativeUSD,1);
+});

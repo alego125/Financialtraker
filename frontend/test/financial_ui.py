@@ -1,0 +1,66 @@
+from playwright.sync_api import sync_playwright
+import uuid,datetime,os,shutil,tempfile
+from pathlib import Path
+from zoneinfo import ZoneInfo
+assert os.environ.get('FINTRACK_LOCAL_TEST')=='yes','Requires local test API and isolated database'
+output=Path(os.environ.get('TEST_OUTPUT') or tempfile.mkdtemp())
+today=datetime.datetime.now(ZoneInfo('America/Argentina/Buenos_Aires')).date().isoformat()
+errors=[]
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path=shutil.which('chromium'))
+ c=b.new_context(base_url='http://127.0.0.1:5173',locale='es-AR',timezone_id='America/Argentina/Buenos_Aires')
+ r=c.request.post('/api/auth/register',data=dict(email=str(uuid.uuid4())+'@test.invalid',name='Pruebas',password=str(uuid.uuid4())))
+ assert r.ok,r.status
+ headers={'X-CSRF-Token':r.json()['csrfToken']}
+ def post(path,data):
+  r=c.request.post('/api/'+path,data=data,headers=headers)
+  assert r.ok,(r.status,r.text()[:100])
+  return r.json()
+ a=post('accounts',dict(name='Banco',initialBalance=3000))
+ cats=c.request.get('/api/categories').json()
+ for i,(kind,value) in enumerate([('INCOME',1550),('EXPENSE',150),('INCOME',60)]):
+  post('transactions',dict(accountId=a['id'],amount=value,type=kind,date=today,categoryId=next(k['id'] for k in cats if k['type']==kind),isReimbursement=i==2))
+ page=c.new_page()
+ page.on('pageerror',lambda e:errors.append(str(e)))
+ page.on('response',lambda r:errors.append((r.url[:100],r.status)) if r.status>=400 else None)
+ page.on('download',lambda d:d.save_as(output/d.suggested_filename))
+ page.set_default_timeout(18000)
+ for w in [390,1366]:
+  page.set_viewport_size(dict(width=w,height=880))
+  page.add_init_script("localStorage.setItem('ft-theme','%s')"%('light' if w==390 else 'dark'))
+  for route in ['/','/analysis','/transactions','/planning','/calculator']:
+   page.goto(route)
+   page.locator('h1').first.wait_for()
+   page.wait_for_load_state('networkidle')
+   assert page.evaluate('document.documentElement.scrollWidth')<=w, (w,route)
+   print(w,route,page.locator('h1').all_inner_texts(),page.evaluate('document.documentElement.scrollWidth'),page.get_by_role('alert').all_inner_texts(),flush=True)
+   if route=='/':
+    page.get_by_text('Salud financiera',exact=True).wait_for()
+    assert '1.460,00' in page.locator('body').inner_text()
+    page.screenshot(path=output/f'dashboard{w}.png')
+    if w>500:
+     for label in ['CSV','PDF']:
+      page.get_by_role('button',name=label,exact=True).first.click()
+      page.wait_for_timeout(800)
+     print(page.get_by_role('alert').all_inner_texts())
+   if route=='/planning':
+    page.get_by_text('Simulador de objetivos',exact=True).click()
+    page.wait_for_timeout(300)
+    assert page.evaluate('document.documentElement.scrollWidth')<=w
+    page.get_by_label('Nombre de la meta').fill('Viaje')
+    page.get_by_label('Mes base (cerrado)').fill('2030-01')
+    page.get_by_label('Fecha objetivo',exact=True).first.fill('2030-03-31')
+    page.get_by_label('Importe objetivo').fill('100')
+    page.get_by_label('Capital inicial').fill('50')
+    page.get_by_role('button',name='Comparar',exact=True).click()
+    page.get_by_text('Variación mensual del dólar',exact=False).wait_for()
+    assert page.evaluate('document.documentElement.scrollWidth')<=w
+   if route=='/transactions':
+    page.get_by_text('Calidad de datos y calendario de cuotas').click()
+    page.wait_for_timeout(300)
+    page.get_by_text('advertencias pendientes').wait_for()
+    assert page.evaluate('document.documentElement.scrollWidth')<=w
+ b.close()
+ assert not errors,errors
+ for mask in ['*movimientos*.csv','*resumen*.csv','*.pdf']:
+  assert any(output.glob(mask)),mask
