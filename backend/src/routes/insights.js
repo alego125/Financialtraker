@@ -7,6 +7,9 @@ const {inputDecimal}=require('../utils/decimal');
 router.post('/simulate',(req,res,next)=>{
   try{res.json(simulate(req.body));}catch(e){next(e);}
 });
+router.get('/budgets',async(req,res,next)=>{
+  try{res.json(await db.$transaction(tx=>require('../utils/budgets').budgetReport(tx,req.userId,req.query),{isolationLevel:'RepeatableRead'}));}catch(e){next(e);}
+});
 router.get('/health',async(req,res,next)=>{
   try{res.json(await db.$transaction(tx=>health(tx,req.userId,req.query),{isolationLevel:'RepeatableRead',timeout:20000}));}catch(e){next(e);}
 });

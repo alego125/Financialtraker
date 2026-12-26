@@ -23,7 +23,6 @@ const getDashboard = async (req, res, next) => {
     const prior = {gte: previousRange.from, lte: previousRange.to};
     const prevTx = await prisma.transaction.findMany({
       where: { ...where, date: prior },
-      
     });
     const previous = computeKpis(prevTx).kpis;
     result.previous=previous;

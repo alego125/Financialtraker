@@ -91,3 +91,12 @@ test('reconciliation rejects duplicate IDs, wrong monthly totals and rate mismat
  report.kpis.savingsRate=0;assert.throws(()=>reconcile(report));report.kpis.savingsRate=100;
  report.charts.monthly[0].balance=6;assert.throws(()=>reconcile(report));
 });
+test('category budgets use historical rates, leave gaps pending and allow explicit fixed rate',()=>{
+ const {budgetSummary}=require('../src/utils/budgets');
+ const budgets=[{categoryId:'x',limit:'60'}];
+ const rows=[1,2,3].map(i=>tx(2,'EXPENSE',{categoryId:'x',currency:'USD',date:new Date('2024-01-0'+i),meta:i===2?{rate:5}:{}}));
+ const rates=new Map([['2024-01-01',10]]);
+ const result=budgetSummary(budgets,rows,rates);
+ assert.equal(result.used,30);assert.equal(result.items[0].pending,2);assert.equal(result.missingRate,true);
+ assert.equal(budgetSummary(budgets,rows,rates,15).used,90);
+});

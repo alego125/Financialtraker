@@ -4,7 +4,7 @@ import {formatCurrency,formatRate} from '../../utils/format';
 import api from '../../services/api';
 import Simulator from './Simulator';
 const defaults={source:'Manual',currency:'ARS',side:'Activo'};
-export default function Health({month}){
+export default function Health({month,onChange}){
  const [v,set]=useState(defaults),[kind,choose]=useState('fx'),[currency,unit]=useState('ARS'),[data,load]=useState(),[error,report]=useState(''),[tick,reload]=useState(0),[fxSource,source]=useState('Manual');
  const refresh=()=>reload(n=>n+1);
  useEffect(()=>{
@@ -17,7 +17,7 @@ export default function Health({month}){
  },[month,tick,fxSource]);
  async function save(e){
    e.preventDefault();
-   try{await api.post('/planning/entries',{kind,data:v});report('');refresh();set(defaults)}catch(err){report(err.response?.data?.error||'Revisá la valuación')}
+   try{await api.post('/planning/entries',{kind,data:v});report('');refresh();onChange();set(defaults)}catch(err){report(err.response?.data?.error||'Revisá la valuación')}
  }
  const w=data?.position[currency],fmt=n=>n==null?'No calculable':formatCurrency(n,currency);
  const saved=new Map(data?.entries.filter(e=>e.kind==='scenario').map(e=>[e.key,e.data]));
