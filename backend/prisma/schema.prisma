@@ -256,6 +256,8 @@ model InvestmentAsset {
 
 // Movimiento de compra/venta de un activo, vinculado a una cuenta de inversión
 model InvestmentOperation {
+  fee Decimal? @db.Decimal(12, 2)
+  instrument String?
   id                String                   @id @default(uuid())
   userId            String
   assetId           String

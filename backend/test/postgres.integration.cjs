@@ -345,3 +345,13 @@ test('PostgreSQL: single export snapshot and analysis agree past 500 movements',
  assert.equal(analysis.kpis.net,report.kpis.balance);
  assert.equal((await snapshot(prisma,user.id,{...q,group:1})).byCategory[0].ARS,5.11);
 });
+test('PostgreSQL: fund fees reduce linked realized gain once',async()=>{
+ const f=await buy('1','100');
+ await call(investments.updateOperation,{fee:'1.20',instrument:'FCI'},f.buy.id);
+ const r=await call(investments.createOperation,{...sale(f,'1','110'),fee:'0.80',instrument:'FCI'});
+ assert.equal(r.statusCode,201);
+ assert.equal(r.body.realizedGain,8);
+ const report=await snapshot(prisma,user.id,{month:'2026-10',accountId:f.account.id});
+ assert.equal(report.kpis.totalIncome,8);
+ assert.equal(report.kpis.count,1);
+});

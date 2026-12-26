@@ -11,9 +11,9 @@ import Modal from '../components/ui/Modal';
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 function OperationModal({ open, onClose, onSaved, assets, accounts, editing }) {
-  const emptyForm = { assetMode: 'existing', assetId: '', assetName: '', currency: 'ARS', accountId: '', type: 'BUY', quantity: '', unitPrice: '', date: localToday(), notes: '' };
+  const emptyForm = {fee:'0',instrument:'Activo', assetMode: 'existing', assetId: '', assetName: '', currency: 'ARS', accountId: '', type: 'BUY', quantity: '', unitPrice: '', date: localToday(), notes: '' };
   const getDF = () => editing
-    ? { assetMode: 'existing', assetId: editing.assetId, assetName: '', currency: editing.currency, accountId: editing.accountId || '', type: editing.type, quantity: String(editing.quantity), unitPrice: String(editing.unitPrice), date: editing.date?.slice(0, 10) || localToday(), notes: editing.notes || '' }
+    ? {fee:String(editing.fee||0),instrument:editing.instrument||'Activo',assetMode: 'existing', assetId: editing.assetId, assetName: '', currency: editing.currency, accountId: editing.accountId || '', type: editing.type, quantity: String(editing.quantity), unitPrice: String(editing.unitPrice), date: editing.date?.slice(0, 10) || localToday(), notes: editing.notes || '' }
     : emptyForm;
   const [form, setForm]       = useState(getDF);
   const [loading, setLoading] = useState(false);
@@ -36,14 +36,14 @@ function OperationModal({ open, onClose, onSaved, assets, accounts, editing }) {
     try {
       if (editing) {
         await api.put(`/investments/operations/${editing.id}`, {
-          type: form.type, quantity, unitPrice, date: form.date, notes: form.notes.trim() || null,
+          type: form.type, fee:form.fee||0,instrument:form.instrument, quantity, unitPrice, date: form.date, notes: form.notes.trim() || null,
           accountId: form.accountId || null,
         });
       } else {
         const payload = {
           ...(form.assetMode === 'existing' ? { assetId: form.assetId } : { assetName: form.assetName.trim(), currency: form.currency }),
           accountId: form.accountId || null,
-          type: form.type, quantity, unitPrice, date: form.date, notes: form.notes.trim() || null,
+          type: form.type, fee:form.fee||0,instrument:form.instrument, quantity, unitPrice, date: form.date, notes: form.notes.trim() || null,
         };
         await api.post('/investments/operations', payload);
       }
@@ -104,7 +104,12 @@ function OperationModal({ open, onClose, onSaved, assets, accounts, editing }) {
             <input type="number" step="0.0001" min="0" className="input" value={form.unitPrice} onChange={e => setForm(p => ({ ...p, unitPrice: e.target.value }))} required />
           </div>
         </div>
-        {total > 0 && <div className="text-xs text-[var(--subtle)]">Total: {formatCurrency(total, form.currency)}</div>}
+        <div className="grid sm:grid-cols-2 gap-3">
+          <label>Instrumento<select className="input" value={form.instrument} onChange={e=>setForm({...form,instrument:e.target.value})}><option>Activo</option><option>FCI</option><option>Plazo fijo</option></select></label>
+          <label>Comisión en moneda del activo<input type="number" className="input" step="0.01" min="0" value={form.fee} onChange={e=>setForm({...form,fee:e.target.value})}/></label>
+        </div>
+        <p className="text-xs">La comisión se suma al costo de compra o se descuenta de la venta. Evitá cargarla también como gasto.</p>
+        {total > 0 && <div className="text-xs text-[var(--subtle)]">Total bruto: {formatCurrency(total, form.currency)}</div>}
 
         <div>
           <label className="label">Fecha</label>
@@ -395,7 +400,7 @@ export default function InvestmentsPage() {
                 {operations.map(o => (
                   <tr key={o.id} className="hover:bg-surface3/50">
                     <td className="px-3 py-2.5 text-[var(--muted)] text-xs whitespace-nowrap">{formatDate(o.date)}</td>
-                    <td className="px-3 py-2.5 text-[var(--text2)]">{o.assetName}</td>
+                    <td className="px-3 py-2.5 text-[var(--text2)]">{o.assetName}<small className="block">{o.instrument} · Comisión {formatCurrency(o.fee,o.currency)}</small></td>
                     <td className="px-3 py-2.5 text-[var(--muted)] text-xs">{o.accountName || '—'}</td>
                     <td className="px-3 py-2.5">
                       <span className={`text-xs px-2 py-0.5 rounded-full ${o.type === 'BUY' ? 'bg-income/10 text-income' : 'bg-expense/10 text-expense'}`}>{o.type === 'BUY' ? 'Compra' : 'Venta'}</span>
