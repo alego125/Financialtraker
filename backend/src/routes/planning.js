@@ -22,7 +22,7 @@ const validDate = value => {
 router.get('/', async (req, res, next) => {
   try {
     const plan = await prisma.financialPlan.findUnique({ where: { userId: req.userId } });
-    res.json(plan || { budgets: [], goals: [], exchangeRate: null });
+    res.json({ ...(plan || { budgets: [], goals: [], exchangeRate: null }), goalCurrencies: ['ARS', 'USD'] });
   } catch (error) { next(error); }
 });
 
@@ -48,6 +48,7 @@ router.put('/', async (req, res, next) => {
     for (const goal of goals) {
       if (!goal || !idPattern.test(goal.id) || goalIds.has(goal.id) || typeof goal.name !== 'string'
         || !goal.name.trim() || goal.name.trim().length > 80 || !money(goal.target)
+        || (goal.currency !== undefined && !['ARS', 'USD'].includes(goal.currency))
         || !money(goal.saved, true) || !validDate(goal.due)) {
         return res.status(422).json({ error: 'Revisá el nombre, importe y fecha de las metas' });
       }
@@ -56,7 +57,9 @@ router.put('/', async (req, res, next) => {
 
     const updates = {
       budgets: budgets.map(({ categoryId, month, limit }) => ({ categoryId, month, limit })),
-      goals: goals.map(({ id, name, target, saved, due }) => ({ id, name: name.trim(), target, saved, due })),
+      goals: goals.map(({ id, name, target, saved, due, currency }) => ({
+        id, name: name.trim(), target, saved, due, ...(currency ? { currency } : {}),
+      })),
       exchangeRate,
     };
     const result = await prisma.$transaction(async tx => {
@@ -81,7 +84,7 @@ router.put('/', async (req, res, next) => {
     });
     if (result === null) return res.status(409).json({ error: 'El plan cambió en otra sesión. Recargá para volver a intentarlo.' });
     if (result === false) return res.status(422).json({ error: 'Elegí una categoría de gasto propia' });
-    res.json(result);
+    res.json({ ...result, goalCurrencies: ['ARS', 'USD'] });
   } catch (error) { next(error); }
 });
 

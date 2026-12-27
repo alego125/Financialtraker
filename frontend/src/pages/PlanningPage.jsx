@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js-light';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import RowActions from '../components/ui/RowActions';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
@@ -10,16 +11,32 @@ const currentMonth = () => {
   const date = new Date();
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
 };
-const defaultGoal = { name: '', target: '', saved: '0', due: '' };
+const defaultGoal = { currency: 'ARS', name: '', target: '', saved: '0', due: '' };
 const message = error => error.response?.data?.error || 'No se pudo guardar el plan.';
 
-function Progress({ label, value, limit, budget }) {
+function Progress({ label, value, limit, budget, currency = 'ARS', rate }) {
+  const other = currency === 'USD' ? 'ARS' : 'USD';
+  function equivalent(amount) {
+    const original = new Decimal(amount);
+    const result = currency === 'USD' ? original.times(rate) : original.div(rate);
+    return formatCurrency(result.toFixed(2, Decimal.ROUND_HALF_UP), other);
+  }
   const percent = Number(value) / Number(limit) * 100;
   const status = budget && percent >= 100 ? 'over' : budget && percent >= 80 ? 'warn' : budget ? 'ok' : 'goal';
   const text = budget ? (percent > 100 ? 'Presupuesto superado' : percent === 100 ? 'Límite alcanzado' : percent >= 80 ? 'Cerca del límite' : 'Dentro del límite') : (percent >= 100 ? 'Meta alcanzada' : '');
   const rounded = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 }).format(percent) + '%';
   return <div className={`plan-progress plan-progress-${status}`}>
-    <div className="plan-progress-summary"><strong>{formatCurrency(value)}</strong><span>de {formatCurrency(limit)}</span></div>
+    <div className="plan-progress-summary">
+      {!budget && <strong>{currency}</strong>}
+      <strong>{formatCurrency(value, currency)}</strong><span>de {formatCurrency(limit, currency)}</span>
+    </div>
+    {!budget && (Number(rate) > 0 ?
+      <div className="plan-progress-summary">
+        <strong>≈ {other}</strong>
+        <strong>{equivalent(value)}</strong><span>de {equivalent(limit)}</span>
+      </div> :
+      <p className="text-muted text-sm">Guardá una cotización de referencia para ver el equivalente en {other}.</p>
+    )}
     <progress max={100} value={Math.min(100, percent)} aria-label={label} aria-valuetext={rounded} />
     <div className="plan-progress-summary"><span>{text}</span><strong>{rounded}</strong></div>
   </div>;
@@ -171,10 +188,21 @@ export default function PlanningPage() {
       </section>
       <section className="card overview-panel space-y-4">
         <h2 className="font-semibold">Metas de ahorro</h2>
+        {!plan.goalCurrencies?.includes('USD') && <p role="status">El servidor todavía no admite guardar metas en USD. Volvé a cargar la página después de la actualización.</p>}
+        {Number(plan.exchangeRate) > 0 && <p className="text-muted text-sm">
+          Equivalencias al cambio de referencia guardado de {formatCurrency(plan.exchangeRate, 'ARS', 4)} por USD.
+        </p>}
         <form className="plan-form" onSubmit={submitGoal}>
+          <label>Moneda de la meta
+            <select className="input" value={goalForm.currency || 'ARS'} disabled={!!goalForm.id}
+              onChange={event => setGoal({ ...goalForm, currency: event.target.value })}>
+              <option value="ARS">ARS · Pesos</option>
+              <option value="USD" disabled={!plan.goalCurrencies?.includes('USD')}>USD · Dólares</option>
+            </select>
+          </label>
           <label>Nombre <input className="input" required maxLength={80} value={goalForm.name} onChange={event => setGoal({ ...goalForm, name: event.target.value })} /></label>
-          <label>Objetivo en ARS <input className="input" required type="number" min=".01" step=".01" max="9999999999.99" value={goalForm.target} onChange={event => setGoal({ ...goalForm, target: event.target.value })} /></label>
-          <label>Ahorrado en ARS <input className="input" required type="number" min="0" step=".01" max="9999999999.99" value={goalForm.saved} onChange={event => setGoal({ ...goalForm, saved: event.target.value })} /></label>
+          <label>Objetivo en {goalForm.currency || 'ARS'} <input className="input" required type="number" min=".01" step=".01" max="9999999999.99" value={goalForm.target} onChange={event => setGoal({ ...goalForm, target: event.target.value })} /></label>
+          <label>Ahorrado en {goalForm.currency || 'ARS'} <input className="input" required type="number" min="0" step=".01" max="9999999999.99" value={goalForm.saved} onChange={event => setGoal({ ...goalForm, saved: event.target.value })} /></label>
           <label>Fecha objetivo <input className="input" required type="date" value={goalForm.due} onChange={event => setGoal({ ...goalForm, due: event.target.value })} /></label>
           <button className="btn-primary" disabled={busy}>{goalForm.id ? 'Actualizar meta' : 'Crear meta'}</button>
           {goalForm.id && <button className="btn-secondary" type="button" onClick={() => setGoal(defaultGoal)}>Cancelar</button>}
@@ -187,7 +215,7 @@ export default function PlanningPage() {
               { label: 'Eliminar meta', icon: 'trash', danger: true, action: () => remove('¿Eliminar esta meta?', { goals: plan.goals.filter(entry => entry.id !== item.id) }) },
             ]} />}
           </header>
-          <Progress label={item.name} value={item.saved} limit={item.target} />
+          <Progress label={item.name} value={item.saved} limit={item.target} currency={item.currency} rate={plan.exchangeRate} />
         </article>)}
       </section>
     </div>}

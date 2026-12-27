@@ -37,3 +37,7 @@ IPC acumulado = producto de (1 + tasa mensual / 100) menos 1. Los importes const
 La trayectoria del dólar es (cotización en el mes 12 / cotización base) elevada a 1/12 menos 1. Se prolonga hasta el objetivo. Los aumentos e inflación se componen desde el primer mes posterior al mes base cerrado. Las tasas por mes prevalecen sobre las generales. Los escenarios varían el aumento salarial. El rendimiento se aplica al saldo previo de meses completos. Los días no indicados se toman al cierre y se ajustan al último día válido. Solo se suman eventos hasta la fecha objetivo inclusive.
 
 Objetivo efectivo = meta + costos + reserva. El faltante positivo se divide por el valor futuro de aportes unitarios disponibles hasta esa fecha. Se redondea hacia arriba al centavo. El mismo importe puede obtenerse con recorte o ingreso adicional. Los aportes se añaden al excedente del sueldo. La fecha de cumplimiento es el primer cierre que alcanza la meta dentro del horizonte.
+
+## Metas de ahorro
+
+Cada meta guarda el objetivo y lo ahorrado en su moneda original. Las metas sin moneda siguen en ARS. La segunda fila convierte ambos importes con la cotización de referencia guardada en Planificación. Para mostrar USD se divide por los pesos por dólar y para mostrar ARS se multiplica. La conversión se redondea a centavos y no modifica el porcentaje de avance. Sin cotización solo se muestra la moneda original.

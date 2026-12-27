@@ -1,4 +1,4 @@
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 import uuid,datetime,os,shutil,tempfile
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -43,7 +43,35 @@ with sync_playwright() as pw:
       page.get_by_role('button',name=label,exact=True).first.click()
       page.wait_for_timeout(800)
      print(page.get_by_role('alert').all_inner_texts())
+   if route in ['/', '/analysis']:
+    group = page.locator('.period-switch')
+    for label in ['Año', 'Rango', 'Mes']:
+     button = group.get_by_role('button', name=label, exact=True)
+     button.click()
+     page.wait_for_load_state('networkidle')
+     expect(button).to_have_attribute('aria-pressed', 'true')
+     assert page.evaluate('document.documentElement.scrollWidth') <= w
    if route=='/planning':
+    goals = page.locator('section').filter(has=page.get_by_role('heading',name='Metas de ahorro',exact=True)).last
+    if w==390:
+     for currency, target, saved in [('ARS','120000','30000'),('USD','200','50')]:
+      goals.get_by_label('Moneda de la meta').select_option(currency)
+      goals.get_by_label('Nombre').fill('Fondo '+currency)
+      goals.get_by_label('Objetivo en '+currency).fill(target)
+      goals.get_by_label('Ahorrado en '+currency).fill(saved)
+      goals.get_by_label('Fecha objetivo').fill('2030-12-31')
+      goals.get_by_role('button',name='Crear meta').click()
+      goals.get_by_role('heading',name='Fondo '+currency).wait_for()
+     assert 'Guardá una cotización' in goals.inner_text()
+     rate_form = page.locator('form').filter(has_text='Guardar cotización')
+     rate_form.get_by_label('ARS por USD').fill('1200')
+     rate_form.get_by_role('button',name='Guardar cotización').click()
+    goals.get_by_text('≈ USD',exact=True).wait_for()
+    for currency,expected in [('ARS',['30.000,00','120.000,00','25,00','100,00']),('USD',['50,00','200,00','60.000,00','240.000,00'])]:
+     card = goals.locator('article').filter(has_text='Fondo '+currency)
+     assert all(v in card.inner_text() for v in expected),card.inner_text()
+     assert card.locator('progress').get_attribute('value')=='25'
+    assert page.evaluate('document.documentElement.scrollWidth')<=w
     page.get_by_text('Simulador de objetivos',exact=True).click()
     page.wait_for_timeout(300)
     assert page.evaluate('document.documentElement.scrollWidth')<=w
