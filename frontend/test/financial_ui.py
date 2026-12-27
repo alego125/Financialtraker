@@ -8,7 +8,7 @@ today=datetime.datetime.now(ZoneInfo('America/Argentina/Buenos_Aires')).date().i
 errors=[]
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=shutil.which('chromium'))
- c=b.new_context(base_url='http://127.0.0.1:5173',locale='es-AR',timezone_id='America/Argentina/Buenos_Aires')
+ c=b.new_context(base_url='http://127.0.0.1:'+str(int(os.environ.get('FINTRACK_PORT',5173))),locale='es-AR',timezone_id='America/Argentina/Buenos_Aires')
  r=c.request.post('/api/auth/register',data=dict(email=str(uuid.uuid4())+'@test.invalid',name='Pruebas',password=str(uuid.uuid4())))
  assert r.ok,r.status
  headers={'X-CSRF-Token':r.json()['csrfToken']}
@@ -64,3 +64,23 @@ with sync_playwright() as pw:
  assert not errors,errors
  for mask in ['*movimientos*.csv','*resumen*.csv','*.pdf']:
   assert any(output.glob(mask)),mask
+
+# Cross-check the downloaded files against the rendered dashboard fixture.
+import csv, subprocess
+from decimal import Decimal
+
+def rows(mask):
+    with next(output.glob(mask)).open(encoding="utf-8-sig", newline="") as stream:
+        return list(csv.DictReader(stream, delimiter=";"))
+
+detail = rows("*movimientos*.csv")
+assert len(detail) == len({r["ID"] for r in detail}) == 3
+balance = sum(Decimal(r["Monto"]) * (-1 if r["Tipo"] == "Gasto" else 1) for r in detail)
+summary = {(r["Indicador"], r["Moneda"]): r["Valor"] for r in rows("*resumen*.csv")}
+assert balance == Decimal(summary["Balance", "ARS"]) == 1460
+assert Decimal(summary["Gastos netos", "ARS"]) == 90
+assert summary["Tasa de ahorro (%)", "ARS"] == "94.19"
+assert summary["Tasa de ahorro (%)", "USD"] == "No calculable"
+pdf = subprocess.check_output(["pdftotext", "-layout", next(output.glob("*.pdf")), "-"], text=True)
+for value in ("1.460,00", "94.19%", "No calculable"):
+    assert value in pdf, value
