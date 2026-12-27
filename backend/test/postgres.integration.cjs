@@ -343,6 +343,8 @@ test('PostgreSQL: single export snapshot and analysis agree past 500 movements',
  assert.equal(report.transactions.length,511);assert.equal(report.kpis.balance,-5.11);
  assert.equal(d.body.kpis.version,report.kpis.version);
  assert.equal(analysis.kpis.net,report.kpis.balance);
+ assert.equal(analysis.kpis.balance,analysis.kpis.accountBalance);
+ assert.notEqual(analysis.kpis.balance,analysis.kpis.net);
  assert.equal((await snapshot(prisma,user.id,{...q,group:1})).byCategory[0].ARS,5.11);
 });
 test('PostgreSQL: fund fees reduce linked realized gain once',async()=>{

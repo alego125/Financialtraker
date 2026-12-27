@@ -235,8 +235,8 @@ export default function AnalysisPage() {
 
       {kpis && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <KpiCard label="Balance operativo ARS" value={formatCurrency(kpis.balance)} color={kpis.balance >= 0 ? 'income' : 'expense'} icon="◈" />
-          <KpiCard label="Balance operativo USD" value={formatCurrency(kpis.balanceUSD, 'USD')} color={kpis.balanceUSD >= 0 ? 'income' : 'expense'} icon="◈" />
+          <KpiCard label="Balance operativo ARS" value={formatCurrency(kpis.net)} color={kpis.net >= 0 ? 'income' : 'expense'} icon="◈" />
+          <KpiCard label="Balance operativo USD" value={formatCurrency(kpis.netUSD, 'USD')} color={kpis.netUSD >= 0 ? 'income' : 'expense'} icon="◈" />
           <KpiCard label="Ingresos" value={formatCurrency(kpis.income)} color="income" icon="↑" trend={kpis.variation?.income} />
           <KpiCard label="Ingresos USD" value={formatCurrency(kpis.incomeUSD, 'USD')} color="income" icon="↑" trend={kpis.variation?.incomeUSD} />
           <KpiCard label="Gastos ARS" value={formatCurrency(kpis.expense)} color="expense" icon="↓" trend={kpis.variation?.expense} />

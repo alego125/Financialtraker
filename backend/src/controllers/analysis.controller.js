@@ -193,6 +193,7 @@ async function computeUserAnalysis(userId, query, owner) {
     kpis: {
       ...kpis,
       creditDebt: accountsInfo.creditDebt, creditDebtUSD: accountsInfo.creditDebtUSD,
+      balance: accountsInfo.totalBalance, balanceUSD: accountsInfo.totalBalanceUSD,
       accountBalance: accountsInfo.totalBalance, accountBalanceUSD: accountsInfo.totalBalanceUSD,
     },
     categoryBreakdown: catBreakdown.ARS, categoryBreakdownUSD: catBreakdown.USD,
@@ -219,6 +220,7 @@ function combine(mine,partner){
   for(const s of ['', 'USD']){
     k['income'+s]=k['totalIncome'+s]; k['expense'+s]=k['totalExpense'+s]; k['net'+s]=k['balance'+s];
     for(const key of ['creditDebt','accountBalance']) k[key+s]=money(decimal(mine.kpis[key+s]).plus(partner.kpis[key+s]));
+    k['balance'+s]=k['accountBalance'+s];
   }
   return result;
 }
