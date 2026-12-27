@@ -81,42 +81,13 @@ export default function CalculatorPage() {
     setResult(null);
     setExpandedCat(null);
 
-    const includesMine    = stype === 'mine'    || stype === 'both';
-    const includesPartner = (stype === 'partner' || stype === 'both') && pid;
-
     try {
-      const baseParams = new URLSearchParams({ page: 1, limit: 500, sortBy: 'date', sortOrder: 'desc' });
-      baseParams.set('dateFrom', dateFrom);
-      baseParams.set('dateTo', dateTo);
-      if (keyword)    baseParams.set('comment', keyword);
-      if (typeFilter) baseParams.set('type', typeFilter);
-
-      const [myTxs, partnerTxs] = await Promise.all([
-        includesMine ? calculatorTransactions(api, baseParams, request.signal, displayCats, selectedCats) : [],
-        includesPartner ? calculatorTransactions(api, baseParams, request.signal, displayCats, selectedCats, pid) : [],
-      ]);
+      const params={dateFrom,dateTo,group:1,scope:stype,partnerId:stype==='mine'?undefined:pid,
+        comment:keyword||undefined,type:typeFilter||undefined,categoryIds:selectedCats.join(',')||undefined};
+      const {data}=await api.get('/dashboard/snapshot',{params,signal:request.signal});
       request.check();
-      const allTxs = [...myTxs, ...partnerTxs];
-
-      /* ── Totales y breakdown ── */
-      let sumARS = 0, sumUSD = 0;
-      const byCategory = Object.create(null);
-      for (const tx of allTxs) {
-        const amt   = parseFloat(tx.amount || 0);
-        const name  = tx.category?.name  || 'Sin categoría';
-        const color = tx.category?.color || '#8A8478';
-        if (tx.currency === 'USD') sumUSD += amt; else sumARS += amt;
-        if (!byCategory[name]) byCategory[name] = { name, color, ARS: 0, USD: 0, count: 0, transactions: [] };
-        if (tx.currency === 'USD') byCategory[name].USD += amt; else byCategory[name].ARS += amt;
-        byCategory[name].count++;
-        byCategory[name].transactions.push(tx);
-      }
-
-      setResult({
-        sumARS, sumUSD,
-        count: allTxs.length,
-        byCategory: Object.values(byCategory).sort((a,b) => b.ARS - a.ARS || b.USD - a.USD),
-      });
+      const k=data.kpis;
+      setResult({...data,count:k.count+k.countUSD});
     } catch(err) {
       if (request.current() && !isCanceled(err)) setError(err.response?.data?.error || err.message || 'No se pudo calcular');
     } finally {
@@ -284,27 +255,15 @@ export default function CalculatorPage() {
                 <h2 className="text-sm font-display font-bold text-[var(--text)] mb-3">
                   <Icon name="chart" size={16} className="inline-block mr-2 align-text-bottom" />Resultado — {result.count} transacciones
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="bg-surface3 rounded-xl p-3 text-center">
-                    <div className="text-xs text-[var(--subtle)] mb-1">Total ARS</div>
-                    <div className={`font-mono font-bold text-lg ${typeFilter === 'INCOME' ? 'text-income' : typeFilter === '' ? 'text-[var(--text)]' : 'text-expense'}`}>
-                      {fmtARS(result.sumARS)}
-                    </div>
-                  </div>
-                  {result.sumUSD > 0 && (
-                    <div className="bg-surface3 rounded-xl p-3 text-center">
-                      <div className="text-xs text-[var(--subtle)] mb-1">Total USD</div>
-                      <div className="font-mono font-bold text-lg text-accent-light">{fmtUSD(result.sumUSD)}</div>
-                    </div>
-                  )}
-                </div>
+                {Object.entries({totalIncome:'Ingresos reales',totalExpense:'Gastos brutos',totalReimbursement:'Reembolsos',netExpense:'Gastos netos',cashFlow:'Flujo neto',balance:'Ahorro neto',volume:'Volumen total de operaciones'}).map(([key,label])=>
+                  <div key={key} className="grid gap-1 sm:grid-cols-3 py-2 border-b border-[var(--border)]"><span>{label}</span><b>{fmtARS(result.kpis[key])}</b><b>{fmtUSD(result.kpis[key+'USD'])}</b></div>)}
               </div>
 
               {/* Breakdown por categoría — clickeable */}
               {result.byCategory.length > 0 && (
                 <div className="card p-4 sm:p-5">
-                  <h2 className="text-sm font-display font-bold text-[var(--text)] mb-1">
-                    Desglose por categoría
+                  <h2 className="text-sm font-display font-bold text-[var(--text)] mb-1 uppercase tracking-widest">
+                    Volumen por categoría
                   </h2>
                   <p className="text-xs text-[var(--subtle)] mb-3">Hacé clic en una categoría para ver el detalle de transacciones</p>
                   <div className="space-y-1">

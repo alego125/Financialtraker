@@ -1,3 +1,4 @@
+import Classification from './Classification';
 import Icon from './Icon';
 import { useState, useEffect, useId } from 'react';
 import api from '../../services/api';
@@ -41,7 +42,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
   useEffect(() => {
     if (transaction) {
       setForm({
-        type: transaction.type,
+        originalId:transaction.originalId,meta:transaction.meta||{},type: transaction.type,
         amount: String(parseFloat(transaction.amount)),
         comment: transaction.comment || '',
         date: transaction.date?.slice(0, 10) || localToday(),
@@ -61,10 +62,9 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
   }, [transaction, open]);
 
   const accountContext = transaction ? null : fixedAccount;
-  const creditExpenseOnly = accountContext?.account.accountType === 'CREDIT';
   const filteredCategories = categories.filter(c => c.type === form.type);
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e,confirm=false) => {
     e.preventDefault();
     if (!form.amount || parseFloat(form.amount) <= 0) return setError('Monto debe ser mayor a 0');
     if (!form.date) return setError('Fecha requerida');
@@ -75,7 +75,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
       const accountId = accountContext ? (accountContext.isShared ? null : accountContext.account.id) : form.accountId || null;
       const sharedAccountId = accountContext ? (accountContext.isShared ? accountContext.account.id : null) : form.sharedAccountId || null;
       const payload = {
-        ...form,
+        ...form,confirm,
         amount: parseFloat(form.amount),
         accountId,
         sharedAccountId,
@@ -86,6 +86,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
       onSaved(); onClose();
     } catch (err) {
       const code = err.response?.data?.code;
+      if(code==='REVIEW'&&window.confirm(err.response.data.error+'. ¿Guardar de todas formas?'))return handleSubmit(e,true);
       setIsBalanceError(code === 'INSUFFICIENT_BALANCE');
       setError(err.response?.data?.error || err.response?.data?.errors?.[0]?.msg || 'Error al guardar');
     } finally { setLoading(false); }
@@ -93,7 +94,8 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
 
   const set = (k, v) => setForm(p => {
     const u = { ...p, [k]: v };
-    if (k === 'type') { u.categoryId = ''; u.paymentType = ''; u.isReimbursement = false; }
+    if(k==='isReimbursement'){u.meta={...u.meta,parts:[],classification:'',frequency:''};u.originalId=null;}
+    if (k === 'type') { u.categoryId = ''; u.paymentType = ''; u.isReimbursement = false; u.meta={};u.originalId=null; }
     if (k === 'accountId' && v) u.sharedAccountId = '';
     if (k === 'sharedAccountId' && v) u.accountId = '';
     return u;
@@ -111,12 +113,9 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
     ? `personal::${form.accountId}`
     : form.sharedAccountId ? `shared::${form.sharedAccountId}` : '';
 
-  // Filter accounts based on type
-  const availableAccounts = accounts.filter(a => {
-    if (form.type === 'INCOME')  return a.accountType !== 'CREDIT'; // inversiones SÍ aceptan ingresos (intereses/ganancias)
-    if (form.type === 'EXPENSE') return a.accountType !== 'CREDIT';
-    return true;
-  });
+  const selectedAccount = form.accountId
+    ? accounts.find(a => a.id === form.accountId)
+    : sharedAccounts.find(a => a.id === form.sharedAccountId);
 
   const formatBalance = (a) => {
     if (form.currency === 'USD') return `U$D ${parseFloat(a.currentBalanceUSD || 0).toLocaleString('es-AR', { minimumFractionDigits: 2 })}`;
@@ -154,7 +153,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
         <div className={ledgerLayout ? 'border border-[var(--border)] bg-surface3 p-3' : undefined}>
           <span className="label" id={`${formId}-type`}>Tipo</span>
           <div role="group" aria-labelledby={`${formId}-type`} className={ledgerLayout ? 'grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2' : 'grid grid-cols-2 gap-2'}>
-            {(creditExpenseOnly ? ['EXPENSE'] : ['INCOME', 'EXPENSE']).map(t => (
+            {(['INCOME', 'EXPENSE']).map(t => (
               <button key={t} type="button" aria-pressed={form.type === t} onClick={() => set('type', t)}
                 className={`py-2.5 rounded-xl text-sm font-display font-semibold border transition-all ${
                   form.type === t
@@ -245,9 +244,9 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
           <label htmlFor={`${formId}-account`} className="label">Cuenta</label>
           <select id={`${formId}-account`} className="input" value={accountSelectValue} onChange={handleAccountSelect} required>
             <option value="">Seleccionar cuenta...</option>
-            {availableAccounts.length > 0 && (
+            {accounts.length > 0 && (
               <optgroup label="Mis cuentas">
-                {availableAccounts.map(a => (
+                {accounts.map(a => (
                   <option key={a.id} value={`personal::${a.id}`}>
                     {a.name}{typeLabel[a.accountType] || ''} — {formatBalance(a)}
                   </option>
@@ -264,7 +263,14 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
               </optgroup>
             )}
           </select>
-          {availableAccounts.length === 0 && sharedAccounts.length === 0 && (
+          {(accountContext?.account || selectedAccount)?.accountType === 'CREDIT' && form.type === 'INCOME' && (
+            <p className="text-xs text-[var(--subtle)] mt-1.5">
+              {form.isReimbursement
+                ? 'Vinculá el reembolso con un gasto de esta tarjeta.'
+                : 'El ingreso reduce la deuda o deja saldo a favor. Si pagaste la tarjeta desde otra cuenta, usá Pagar Tarjeta.'}
+            </p>
+          )}
+          {accounts.length === 0 && sharedAccounts.length === 0 && (
             <p className="text-xs text-[var(--subtle)] mt-1.5">No tenés cuentas. Creá una en <strong className="text-[var(--text2)]">Cuentas</strong>.</p>
           )}
         </div>}
@@ -276,6 +282,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
             value={form.comment} onChange={e => set('comment', e.target.value)} />
         </div>
 
+        <Classification form={form} set={set}/>
         {!ledgerLayout && formActions}
       </form>
       </div>

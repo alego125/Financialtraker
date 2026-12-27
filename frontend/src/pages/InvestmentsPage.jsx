@@ -49,9 +49,9 @@ function InvestmentDeleteDialog({ title, description, name, onClose, onDelete })
 
 function OperationModal({ open, onClose, onSaved, assets, accounts, editing }) {
   const formId = useId();
-  const emptyForm = { assetMode: 'existing', assetId: '', assetName: '', currency: 'ARS', accountId: '', type: 'BUY', quantity: '', unitPrice: '', date: localToday(), notes: '' };
+  const emptyForm = {fee:'0',instrument:'Activo', assetMode: 'existing', assetId: '', assetName: '', currency: 'ARS', accountId: '', type: 'BUY', quantity: '', unitPrice: '', date: localToday(), notes: '' };
   const getDF = () => editing
-    ? { assetMode: 'existing', assetId: editing.assetId, assetName: '', currency: editing.currency, accountId: editing.accountId || '', type: editing.type, quantity: String(editing.quantity), unitPrice: String(editing.unitPrice), date: editing.date?.slice(0, 10) || localToday(), notes: editing.notes || '' }
+    ? {fee:String(editing.fee||0),instrument:editing.instrument||'Activo',assetMode: 'existing', assetId: editing.assetId, assetName: '', currency: editing.currency, accountId: editing.accountId || '', type: editing.type, quantity: String(editing.quantity), unitPrice: String(editing.unitPrice), date: editing.date?.slice(0, 10) || localToday(), notes: editing.notes || '' }
     : emptyForm;
   const [form, setForm]       = useState(getDF);
   const [loading, setLoading] = useState(false);
@@ -75,14 +75,14 @@ function OperationModal({ open, onClose, onSaved, assets, accounts, editing }) {
     try {
       if (editing) {
         await api.put(`/investments/operations/${editing.id}`, {
-          type: form.type, quantity, unitPrice, date: form.date, notes: form.notes.trim() || null,
+          type: form.type, fee:form.fee||0,instrument:form.instrument, quantity, unitPrice, date: form.date, notes: form.notes.trim() || null,
           accountId: form.accountId || null,
         });
       } else {
         const payload = {
           ...(form.assetMode === 'existing' ? { assetId: form.assetId } : { assetName: form.assetName.trim(), currency: form.currency }),
           accountId: form.accountId || null,
-          type: form.type, quantity, unitPrice, date: form.date, notes: form.notes.trim() || null,
+          type: form.type, fee:form.fee||0,instrument:form.instrument, quantity, unitPrice, date: form.date, notes: form.notes.trim() || null,
         };
         await api.post('/investments/operations', payload);
       }
@@ -147,8 +147,13 @@ function OperationModal({ open, onClose, onSaved, assets, accounts, editing }) {
             <input id={`${formId}-price`} type="number" step="0.0001" min="0" className="input" value={form.unitPrice} onChange={e => setForm(p => ({ ...p, unitPrice: e.target.value }))} required />
           </div>
         </div>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <label>Instrumento<select className="input" value={form.instrument} onChange={e=>setForm({...form,instrument:e.target.value})}><option>Activo</option><option>FCI</option><option>Plazo fijo</option></select></label>
+          <label>Comisión en moneda del activo<input type="number" className="input" step="0.01" min="0" value={form.fee} onChange={e=>setForm({...form,fee:e.target.value})}/></label>
+        </div>
+        <p className="text-xs">La comisión se suma al costo de compra o se descuenta de la venta. Evitá cargarla también como gasto.</p>
         {total > 0 && <div className="flex flex-wrap items-baseline justify-between gap-2 bg-[var(--summary-bg)] p-3 text-sm text-[var(--summary-ink)]">
-          <span className="text-[var(--summary-muted)]">Total de la operación</span>
+          <span className="text-[var(--summary-muted)]">Total bruto</span>
           <strong className="tabular-nums">{formatCurrency(total, displayCurrency)}</strong>
         </div>}
 
@@ -284,6 +289,7 @@ function OperationHistory({ operations, emptyMessage, onEdit, onDelete }) {
   const result = operation => operation.realizedGain == null ? '—' :
     <span className={operation.realizedGain >= 0 ? 'text-income' : 'text-expense'}>
       {operation.realizedGain >= 0 ? '+' : ''}{formatCurrency(operation.realizedGain, operation.currency)}
+      {operation.recoveredCapital != null && <small className="block text-muted">Capital recuperado {formatCurrency(operation.recoveredCapital, operation.currency)}</small>}
     </span>;
 
   if (operations.length === 0) return <p className="p-6 text-center text-sm text-[var(--muted)]">{emptyMessage}</p>;

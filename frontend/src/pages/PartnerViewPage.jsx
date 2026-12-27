@@ -1,6 +1,7 @@
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import TransactionLedger from '../components/ui/TransactionLedger';
 import Icon from '../components/ui/Icon';
+import {formatRate} from '../utils/format';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
 import { getCompleteResponse } from '../utils/pagination';
@@ -81,7 +82,7 @@ export default function PartnerViewPage() {
 
   const buildTxParams = useCallback((page, f) => {
     const params = buildFilterParams(f);
-    params.set('page', page);
+    params.set('includeTransfers','false');params.set('page', page);
     params.set('limit', INFINITE_LIMIT);
     return params;
   }, [buildFilterParams]);
@@ -103,7 +104,7 @@ export default function PartnerViewPage() {
   useEffect(() => {
     const request = requestScope.start();
     requestRef.current = request;
-    setLoading(true); setError(''); setHasMore(false);
+    setLoading(true); setDashData(null);setTxs([]);setError(''); setHasMore(false);
     Promise.all([
       api.get(`/partnerships/partner/${partnerId}/solo?${buildFilterParams(filters)}`, { signal: request.signal }),
       api.get(`/partnerships/partner/${partnerId}/accounts`, { signal: request.signal }),
@@ -277,7 +278,7 @@ export default function PartnerViewPage() {
         <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)} color="income" icon="trend" />
         <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)} color="expense" icon="chart" />
         <KpiCard label="Balance ARS" sub={formatCurrency(kpis.balanceUSD, 'USD')} value={formatCurrency(kpis.balance)}      color={kpis.balance>=0?'income':'expense'} icon="" />
-        <KpiCard label="Tasa Ahorro ARS" sub={`USD: ${kpis.savingsRateUSD ?? 0}%`} value={`${kpis.savingsRate}%`} color="accent" />
+        <KpiCard label="Tasa Ahorro ARS" sub={`USD: ${formatRate(kpis.savingsRateUSD)}`} value={`${formatRate(kpis.savingsRate)}`}            color="accent"  icon="" />
       </div>
 
       {/* Cuentas del partner */}

@@ -20,16 +20,7 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
     // Page background
     setFill(doc, pdfPalette.paper);
     doc.rect(0, 0, W, H, 'F');
-    addPageNumber();
-  };
 
-  const addPageNumber = () => {
-    const pageCount = doc.internal.getNumberOfPages();
-    const current = doc.internal.getCurrentPageInfo().pageNumber;
-    setTextColor(doc, pdfPalette.muted);
-    doc.setFontSize(8);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`Página ${current} / ${pageCount}`, W - 15, H - 8, { align: 'right' });
   };
 
   // === COVER PAGE ===
@@ -100,8 +91,10 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
     doc.text(kpi.label, x + kpiW / 2, kpiY + 22, { align: 'center' });
   });
 
-  addPageNumber();
 
+
+  doc.setFontSize(8);
+  doc.text(doc.splitTextToSize('Filtros · '+JSON.stringify(filters||{})+' · Monedas originales',W-40),20,205);
   // === PAGE 2: KPIs ===
   addPage();
 
@@ -111,12 +104,13 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
   doc.text('Indicadores Clave (KPIs)', 15, y);
   y += 10;
 
-  const allKpis = currencyKpiRows(kpis).map(row => ({ label: `${row.label} (${row.currency})`, value: row.label.includes('(%)') ? `${row.value}%` : formatCurrency(row.value, row.currency), color: pdfPalette.text }));
+  const allKpis = currencyKpiRows(kpis).map(row => ({ label: `${row.label} (${row.currency})`, value: typeof row.value==='string' || row.label==='Operaciones' ? String(row.value) : row.label.includes('(%)') ? `${row.value}%` : formatCurrency(row.value, row.currency), color: pdfPalette.text }));
 
   const kpiBW = (W - 30 - 5) / 2;
   allKpis.forEach((k, i) => {
     const col = i % 2;
-    const row = Math.floor(i / 2);
+    if(i && i%20===0)addPage();
+    const row = Math.floor((i%20) / 2);
     const kx = 15 + col * (kpiBW + 5);
     const ky = y + row * 22;
 
@@ -136,7 +130,7 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
     doc.text(k.value, kx + 5, ky + 13);
   });
 
-  y += Math.ceil(allKpis.length / 2) * 22 + 15;
+  y += Math.ceil((allKpis.length%20||20) / 2) * 22 + 15;
 
   // === MONTHLY TABLE ===
   if (charts.monthly?.length > 0) {
@@ -148,12 +142,12 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
 
     autoTable(doc, {
       startY: y,
-      head: [['Mes', 'Ingresos ARS', 'Gastos ARS', 'Balance ARS']],
+      head: [['Mes', 'Ingresos ARS', 'Gastos ARS', 'Balance ARS','Balance USD']],
       body: charts.monthly.map(m => [
         formatMonth(m.month),
         formatCurrency(m.income),
         formatCurrency(m.expense),
-        formatCurrency(m.income - m.expense),
+        formatCurrency(m.balance),formatCurrency(m.balanceUSD,'USD'),
       ]),
       styles: { fontSize: 9, cellPadding: 3, textColor: pdfPalette.text, fillColor: pdfPalette.card, lineColor: pdfPalette.border, lineWidth: 0.2 },
       headStyles: { fillColor: pdfPalette.accent, textColor: pdfPalette.card, fontStyle: 'bold' },
@@ -202,7 +196,7 @@ export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters
       head: [['Fecha', 'Tipo', 'Cat.', 'Cuenta', 'Moneda', 'Monto']],
       body: transactions.map(tx => [
         formatDate(tx.date),
-        tx.type === 'INCOME' ? 'Ingreso' : 'Gasto',
+        tx.isReimbursement?'Reembolso':tx.type === 'INCOME' ? 'Ingreso' : 'Gasto',
         tx.category?.name || '—',
         tx.account?.name || tx.sharedAccount?.name || '—',
         tx.currency || 'ARS',

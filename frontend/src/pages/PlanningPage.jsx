@@ -1,6 +1,7 @@
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import RowActions from '../components/ui/RowActions';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import Health from '../components/ui/Health';
 import { useEffect, useState } from 'react';
 import api from '../services/api';
 import { formatCurrency, formatDate } from '../utils/format';
@@ -28,6 +29,8 @@ export default function PlanningPage() {
   const [month, setMonth] = useState(currentMonth);
   const [plan, setPlan] = useState(null);
   const [categories, setCategories] = useState([]);
+  const [fxSource,setSource]=useState('Manual');
+  const [revision,refresh]=useState(0);
   const [history, setHistory] = useState(null);
   const [budgetForm, setBudget] = useState({ categoryId: '', limit: '' });
   const [goalForm, setGoal] = useState(defaultGoal);
@@ -55,13 +58,14 @@ export default function PlanningPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    api.get('/dashboard', { params: { month }, signal: controller.signal }).then(({ data }) => {
-      if (!controller.signal.aborted) setHistory({ month, charts: data.charts });
+    setHistory(null);
+    api.get('/planning/budgets', { params: { month,fxSource }, signal: controller.signal }).then(({ data }) => {
+      if (!controller.signal.aborted) setHistory({ month, ...data });
     }).catch(() => {
       if (!controller.signal.aborted) setHistory({ month, error: true });
     });
     return () => controller.abort();
-  }, [month, reload]);
+  }, [month, reload,plan,fxSource,revision]);
 
   async function save(change, done) {
     if (busy) return;
@@ -102,30 +106,20 @@ export default function PlanningPage() {
   }
 
   const period = history?.month === month ? history : null;
-  const monthBudgets = (plan?.budgets || []).filter(item => item.month === month).map(item => {
-    const category = categories.find(entry => entry.id === item.categoryId);
-    const name = category?.name || 'Categoría eliminada';
-    const find = key => category ? Number(period?.charts?.[key]?.find(row => row.name === name)?.value ?? 0) : 0;
-    const usd = find('categoryExpenseUSD');
-    return { ...item, category, name, usd, spent: find('categoryExpense') + usd * Number(plan.exchangeRate || 0) };
-  });
-  const used = monthBudgets.reduce((total, item) => total + item.spent, 0);
-  const budgeted = monthBudgets.reduce((total, item) => total + Number(item.limit), 0);
-  const overLimit = monthBudgets.filter(item => item.spent > Number(item.limit)).length;
-  const missingRate = !plan?.exchangeRate && monthBudgets.some(item => item.usd > 0);
-
-
+  const {used,budgeted,overLimit,missingRate}=period||{};
+  const monthBudgets = (plan?.budgets || []).filter(item=>item.month===month);
   return <div className="p-4 sm:p-6 lg:p-8 space-y-6">
     <header><h1 className="text-3xl font-bold">Planificación</h1><p className="text-muted text-sm mt-1">Presupuestos, metas y conversión de monedas.</p></header>
+    <Health month={month} onChange={()=>refresh(n=>n+1)}/>
     {error && <p className="text-expense" role="alert">{error}</p>}
     {messageText && <p className="text-income" role="status">{messageText}</p>}
     {error && !busy && <button className="btn-secondary" onClick={() => { setError(''); setReload(value => value + 1); }}>Volver a cargar</button>}
     {!plan && !error && <LoadingIndicator variant="page" label="Cargando planificación…" />}
     {plan && <div className="grid gap-4">
-      {period?.charts && budgeted > 0 && <section className="card section-summary finance-panel finance-budget-summary">
+      {period?.items && budgeted > 0 && <section className="card section-summary finance-panel finance-budget-summary">
         <div><h2>{used > budgeted ? 'Exceso del presupuesto mensual' : 'Disponible en el presupuesto mensual'}</h2>
-          <strong>{formatCurrency(Math.abs(budgeted - used))}</strong>
-          <p>{overLimit > 0 ? `${overLimit} ${overLimit === 1 ? 'categoría supera' : 'categorías superan'} su límite.` : 'Todas las categorías están dentro de su límite.'}</p>
+          <strong>{formatCurrency(period.difference)}</strong>
+          <p>{missingRate?'Resultado parcial por cotizaciones pendientes.':overLimit > 0 ? `${overLimit} ${overLimit === 1 ? 'categoría supera' : 'categorías superan'} su límite.` : 'Todas las categorías están dentro de su límite.'}</p>
         </div>
         <div><Progress label="Presupuesto mensual" budget value={used} limit={budgeted} />
           {missingRate && <p>Gastos en USD pendientes de conversión.</p>}
@@ -137,10 +131,14 @@ export default function PlanningPage() {
           <label>ARS por USD <input className="input" type="number" min=".0001" step=".0001" max="99999999.9999" value={rate} onChange={event => setRate(event.target.value)} /></label>
           <button className="btn-primary" disabled={busy}>Guardar cotización</button>
         </form>
-        <p className="text-muted text-sm">La cotización convierte el gasto USD de los presupuestos. Las transferencias conservan el tipo de cambio registrado.</p>
+        <p className="text-muted text-sm">El presupuesto usa la cotización efectiva de cada gasto o la del día. Podés aplicar la referencia fija a todo el mes de forma explícita.</p>
       </section>
       <section className="card overview-panel space-y-4">
         <h2 className="font-semibold">Presupuestos por categoría</h2>
+        <label>Conversión de gastos USD<select className="input" value={fxSource} onChange={e=>setSource(e.target.value)}>
+          {['Manual','MEP','Oficial'].map(k=><option key={k} value={k}>{k} histórica</option>)}
+          <option value="reference" disabled={!plan.exchangeRate}>Referencia fija para todo el mes</option>
+        </select></label>
         <label className="plan-month">Mes <input className="input" type="month" required value={month} onChange={event => { if (event.target.value) setMonth(event.target.value); }} /></label>
         <form className="plan-form" onSubmit={submitBudget}>
           <label>Categoría <select className="input" required value={budgetForm.categoryId} onChange={event => setBudget({ ...budgetForm, categoryId: event.target.value })}>
@@ -153,7 +151,8 @@ export default function PlanningPage() {
         {!categories.length && <p className="text-muted text-sm">Creá una categoría de gasto para asignarle un presupuesto.</p>}
         {!plan.budgets.some(item => item.month === month) && <p className="text-muted text-sm">Todavía no hay presupuestos para este mes.</p>}
         {monthBudgets.map(item => {
-          const { category, name, spent, usd } = item;
+          const category=categories.find(c=>c.id===item.categoryId),name=category?.name||'Categoría eliminada';
+          const {spent,pending}=period?.items?.find(r=>r.categoryId===item.categoryId)||{};
           return <article className="plan-item" key={item.categoryId}>
             <header><h3>{name}</h3>
               {!busy && <RowActions name="planning-actions" actions={[
@@ -161,9 +160,9 @@ export default function PlanningPage() {
                 { label: 'Eliminar presupuesto', icon: 'trash', danger: true, action: () => remove('¿Eliminar este presupuesto?', { budgets: plan.budgets.filter(entry => entry !== item) }) },
               ]} />}
             </header>
-            {period?.charts ? <>
+            {period?.items ? <>
               <Progress label={name} budget value={spent} limit={item.limit} />
-              {usd > 0 && !plan.exchangeRate && <p className="text-muted text-sm">Falta la cotización para incluir {formatCurrency(usd, 'USD')}.</p>}
+              {pending > 0 && <p className="text-muted text-sm">Falta la cotización para incluir {formatCurrency(pending, 'USD')}.</p>}
             </> : period?.error
               ? <p role="alert" className="text-muted text-sm">No se pudo consultar el gasto del mes.</p>
               : <LoadingIndicator variant="inline" label="Cargando gastos…" />}

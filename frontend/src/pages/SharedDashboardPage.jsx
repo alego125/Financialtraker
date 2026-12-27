@@ -1,6 +1,8 @@
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import TransactionLedger from '../components/ui/TransactionLedger';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import {reportSnapshot} from '../utils/reportSnapshot';
+import {formatRate} from '../utils/format';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
@@ -69,10 +71,10 @@ export default function SharedDashboardPage() {
     const request = pg === 1 ? requestScope.start() : requestRef.current;
     if (pg === 1) requestRef.current = request;
     if (!request) return;
-    if (pg === 1) { setLoading(true); setLoadingMore(false); setHasMore(false); setGenerating(false); setError(''); }
+    if (pg === 1) { setData(null);setTx([]);setLoading(true); setLoadingMore(false); setHasMore(false); setGenerating(false); setError(''); }
     try {
       const q = new URLSearchParams(
-        Object.fromEntries(Object.entries(f).filter(([,v])=>v))
+        Object.fromEntries(Object.entries({...f,includeTransfers:"false",...(!f.month&&!f.year&&!f.dateFrom&&!f.dateTo?{month:currentMonth()}:{})}).filter(([,v])=>v))
       ).toString();
 
       let txMineRes, txPartnerRes;
@@ -205,14 +207,9 @@ export default function SharedDashboardPage() {
             if (!request?.current() || loading) return;
             setGenerating('pdf');
             try {
-              const q=new URLSearchParams(Object.fromEntries(Object.entries(filters).filter(([,v])=>v))).toString();
-              const [r1,r2]=await Promise.all([
-                getCompleteResponse(api, `/transactions?page=1&limit=500&sortBy=date&sortOrder=desc${q?'&'+q:''}`, { signal: request.signal }),
-                getCompleteResponse(api, `/partnerships/partner/${partnerId}/transactions?page=1&limit=500${q?'&'+q:''}`, { signal: request.signal }),
-              ]);
+              const snapshot=await reportSnapshot(filters,combined,request.signal,partnerId);
               request.check();
-              const all=[...(r1.data.data||[]),...(r2.data.data||[])].sort((a,b)=>new Date(b.date)-new Date(a.date));
-              generatePDF({ kpis:combined, transactions:all, filters });
+              generatePDF(snapshot);
             } catch(e){if (request.current() && !isCanceled(e)) setError(e.response?.data?.error || e.message || 'No se pudo exportar');} finally{if (request.current()) setGenerating(false);}
           }} disabled={!!generating || loading} className="btn-secondary text-xs py-2 px-3">
             {generating==='pdf'?'...':' PDF'}
@@ -222,14 +219,9 @@ export default function SharedDashboardPage() {
             if (!request?.current() || loading) return;
             setGenerating('excel');
             try {
-              const q=new URLSearchParams(Object.fromEntries(Object.entries(filters).filter(([,v])=>v))).toString();
-              const [r1,r2]=await Promise.all([
-                getCompleteResponse(api, `/transactions?page=1&limit=500&sortBy=date&sortOrder=desc${q?'&'+q:''}`, { signal: request.signal }),
-                getCompleteResponse(api, `/partnerships/partner/${partnerId}/transactions?page=1&limit=500${q?'&'+q:''}`, { signal: request.signal }),
-              ]);
+              const snapshot=await reportSnapshot(filters,combined,request.signal,partnerId);
               request.check();
-              const all=[...(r1.data.data||[]),...(r2.data.data||[])].sort((a,b)=>new Date(b.date)-new Date(a.date));
-              generateExcel({ transactions:all, filters, kpis:combined });
+              generateExcel(snapshot);
             } catch(e){if (request.current() && !isCanceled(e)) setError(e.response?.data?.error || e.message || 'No se pudo exportar');} finally{if (request.current()) setGenerating(false);}
           }} disabled={!!generating || loading} className="btn-secondary text-xs py-2 px-3">
             {generating==='excel'?'...':'CSV'}
@@ -353,7 +345,7 @@ export default function SharedDashboardPage() {
               <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)}  color="income" />
               <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)} color="expense" />
               <KpiCard label="Balance ARS" sub={formatCurrency(kpis.balanceUSD, 'USD')} value={formatCurrency(kpis.balance)}      color={kpis.balance>=0?'income':'expense'} />
-              <KpiCard label="Ahorro ARS" sub={`USD: ${kpis.savingsRateUSD ?? 0}%`} value={`${kpis.savingsRate}%`}            color="accent" />
+              <KpiCard label="Ahorro ARS" sub={`USD: ${formatRate(kpis.savingsRateUSD)}`} value={`${formatRate(kpis.savingsRate)}`}            color="accent" />
             </div>
           </div>
         ))}

@@ -97,7 +97,7 @@ const getPartnerData = async (req, res, next) => {
 
     const {page, limit, skip, take} = parsePagination(req.query);
     const {sortBy = 'date', sortOrder = 'desc'} = req.query;
-    const where = buildTransactionWhere(partnerId, await coupleFilters(prisma, req.userId, partnerId, req.query), {excludeTransfers: false});
+    const where = buildTransactionWhere(partnerId, await coupleFilters(prisma, req.userId, partnerId, req.query), {excludeTransfers: req.query.includeTransfers!=='false'});
 
     const validSort = ['date','amount','type','createdAt'];
     const orderField = validSort.includes(sortBy) ? sortBy : 'date';
@@ -161,7 +161,7 @@ const getPartnerSolo = async (req, res, next) => {
       orderBy: { date:'asc' },
     });
 
-    res.json({ partner, ...computeKpis(transactions) });
+    res.json({ partner, ...computeKpis(transactions,where.date) });
   } catch (err) { next(err); }
 };
 
@@ -189,7 +189,7 @@ const getPartnerDashboard = async (req, res, next) => {
       }),
     ]);
 
-    const myCalc = computeKpis(myTx), partCalc = computeKpis(partnerTx);
+    const myCalc = computeKpis(myTx,buildTransactionWhere(req.userId,query).date), partCalc = computeKpis(partnerTx,buildTransactionWhere(partnerId,query).date);
     const combinedMonthly = combineMonthly(myCalc.charts.monthly, partCalc.charts.monthly);
 
     const sharedBalances = await getAccountBalances(prisma, sharedAccounts.map(account => account.id), true);
@@ -207,7 +207,7 @@ const getPartnerDashboard = async (req, res, next) => {
       me, partner,
       my: myCalc,
       partnerData: partCalc,
-      combined: combineKpis(myCalc.kpis, partCalc.kpis),
+      combined: computeKpis([...myTx,...partnerTx],buildTransactionWhere(req.userId,query).date).kpis,
       combinedMonthly,
       sharedAccounts: enrichedShared,
     });

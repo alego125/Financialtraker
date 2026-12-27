@@ -1,4 +1,5 @@
 import Icon from './Icon';
+import {formatRate} from '../../utils/format';
 import Modal from './Modal';
 import { currencyKpiRows } from '../../utils/exportSummary';
 import { useState, useCallback } from 'react';
@@ -57,10 +58,12 @@ ${period}
 • Ingresos totales:      ${fmtARS(kpis.totalIncome)}
 • Gastos totales (ARS):  ${fmtARS(kpis.totalExpense)}
 • Gastos totales (USD):  ${fmtUSD(kpis.totalExpenseUSD || 0)}
+• Reembolsos ${fmtARS(kpis.totalReimbursement)} / ${fmtUSD(kpis.totalReimbursementUSD)}
+• Gastos netos ${fmtARS(kpis.netExpense)} / ${fmtUSD(kpis.netExpenseUSD)}
 • Balance neto:          ${fmtARS(kpis.balance)}
-• Tasa de ahorro:        ${kpis.savingsRate}%
-• Promedio ing. mensual: ${fmtARS(kpis.avgMonthlyIncome)}
-• Promedio gst. mensual: ${fmtARS(kpis.avgMonthlyExpense)}
+• Tasa de ahorro:        ${formatRate(kpis.savingsRate)}
+• Promedio calendario ing. mensual: ${fmtARS(kpis.avgMonthlyIncome)}
+• Promedio calendario gst. mensual: ${fmtARS(kpis.avgMonthlyExpense)}
 ${kpis.topExpenseCategory ? `• Mayor gasto en:        ${kpis.topExpenseCategory.name} (${fmtARS(kpis.topExpenseCategory.amount)})` : ''}
 
 💸 GASTOS POR CATEGORÍA (ARS)
@@ -79,7 +82,7 @@ INSTRUCCIÓN PARA LA IA:
 Analizá estos datos financieros personales y proporcioná:
 1. Un resumen ejecutivo del estado financiero actual
 2. Análisis detallado de ingresos y gastos
-3. Evaluación de la tasa de ahorro (${kpis.savingsRate}%)
+3. Evaluación de la tasa de ahorro (${formatRate(kpis.savingsRate)})
 4. Identificación de gastos excesivos o áreas de mejora
 5. Consejos concretos y accionables para mejorar las finanzas
 6. Metas financieras recomendadas para los próximos 3-6 meses

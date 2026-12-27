@@ -165,6 +165,15 @@ const replayDetailed = replay;
 
 const { recomputeGroup, recomputeGroups } = require('../utils/investmentLedger');
 
+function costs(body){
+  const result={};
+  if(body.fee!==undefined)result.fee=inputDecimal(body.fee,2,10);
+  if(body.instrument!==undefined){
+    if(!['Activo','FCI','Plazo fijo'].includes(body.instrument))throw Object.assign(new Error('Instrumento inválido'),{status:400});
+    result.instrument=body.instrument;
+  }
+  return result;
+}
 const listOperations = async (req, res, next) => {
   try {
     const ops = await prisma.investmentOperation.findMany({
@@ -177,6 +186,8 @@ const listOperations = async (req, res, next) => {
       accountId: o.accountId, accountName: o.account?.name || null,
       type: o.type, quantity: toNum(o.quantity), unitPrice: toNum(o.unitPrice),
       total: money(decimal(o.quantity).mul(o.unitPrice)),
+      fee:toNum(o.fee),instrument:o.instrument||'Activo',
+      recoveredCapital:o.realizedGain==null?null:money(decimal(o.quantity).mul(o.unitPrice).minus(o.fee||0).minus(o.realizedGain)),
       date: o.date, notes: o.notes,
       realizedGain: o.realizedGain != null ? toNum(o.realizedGain) : null,
       createdAt: o.createdAt,
@@ -219,7 +230,7 @@ const createOperation = async (req, res, next, prisma) => {
     const existingOps = await prisma.investmentOperation.findMany({
       where: { userId: req.userId, assetId: asset.id, accountId: accountId || null },
     });
-    const draft = { id: randomUUID(), type, quantity, unitPrice, date: opDate, createdAt: new Date() };
+    const draft = { ...costs(req.body),id: randomUUID(), type, quantity, unitPrice, date: opDate, createdAt: new Date() };
     try {
       replayDetailed(sortOps([...existingOps, draft]));
     } catch (e) {
@@ -228,7 +239,7 @@ const createOperation = async (req, res, next, prisma) => {
 
     const op = await prisma.investmentOperation.create({
       data: {
-        id: draft.id, createdAt: draft.createdAt,
+        ...costs(req.body),id: draft.id, createdAt: draft.createdAt,
         userId: req.userId, assetId: asset.id, accountId: accountId || null,
         type, quantity, unitPrice, date: opDate, notes: notes?.trim() || null,
         realizedGain: null,
@@ -243,7 +254,7 @@ const createOperation = async (req, res, next, prisma) => {
     const fresh = await prisma.investmentOperation.findUnique({ where: { id: op.id } });
     res.status(201).json({
       id: fresh.id, assetId: asset.id, assetName: asset.name, currency: asset.currency,
-      accountId: fresh.accountId, type: fresh.type, quantity: toNum(fresh.quantity), unitPrice: toNum(fresh.unitPrice),
+      fee:toNum(fresh.fee),instrument:fresh.instrument,accountId: fresh.accountId, type: fresh.type, quantity: toNum(fresh.quantity), unitPrice: toNum(fresh.unitPrice),
       date: fresh.date, notes: fresh.notes,
       realizedGain: fresh.realizedGain != null ? toNum(fresh.realizedGain) : null,
       gainTransactionId: fresh.gainTransactionId,
@@ -265,7 +276,7 @@ const updateOperation = async (req, res, next, prisma) => {
     const existing = await prisma.investmentOperation.findFirst({ where: { id: req.params.id, userId: req.userId } });
     if (!existing) return res.status(404).json({ error: 'Operación no encontrada' });
     const { type, quantity, unitPrice, date, notes, accountId } = req.body;
-    const data = {};
+    const data = costs(req.body);
     if (type != null) {
       if (!['BUY', 'SELL'].includes(type)) return res.status(400).json({ error: 'Tipo inválido (BUY/SELL)' });
       data.type = type;

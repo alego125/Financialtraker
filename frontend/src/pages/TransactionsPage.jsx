@@ -1,4 +1,5 @@
 import LoadingIndicator from '../components/ui/LoadingIndicator';
+import Quality from '../components/ui/Quality';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
 import { getCompleteResponse } from '../utils/pagination';
@@ -76,18 +77,10 @@ export default function TransactionsPage() {
       setPage(pg);
 
       if (hasFilters && reset) {
-        const allParams = buildParams(1);
-        allParams.set('limit', 500);
-        const { data: all } = await getCompleteResponse(api, `/transactions?${allParams}`, { signal: request?.signal });
+        params.set('scope','calculator');
+        const {data:{kpis:k}}=await api.get(`/dashboard/snapshot?${params}`,{signal:request?.signal});
         request?.check();
-        let incARS=0, expARS=0, incUSD=0, expUSD=0;
-        for (const tx of (all.data||[])) {
-          const amt = parseFloat(tx.amount||0);
-          const isUSD = tx.currency === 'USD';
-          if (tx.type==='INCOME') { isUSD ? (incUSD+=amt) : (incARS+=amt); }
-          else                    { isUSD ? (expUSD+=amt) : (expARS+=amt); }
-        }
-        setTotals({ incARS, expARS, incUSD, expUSD, count: all.pagination?.total||0 });
+        setTotals({...k,count:k.count+k.countUSD});
       } else if (reset) {
         setTotals(null);
       }
@@ -101,7 +94,7 @@ export default function TransactionsPage() {
     setError('');
     setLoading(true);
     setLoadingMore(false);
-    setPage(1);
+    setPage(1);setTxs([]);setTotals(null);
     setHasMore(false);
     fetchTxPage(1, true, request).finally(() => { if (request.current()) setLoading(false); });
     return () => requestScope.cancel();
@@ -152,6 +145,7 @@ export default function TransactionsPage() {
         <button onClick={() => setModal({ open:true, tx:null })} className="btn-primary gap-2 text-sm py-2 px-4"><Icon name="plus" size={17} /> Nueva transacción</button>
       </div>
 
+      <Quality edit={tx=>setModal({open:true,tx})} version={modal.open}/>
       {/* Filters */}
       <div className="card p-3 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2">
@@ -207,20 +201,18 @@ export default function TransactionsPage() {
 
       {/* Totales */}
       {totals && (
-        <section className="border border-[var(--summary-line)] bg-[var(--summary-bg)] p-3 text-[var(--summary-ink)] sm:p-4">
-          <h2 className="mb-3 text-base">Totales del filtro <span className="ml-1 text-xs text-[var(--summary-muted)]">({totals.count})</span></h2>
-          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[
-              ['Ingresos ARS', fmtARS(totals.incARS)],
-              ['Gastos ARS', fmtARS(totals.expARS)],
-              ['Balance ARS', fmtARS(totals.incARS - totals.expARS)],
-              ...((totals.incUSD > 0 || totals.expUSD > 0) ? [['Gastos USD', fmtUSD(totals.expUSD)]] : []),
-            ].map(([label, value]) => <div key={label} className="min-w-0">
-              <dt className="text-xs text-[var(--summary-muted)]">{label}</dt>
-              <dd className="text-sm font-semibold tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+        <div className="card p-3 border-accent/20 bg-accent/5">
+          <div className="text-xs font-display font-bold text-accent-light uppercase tracking-widest mb-2">
+            Totales — {totals.count} transacciones
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            {Object.entries({totalIncome:'Ingresos',totalExpense:'Gastos brutos',totalReimbursement:'Reembolsos',balance:'Balance'}).map(([k,label])=><div key={k} className="bg-surface3 rounded-xl p-2.5 text-center">
+              <div className="text-xs text-[var(--subtle)] mb-0.5">{label}</div>
+              <div className="font-mono font-bold text-sm">{fmtARS(totals[k])}</div>
+              <div className="font-mono text-xs">{fmtUSD(totals[k+'USD'])}</div>
             </div>)}
-          </dl>
-        </section>
+          </div>
+        </div>
       )}
 
       {loading ? (

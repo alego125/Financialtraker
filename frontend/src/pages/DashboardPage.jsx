@@ -1,4 +1,6 @@
 import LoadingIndicator from '../components/ui/LoadingIndicator';
+import Indicators from '../components/ui/Indicators';
+import {reportSnapshot} from '../utils/reportSnapshot';
 import DashboardPosition from '../components/charts/DashboardPosition';
 import useLiquidity from '../hooks/useLiquidity';
 import LiquidityPanel from '../components/charts/LiquidityPanel';
@@ -71,6 +73,7 @@ export default function DashboardPage() {
   const buildParams = useCallback(() => {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([k,v]) => { if(v) params.set(k,v); });
+    if(!filters.month&&!filters.year&&!filters.dateFrom&&!filters.dateTo)params.set('month',defaultFilters().month);
     return params;
   }, [filters]);
 
@@ -106,7 +109,7 @@ export default function DashboardPage() {
     setGenerating(false);
     setLoading(true);
     setLoadingMore(false);
-    setPage(1);
+    setPage(1); setDashData(null); setTxs([]);
     setHasMore(false);
     Promise.all([fetchDashboard(request), fetchTxPage(1, true, request)]).finally(() => { if (request.current()) setLoading(false); });
     return () => requestScope.cancel();
@@ -131,25 +134,21 @@ export default function DashboardPage() {
     if (!request?.current() || loading) return;
     setGenerating('pdf');
     try {
-      const params = buildParams();
-      params.set('page',1); params.set('limit',500); params.set('sortBy',sortBy); params.set('sortOrder',sortOrder);
-      const { data } = await getCompleteResponse(api, `/transactions?${params}`, { signal: request.signal });
-      request.check();
-      generatePDF({ kpis:dashData?.kpis, charts:dashData?.charts, transactions:data.data, filters });
+      const snapshot=await reportSnapshot(filters,dashData.kpis,request.signal);
+              request.check();
+              generatePDF(snapshot);
     } catch(err){ if (!isCanceled(err)) setError(err.response?.data?.error || err.message || 'Error al cargar'); }
     finally { if (request.current()) setGenerating(false); }
   };
 
-  const handleGenerateExcel = async() => {
+  const handleGenerateExcel = async(legacy=false) => {
     const request = requestRef.current;
     if (!request?.current() || loading) return;
     setGenerating('excel');
     try {
-      const params = buildParams();
-      params.set('page',1); params.set('limit',500); params.set('sortBy',sortBy); params.set('sortOrder',sortOrder);
-      const { data } = await getCompleteResponse(api, `/transactions?${params}`, { signal: request.signal });
-      request.check();
-      generateExcel({ transactions:data.data, filters, kpis:dashData?.kpis });
+      const snapshot=await reportSnapshot(filters,dashData.kpis,request.signal);
+              request.check();
+              generateExcel({...snapshot,legacy});
     } catch(err){ if (!isCanceled(err)) setError(err.response?.data?.error || err.message || 'Error al cargar'); }
     finally { if (request.current()) setGenerating(false); }
   };
@@ -170,9 +169,10 @@ export default function DashboardPage() {
           <button onClick={handleGeneratePDF} disabled={!!generating || loading} className="btn-secondary text-sm py-2 px-3">
             <Icon name="download" size={16} />{generating==='pdf'?'Generando...':'PDF'}
           </button>
-          <button onClick={handleGenerateExcel} disabled={!!generating || loading} className="btn-secondary text-sm py-2 px-3">
+          <button onClick={()=>handleGenerateExcel()} disabled={!!generating || loading} className="btn-secondary text-sm py-2 px-3">
             <Icon name="download" size={16} />{generating==='excel'?'Generando...':'CSV'}
           </button>
+          <button disabled={loading||!!generating} className="btn-secondary text-sm" onClick={()=>handleGenerateExcel(true)}>CSV histórico</button>
           <button onClick={()=>setExportPanel(true)} className="btn-secondary text-sm py-2 px-3 border-accent/40 text-accent-light hover:bg-accent/10"><Icon name="download" size={16} />Exportar datos</button>
           <button onClick={()=>setTxModal({open:true,tx:null})} className="btn-primary text-sm py-2 px-4"><Icon name="plus" size={16} />Nuevo movimiento</button>
         </div>
@@ -190,14 +190,15 @@ export default function DashboardPage() {
               <div className="dashboard-balance"><KpiCard label={accountTotals ? "Saldo de cuentas propias y compartidas" : "Flujo neto del período"} sub={formatCurrency(accountTotals?.usd ?? kpis.balanceUSD, 'USD')} value={formatCurrency(accountTotals?.ars ?? kpis.balance)} color="accent" icon="" /></div>
               <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)} color="income" icon="trend" trend={kpis.incomeVariation} />
               <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)} color="expense" icon="chart" trend={kpis.expenseVariation} />
-              <KpiCard label="Ahorro neto ARS" sub={formatCurrency(kpis.totalIncomeUSD - kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalIncome - kpis.totalExpense)} color="neutral" icon="target" />
+              <KpiCard label="Ahorro neto ARS" sub={formatCurrency(kpis.netSavingsUSD, 'USD')} value={formatCurrency(kpis.netSavings)} color="neutral" icon="target" />
             </section>
           )}
         </div>
         {kpis && <OverviewSpending categories={charts?.categoryExpense} />}
       </div>
 
-      {kpis && <OverviewCharts month={filters.month || defaultFilters().month} />}
+      {kpis && <Indicators filters={filters} report={dashData}/>}
+      {kpis && <OverviewCharts filters={filters} charts={charts} kpis={kpis} />}
 
       <LiquidityPanel liquidity={liquidity} />
 

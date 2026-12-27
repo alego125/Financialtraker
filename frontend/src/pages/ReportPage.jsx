@@ -70,7 +70,7 @@ function drawKpiGrid(doc, y, kpis, totalUSD) {
   };
 
   const net = kpis.net || 0;
-  const savePct = (kpis.income || 0) > 0 ? (((net / (kpis.income || 1)) * 100).toFixed(1) + '%') : '0.0%';
+  const savePct = kpis.savingsRate==null?'No calculable':kpis.savingsRate+'%';
   drawCard(MARGIN, y, 'INGRESOS ARS', fmtARS(kpis.income), fmtPct(kpis.variation?.income), pdfPalette.income);
   drawCard(MARGIN + cardW + 4, y, 'GASTOS ARS', fmtARS(kpis.expense), fmtPct(kpis.variation?.expense), pdfPalette.expense);
   drawCard(MARGIN + 2 * (cardW + 4), y, 'AHORRO NETO', fmtARS(net), 'Tasa: ' + savePct, net >= 0 ? pdfPalette.income : pdfPalette.expense);
@@ -252,11 +252,7 @@ function drawAccountsTable(doc, y, accounts, userName, range, generated) {
   return doc.lastAutoTable.finalY + 6;
 }
 
-function drawExchangeStatsRow(doc, y, exchanges) {
-  const totalUsdBought = exchanges.reduce((s, e) => s + (e.usdAmount || 0), 0);
-  const totalArsSpent  = exchanges.reduce((s, e) => s + (e.arsAmount || 0), 0);
-  const avgRate = totalUsdBought > 0 ? totalArsSpent / totalUsdBought : 0;
-
+function drawExchangeStatsRow(doc, y, stats) {
   const cardW = (W - 2 * MARGIN - 8) / 3;
   const cardH = 16;
   const drawCard = (x, label, value) => {
@@ -267,9 +263,9 @@ function drawExchangeStatsRow(doc, y, exchanges) {
     doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5); doc.setTextColor(...pdfPalette.text);
     doc.text(value, x + 3, y + 11);
   };
-  drawCard(MARGIN, 'USD COMPRADOS', fmtUSD(totalUsdBought));
-  drawCard(MARGIN + cardW + 4, 'ARS GASTADOS', fmtARS(totalArsSpent));
-  drawCard(MARGIN + 2 * (cardW + 4), 'PRECIO PROMEDIO', `$${avgRate.toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`);
+  drawCard(MARGIN, 'USD COMPRADOS', fmtUSD(stats.purchased));
+  drawCard(MARGIN + cardW + 4, 'USD VENDIDOS', fmtUSD(stats.sold));
+  drawCard(MARGIN + 2 * (cardW + 4), 'VARIACIÓN ARS',fmtARS(stats.netARS));
   return y + cardH + 6;
 }
 
@@ -277,7 +273,7 @@ function drawExchangesTable(doc, y, exchanges, userName, range, generated) {
   const startPageCount = doc.internal.getNumberOfPages();
   autoTable(doc, {
     startY: y,
-    head: [['Fecha', 'Cuenta', 'USD Comprados', 'ARS Gastados', 'Cotizacion']],
+    head: [['Fecha', 'Cuenta', 'USD (+ compra)', 'ARS (+ débito)', 'Cotizacion']],
     body: exchanges.map(e => [fmtDate(e.date), e.accountName || '-', fmtUSD(e.usdAmount), fmtARS(e.arsAmount), `$${Number(e.rate).toLocaleString('es-AR', { minimumFractionDigits: 0 })}`]),
     headStyles: TABLE_HEAD_STYLE,
     bodyStyles: TABLE_BODY_STYLE,
@@ -348,7 +344,7 @@ function drawPatrimonialSummary(doc, y, accounts, totalUSD, investments) {
 }
 
 // ── Orquestador: construye el documento completo y lo devuelve sin guardar ──
-function buildPdf({ kpis, totalUSD, catBreak, monthly, topExp, accounts, exchanges, investments, dateFrom, dateTo, userName }) {
+function buildPdf({ kpis, totalUSD, catBreak, monthly, topExp, accounts, exchanges, exchangeSummary, investments, dateFrom, dateTo, userName }) {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const range = `${fmtDate(dateFrom)} - ${fmtDate(dateTo)}`;
   const generated = fmtDate(new Date());
@@ -378,7 +374,7 @@ function buildPdf({ kpis, totalUSD, catBreak, monthly, topExp, accounts, exchang
 
   y = drawSectionLabel(doc, y, 'DOLARES EN EL PERIODO');
   if (exchanges.length > 0) {
-    y = drawExchangeStatsRow(doc, y, exchanges);
+    y = drawExchangeStatsRow(doc, y, exchangeSummary);
     y = drawExchangesTable(doc, y, exchanges, userName, range, generated);
   } else {
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...pdfPalette.muted);
@@ -443,7 +439,8 @@ export default function ReportPage() {
       const mine   = analysis.mine;
       const shared = analysis.shared || {};
       const kpis   = mine.kpis || {};
-      const totalUSD = (kpis.balanceUSD || 0) + (shared.totalBalanceUSD || 0);
+      const totalUSD=kpis.withSharedUSD;
+      const exchangeSummary=mine.exchangeSummary;
 
       const catBreak  = mine.categoryBreakdown || [];
       const monthly   = mine.monthlySeries || [];
@@ -452,7 +449,7 @@ export default function ReportPage() {
       const exchanges = mine.usdExchanges || [];
 
       const doc = buildPdf({
-        kpis, totalUSD, catBreak, monthly, topExp, accounts, exchanges, investments,
+        kpis, totalUSD, catBreak, monthly, topExp, accounts, exchanges, exchangeSummary, investments,
         dateFrom, dateTo, userName: user?.name || '',
       });
 

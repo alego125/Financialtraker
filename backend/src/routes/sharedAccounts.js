@@ -22,7 +22,7 @@ router.put('/:id', [
 ], update);
 router.delete('/:id', remove);
 router.post('/:id/exchange', [
-  body('usdAmount').isFloat({ gt:0 }).withMessage('Monto USD inválido'),
+  body('usdAmount').isFloat().custom(v=>Number(v)!==0).withMessage('Monto USD inválido'),
   body('rate').isFloat({ gt:0 }).withMessage('Precio de compra inválido'),
   body('date').optional().isISO8601(),
 ], exchange);

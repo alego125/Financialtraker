@@ -1,4 +1,5 @@
 import LoadingIndicator from '../components/ui/LoadingIndicator';
+import useYears from '../hooks/useYears';
 import { isCanceled } from '../utils/requestScope';
 import { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
@@ -21,6 +22,7 @@ const currentYear = () => String(new Date().getFullYear());
 const defaultFilters = () => ({ month: currentMonth() });
 
 export default function AnalysisPage() {
+  const yearOptions = useYears();
   const [partnerships, setPartnerships] = useState([]);
   const [source, setSource] = useState('mine'); // 'mine' | 'partner:<id>' | 'both:<id>'
   const [filters, setFilters] = useState(defaultFilters());
@@ -84,14 +86,14 @@ export default function AnalysisPage() {
   const monthOptions = [];
   {
     const now = new Date();
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < Math.max(24,(now.getFullYear()-Number(yearOptions.at(-1))+1)*12); i++) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       const label = d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
       monthOptions.push({ val, label });
     }
   }
-  const yearOptions = [2023, 2024, 2025, 2026].map(y => String(y));
+
 
   const setMonthFilter = (m) => {
     setFilters(f => ({ ...f, month: m, year: undefined, dateFrom: undefined, dateTo: undefined }));
@@ -130,7 +132,7 @@ export default function AnalysisPage() {
   }, [filters, stype, pid, selectedAccounts, selectedCats, currency]);
 
   useEffect(() => {
-    setLoading(true);
+    setLoading(true); setData(null);
     const controller = new AbortController();
     let active = true;
     setError('');
@@ -266,11 +268,13 @@ export default function AnalysisPage() {
             </div>
             {balanceScope && <p className="col-span-full text-xs">{balanceScope}</p>}
           </section>
+          <KpiCard label="Balance operativo ARS" value={formatCurrency(kpis.net)} color={kpis.net >= 0 ? 'income' : 'expense'} icon="◈" />
+          <KpiCard label="Balance operativo USD" value={formatCurrency(kpis.netUSD, 'USD')} color={kpis.netUSD >= 0 ? 'income' : 'expense'} icon="◈" />
           <KpiCard label="Ingresos" value={formatCurrency(kpis.income)} color="income" icon="↑" trend={kpis.variation?.income} />
           <KpiCard label="Ingresos USD" value={formatCurrency(kpis.incomeUSD, 'USD')} color="income" icon="↑" trend={kpis.variation?.incomeUSD} />
           <KpiCard label="Gastos ARS" value={formatCurrency(kpis.expense)} color="expense" icon="↓" trend={kpis.variation?.expense} />
           <KpiCard label="Gastos USD" value={formatCurrency(kpis.expenseUSD, 'USD')} color="expense" icon="↓" trend={kpis.variation?.expenseUSD} />
-          <KpiCard label="Neto" value={formatCurrency(kpis.net)} color={kpis.net >= 0 ? 'income' : 'expense'} icon="" />
+          <KpiCard label="Gastos netos ARS" value={formatCurrency(kpis.netExpense)} color={kpis.net >= 0 ? 'income' : 'expense'} icon="" />
           <KpiCard label="Deuda Tarjetas" value={formatCurrency(kpis.creditDebt)} color={kpis.creditDebt > 0 ? 'expense' : 'neutral'} icon="" />
         </div>
       )}

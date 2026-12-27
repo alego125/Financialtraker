@@ -5,7 +5,7 @@ import { isCanceled } from '../utils/requestScope';
 import { getCompleteResponse } from '../utils/pagination';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../services/api';
-import { formatDate } from '../utils/format';
+import { formatDate, formatCurrency } from '../utils/format';
 import Modal from '../components/ui/Modal';
 import TransactionModal from '../components/ui/TransactionModal';
 import { downloadCsv } from '../utils/csv';
@@ -20,7 +20,7 @@ const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${St
 const ACCOUNT_TYPES = [
   { value:'REGULAR',    label:' Cuenta Bancaria', desc:'Ingresos, gastos y transferencias' },
   { value:'INVESTMENT', label:' Inversión',        desc:'Ingresos, compras y transferencias' },
-  { value:'CREDIT',     label:' Tarjeta Crédito',  desc:'Solo gastos, se paga con transferencia' },
+  { value:'CREDIT',     label:' Tarjeta Crédito',  desc:'Ingresos y gastos. Pagos por transferencia' },
 ];
 const fmtARS = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS'}).format(v||0);
 const fmtUSD = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'USD'}).format(v||0);
@@ -202,7 +202,7 @@ function AccountModal({ open, onClose, onSaved, account, isSharedAccount, partne
 
 // ── Exchange Modal (personal + shared) ───────────────────────────────────────
 function ExchangeModal({ open, onClose, onSaved, account, isShared }) {
-  const df = { usdAmount:'', rate:'', date:localToday(), comment:'' };
+  const df = { direction:'buy',usdAmount:'', rate:'', date:localToday(), comment:'' };
   const [form, setForm]       = useState(df);
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
@@ -220,7 +220,7 @@ function ExchangeModal({ open, onClose, onSaved, account, isShared }) {
       const endpoint = isShared
         ? `/shared-accounts/${account.id}/exchange`
         : `/accounts/${account.id}/exchange`;
-      await api.post(endpoint, { usdAmount: usd, rate, date: form.date, comment: form.comment || undefined });
+      await api.post(endpoint, { usdAmount: form.direction==='sell'?-usd:usd, rate, date: form.date, comment: form.comment || undefined });
       onSaved(); onClose();
     } catch(err) { setError(err.response?.data?.error || 'Error'); }
     finally { setLoading(false); }
@@ -228,12 +228,13 @@ function ExchangeModal({ open, onClose, onSaved, account, isShared }) {
   if (!account) return null;
 
   return (
-    <Modal open={open} onClose={onClose} title={`Comprar USD — ${account.name}`} size="sm">
+    <Modal open={open} onClose={onClose} title={`Comprar o vender USD — ${account.name}`} size="sm">
       {error && <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-2.5 text-sm mb-4">{error}</div>}
       <form onSubmit={handleSubmit} className="space-y-4">
+        <label>Operación<select className="input" value={form.direction} onChange={e=>setForm({...form,direction:e.target.value})}><option value="buy">Comprar USD</option><option value="sell">Vender USD</option></select></label>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="label">USD a comprar</label>
+            <label className="label">USD</label>
             <input type="number" step="0.01" min="0.01" className="input" placeholder="100"
               value={form.usdAmount} onChange={e => setForm(p => ({ ...p, usdAmount: e.target.value }))} required />
           </div>
@@ -245,7 +246,7 @@ function ExchangeModal({ open, onClose, onSaved, account, isShared }) {
         </div>
         {arsTotal > 0 && (
           <div className="bg-surface3 rounded-xl p-3 text-center">
-            <div className="text-xs text-[var(--subtle)] mb-1">Total ARS a debitar</div>
+            <div className="text-xs text-[var(--subtle)] mb-1">{form.direction==='sell'?'ARS a acreditar':'ARS a debitar'}</div>
             <div className="text-lg font-mono font-bold text-expense">{fmtARS(arsTotal)}</div>
           </div>
         )}
@@ -262,7 +263,7 @@ function ExchangeModal({ open, onClose, onSaved, account, isShared }) {
         <div className="flex gap-3 pt-2">
           <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
           <button type="submit" disabled={loading} className="btn-primary flex-1">
-            {loading ? 'Comprando...' : 'Confirmar'}
+            {loading ? 'Convirtiendo...' : 'Confirmar'}
           </button>
         </div>
       </form>
