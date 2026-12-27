@@ -101,12 +101,9 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
     ? `personal::${form.accountId}`
     : form.sharedAccountId ? `shared::${form.sharedAccountId}` : '';
 
-  // Filter accounts based on type
-  const availableAccounts = accounts.filter(a => {
-    if (form.type === 'INCOME')  return form.isReimbursement||a.accountType !== 'CREDIT'; // inversiones SÍ aceptan ingresos (intereses/ganancias)
-    if (form.type === 'EXPENSE') return true;
-    return true;
-  });
+  const selectedAccount = form.accountId
+    ? accounts.find(a => a.id === form.accountId)
+    : sharedAccounts.find(a => a.id === form.sharedAccountId);
 
   const formatBalance = (a) => {
     if (form.currency === 'USD') return `U$D ${parseFloat(a.currentBalanceUSD || 0).toLocaleString('es-AR', { minimumFractionDigits: 2 })}`;
@@ -216,9 +213,9 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
           <label className="label">Cuenta</label>
           <select className="input" value={accountSelectValue} onChange={handleAccountSelect} required>
             <option value="">Seleccionar cuenta...</option>
-            {availableAccounts.length > 0 && (
+            {accounts.length > 0 && (
               <optgroup label="Mis cuentas">
-                {availableAccounts.map(a => (
+                {accounts.map(a => (
                   <option key={a.id} value={`personal::${a.id}`}>
                     {a.name}{typeLabel[a.accountType] || ''} — {formatBalance(a)}
                   </option>
@@ -235,7 +232,14 @@ export default function TransactionModal({ open, onClose, onSaved, transaction }
               </optgroup>
             )}
           </select>
-          {availableAccounts.length === 0 && sharedAccounts.length === 0 && (
+          {selectedAccount?.accountType === 'CREDIT' && form.type === 'INCOME' && (
+            <p className="text-xs text-[var(--subtle)] mt-1.5">
+              {form.isReimbursement
+                ? 'Vinculá el reembolso con un gasto de esta tarjeta.'
+                : 'El ingreso reduce la deuda o deja saldo a favor. Si pagaste la tarjeta desde otra cuenta, usá Pagar Tarjeta.'}
+            </p>
+          )}
+          {accounts.length === 0 && sharedAccounts.length === 0 && (
             <p className="text-xs text-[var(--subtle)] mt-1.5">No tenés cuentas. Creá una en <strong className="text-[var(--text2)]">Cuentas</strong>.</p>
           )}
         </div>

@@ -16,7 +16,7 @@
 
 La tasa del año se obtiene sobre los importes del año. La tasa media descriptiva usa solo meses completos calculables. Las tasas negativas se conservan. La alerta de base pequeña se activa si el ingreso positivo es inferior al 1 % del gasto bruto. Es un umbral de presentación.
 
-El flujo de los movimientos registrados incluye recuperaciones de capital. En el flujo efectivo de Planificación se excluyen las compras y reintegros a crédito y se deducen los pagos de tarjeta realizados. La compra se reconoce por su total financiado en la fecha de compra. Los pagos son transferencias. La deuda surge del libro de cuentas, nunca de sumar otra vez las cuotas pendientes.
+El flujo de los movimientos registrados incluye recuperaciones de capital. En el flujo efectivo de Planificación se excluyen las compras, los ingresos y los reintegros en tarjetas de crédito y se deducen los pagos de tarjeta realizados. La compra se reconoce por su total financiado en la fecha de compra. Los pagos son transferencias. La deuda surge del libro de cuentas, nunca de sumar otra vez las cuotas pendientes.
 
 ## Promedios y precisión
 

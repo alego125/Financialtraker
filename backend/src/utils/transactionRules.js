@@ -24,8 +24,8 @@ async function validateAccounts(prisma, userId, state, previous = null) {
   if (!account) return previous&&(previous.accountId||previous.sharedAccountId)?{error:'Cuenta requerida'}:null;
   if(state.plan&&account.accountType!=='CREDIT')return {error:'Las cuotas requieren tarjeta de crédito'};
   if(state.paymentType && state.confirm!==true && (account.accountType==='CREDIT')!==(state.paymentType==='CREDITO'))return {error:'Revisá el medio de pago de la cuenta',code:'REVIEW'};
-  if (account.accountType === 'CREDIT' && state.type === 'INCOME') {
-    if (state.isReimbursement!==true||!state.originalId||typeof state.originalId!=='string')return {error:'En tarjeta vinculá el reintegro con el consumo original'};
+  if (account.accountType === 'CREDIT' && state.type === 'INCOME' && state.isReimbursement === true) {
+    if (!state.originalId||typeof state.originalId!=='string')return {error:'En tarjeta vinculá el reintegro con el consumo original'};
     const source=await prisma.transaction.findFirst({where:{userId,id:state.originalId,type:'EXPENSE',transferId:null,accountId:state.accountId||null,sharedAccountId:state.sharedAccountId||null}});
     if(!source)return {error:'El reintegro debe corresponder a esta tarjeta'};
   }

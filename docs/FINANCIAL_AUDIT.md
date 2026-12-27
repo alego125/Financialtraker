@@ -24,7 +24,8 @@ Consultar [fórmulas anteriores y nuevas](FINANCIAL_FORMULAS.md), [arquitectura 
 ## Evidencia de ejecución
 
 - Prisma validó el esquema. La diferencia entre esquema y base migrada fue vacía. Dos migraciones aditivas aplicadas en pruebas. En una segunda base se verificó la igualdad de los campos originales de una fila del 29 de febrero antes y después de los SQL y tras revertir la transacción.
-- Node ejecutó 83 pruebas unitarias y 28 de integración, todas aprobadas, sin omisiones. Incluyen aislamiento, concurrencia, reversión ante fallos, edición, eliminación, pagos, ventas, conversiones y permisos. Con 511 egresos de 0,01 se recuperaron 511 filas, resultado −5,11 y gasto agrupado 5,11.
+- Node ejecutó 83 pruebas unitarias y 29 de integración, todas aprobadas, sin omisiones. Incluyen aislamiento, concurrencia, reversión ante fallos, edición, eliminación, pagos, ventas, conversiones y permisos. Con 511 egresos de 0,01 se recuperaron 511 filas, resultado −5,11 y gasto agrupado 5,11.
+- Ingreso en tarjeta de crédito. Un gasto de 40 y un ingreso de 25 dejaron una deuda de 15. Editar el ingreso a 50 dejó 10 a favor. Eliminarlo restauró la deuda de 40. El ingreso en tarjeta no incrementó la caja efectiva.
 - Vite compiló el frontend. Chromium en es-AR y zona de Buenos Aires recorrió Resumen, Análisis, Transacciones, Planificación y Calculadora a 390 y 1366 píxeles, con tema claro y oscuro respectivamente. Sin desborde horizontal ni errores capturados. Se abrió la revisión de calidad y se compararon escenarios.
 - Caso sintético de exportación en escritorio con ingreso 1.550, gasto 150 y reintegro 60. El detalle CSV suma 1.460 y el resumen arroja gasto neto 90. Resumen y PDF muestran 1.460. El CSV de indicadores y el PDF muestran 94,19 % y tasa USD no calculable. La prueba comprueba presencia de valores en el PDF, no todas sus celdas.
 - Fuera del repositorio se reprodujeron los agregados de referencia en el motor y las doce combinaciones de proyección de las dos fechas, con tolerancia de 0,50 USD. Los datos privados no forman parte de los archivos de prueba.
@@ -77,7 +78,7 @@ Verificado se refiere a la evidencia indicada. Implementado identifica código o
 | 8 | Objetivos completos | Parcialmente implementado | Pendiente distribución de capital entre planes |
 | 9 | Conservación histórica | Verificado | Ensayo local sobre registro previo, sin inspección de datos reales |
 | 10 | Compilación | Verificado | Vite y validación Prisma |
-| 11 | Pruebas automatizadas | Verificado | 111 pruebas y recorrido Chromium |
+| 11 | Pruebas automatizadas | Verificado | 112 pruebas y recorrido Chromium |
 | 12 | Identidad y funcionalidad | Parcialmente implementado | Dos anchos y cinco pantallas. Pendientes otros navegadores |
 | 13 | Documentación | Implementado | Guías enlazadas e inventario |
 

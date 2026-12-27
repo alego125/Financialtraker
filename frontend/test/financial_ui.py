@@ -60,6 +60,20 @@ with sync_playwright() as pw:
     page.wait_for_timeout(300)
     page.get_by_text('advertencias pendientes').wait_for()
     assert page.evaluate('document.documentElement.scrollWidth')<=w
+ card = post('accounts',dict(name='Tarjeta de prueba',accountType='CREDIT'))
+ page.goto('/transactions')
+ page.get_by_role('button',name='+ Nueva',exact=True).click()
+ page.get_by_role('button',name='↑ Ingreso',exact=True).click()
+ page.locator('input[placeholder="0.00"]').first.fill('75')
+ category = next(k['id'] for k in cats if k['type']=='INCOME')
+ page.locator(f'select:has(option[value="{category}"])').last.select_option(category)
+ page.locator('select:has(option[value="personal::'+card['id']+'"])').last.select_option('personal::'+card['id'])
+ page.get_by_text('El ingreso reduce la deuda',exact=False).wait_for()
+ with page.expect_response(lambda r:r.url.endswith('/api/transactions') and r.request.method=='POST') as saved:
+  page.get_by_role('button',name='Crear',exact=True).click()
+ assert saved.value.status==201, saved.value.text()[:150]
+ tx=saved.value.json()
+ assert tx['accountId']==card['id'] and tx['type']=='INCOME' and not tx['isReimbursement']
  b.close()
  assert not errors,errors
  for mask in ['*movimientos*.csv','*resumen*.csv','*.pdf']:

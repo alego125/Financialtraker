@@ -370,3 +370,24 @@ test('PostgreSQL: card refund requires same card, reduces debt and is not cash r
  assert.equal((await health(prisma,user.id,{month:'2020-09'})).position.ARS.effective,0);
  await call(transactions.remove,{},result.body.id);
 });
+
+test('PostgreSQL: card income pays down debt or leaves credit without creating cash', async () => {
+  const card = await prisma.account.create({data:{userId:user.id,name:randomUUID(),accountType:'CREDIT'}});
+  const income = await prisma.category.create({data:{name:randomUUID(),type:'INCOME',userId:user.id}});
+  const purchase = await call(transactions.create,{...expense(card.id,40),date:'2021-06-01',paymentType:'CREDITO'});
+  assert.equal(purchase.statusCode,201);
+  const body = {accountId:card.id,type:'INCOME',categoryId:income.id,amount:25,date:'2021-06-02',currency:'ARS'};
+  assert.equal((await call(transactions.create,{...body,isReimbursement:true})).statusCode,400);
+  const credit = await call(transactions.create,body);
+  assert.equal(credit.statusCode,201);
+  assert.equal((await balances(card.id)).currentBalance,-15);
+  const query = {month:'2021-06',accountId:card.id};
+  const {kpis} = await snapshot(prisma,user.id,query);
+  assert.equal(kpis.totalIncome,25);
+  assert.equal(kpis.balance,-15);
+  assert.equal((await health(prisma,user.id,query)).position.ARS.effective,0);
+  assert.equal((await call(transactions.update,{amount:50},credit.body.id)).statusCode,200);
+  assert.equal((await balances(card.id)).currentBalance,10);
+  await call(transactions.remove,{},credit.body.id);
+  assert.equal((await balances(card.id)).currentBalance,-40);
+});
