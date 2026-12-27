@@ -1,3 +1,4 @@
+import PeriodButtons from '../components/ui/PeriodButtons';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import TransactionLedger from '../components/ui/TransactionLedger';
 import Icon from '../components/ui/Icon';
@@ -202,13 +203,7 @@ export default function PartnerViewPage() {
       {/* Filtros globales */}
       <div className="space-y-2">
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="partner-period-switch" role="group" aria-label="Período">
-            {[['month', 'Mes', 'calendar'], ['year', 'Año', 'layers'], ['range', 'Rango', 'transactions']].map(([value, label, icon]) => (
-              <button key={value} type="button" aria-pressed={filterMode === value} onClick={() => handleModeChange(value)}>
-                <Icon name={icon} size={16} /> {label}
-              </button>
-            ))}
-          </div>
+          <PeriodButtons value={filterMode} onChange={handleModeChange} />
 
           {filterMode === 'month' && (
             <select className="input text-xs py-2 max-w-[200px]" aria-label="Mes" value={filters.month || currentMonth()}

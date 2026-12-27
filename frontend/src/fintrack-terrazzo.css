@@ -365,7 +365,7 @@
   border-radius: 0;
 }
 
-:is(.account-view-switch, .partner-period-switch) {
+:is(.account-view-switch, .period-switch) {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
@@ -374,7 +374,7 @@
   background: var(--surface2);
 }
 
-:is(.account-view-switch, .partner-period-switch) button {
+:is(.account-view-switch, .period-switch) button {
   position: relative;
   display: flex;
   align-items: center;
@@ -388,24 +388,24 @@
   transition: background-color .15s, color .15s;
 }
 
-:is(.account-view-switch, .partner-period-switch) button + button {
+:is(.account-view-switch, .period-switch) button + button {
   border-inline-start: 1px solid var(--text);
 }
 
-:is(.account-view-switch, .partner-period-switch) button svg {
+:is(.account-view-switch, .period-switch) button svg {
   flex: none;
 }
 
-:is(.account-view-switch, .partner-period-switch) button:hover {
+:is(.account-view-switch, .period-switch) button:hover {
   background: var(--accent-pale);
 }
 
-:is(.account-view-switch, .partner-period-switch) button[aria-pressed="true"] {
+:is(.account-view-switch, .period-switch) button[aria-pressed="true"] {
   background: var(--primary);
   color: var(--on-primary);
 }
 
-:is(.account-view-switch, .partner-period-switch) button:focus-visible {
+:is(.account-view-switch, .period-switch) button:focus-visible {
   z-index: 1;
 }
 

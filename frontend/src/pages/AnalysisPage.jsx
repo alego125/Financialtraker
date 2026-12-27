@@ -1,3 +1,4 @@
+import PeriodButtons from '../components/ui/PeriodButtons';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import useYears from '../hooks/useYears';
 import { isCanceled } from '../utils/requestScope';
@@ -197,14 +198,7 @@ export default function AnalysisPage() {
       )}
 
       <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex gap-1 bg-surface3 p-1 rounded-xl border border-[var(--border)]">
-          {[['month', 'Mes'], ['year', 'Año'], ['range', 'Rango']].map(([v, l]) => (
-            <button key={v} onClick={() => handleModeChange(v)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold transition-all ${mode === v ? 'bg-accent text-[var(--on-primary)]' : 'text-[var(--muted)] hover:text-[var(--text)]'}`}>
-              {l}
-            </button>
-          ))}
-        </div>
+        <PeriodButtons value={mode} onChange={handleModeChange} />
 
         {mode === 'month' && (
           <select className="input max-w-xs text-xs py-2"

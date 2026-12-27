@@ -1,3 +1,4 @@
+import PeriodButtons from '../components/ui/PeriodButtons';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import TransactionLedger from '../components/ui/TransactionLedger';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
@@ -234,12 +235,7 @@ export default function SharedDashboardPage() {
       {/* Period filters */}
       <div className="space-y-2">
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex gap-1 bg-surface3 p-1 rounded-xl border border-[var(--border)]">
-            {[['month','📅 Mes'],['year','📆 Año'],['range','🗓️ Rango']].map(([v,l])=>(
-              <button key={v} onClick={()=>handleModeChange(v)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold transition-all ${filterMode===v?'bg-accent text-[var(--on-primary)]':'text-[var(--muted)] hover:text-[var(--text)]'}`}>{l}</button>
-            ))}
-          </div>
+          <PeriodButtons value={filterMode} onChange={handleModeChange} />
 
           {filterMode==='month' && (
             <select className="input text-xs py-2 max-w-[200px]"

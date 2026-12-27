@@ -1,3 +1,4 @@
+import PeriodButtons from './PeriodButtons';
 import AccountMultiSelect from './AccountMultiSelect';
 import CategoryMultiSelect from './CategoryMultiSelect';
 import useYears from '../../hooks/useYears';
@@ -16,7 +17,7 @@ export default function DashboardFilters({ filters, onChange, showAccountFilter 
   const [accounts, setAccounts]     = useState([]);
   const [sharedAccounts, setShared] = useState([]);
   const [open, setOpen]             = useState(false);
-  const [mode, setMode]             = useState('month'); // 'month' | 'year' | 'range'
+  const mode = filters.year ? 'year' : filters.month ? 'month' : 'range';
 
   useEffect(() => {
     api.get('/categories').then(r => setCategories(r.data)).catch(() => {});
@@ -30,20 +31,16 @@ export default function DashboardFilters({ filters, onChange, showAccountFilter 
 
   const setMonthFilter = (m) => {
     onChange({ ...filters, month: m, year: undefined, dateFrom: undefined, dateTo: undefined });
-    setMode('month');
   };
   const setYearFilter = (y) => {
     onChange({ ...filters, year: y, month: undefined, dateFrom: undefined, dateTo: undefined });
-    setMode('year');
   };
   const setRangeFilter = (key, val) => {
     onChange({ ...filters, [key]: val, month: undefined, year: undefined });
-    setMode('range');
   };
 
   // Al cambiar de tab a 'year', aplicar filtro anual de inmediato
   const handleModeChange = (v) => {
-    setMode(v);
     if (v === 'year') {
       const y = filters.year || currentYear();
       onChange({ ...filters, year: y, month: undefined, dateFrom: undefined, dateTo: undefined });
@@ -57,7 +54,6 @@ export default function DashboardFilters({ filters, onChange, showAccountFilter 
 
   const clearFilters = () => {
     onChange({ month: currentMonth() });
-    setMode('month');
     setOpen(false);
   };
 
@@ -76,14 +72,7 @@ export default function DashboardFilters({ filters, onChange, showAccountFilter 
   return (
     <div className="dashboard-filter-panel space-y-2">
       <div className="flex items-center gap-2 flex-wrap">
-        <div className="flex gap-1 bg-surface3 p-1 rounded-xl border border-[var(--border)]">
-          {[['month','Mes'],['year','Año'],['range','Rango']].map(([v,l]) => (
-            <button key={v} onClick={() => handleModeChange(v)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold transition-all ${mode===v ? 'bg-accent text-[var(--on-primary)]' : 'text-[var(--muted)] hover:text-[var(--text)]'}`}>
-              {l}
-            </button>
-          ))}
-        </div>
+        <PeriodButtons value={mode} onChange={handleModeChange} />
 
         {mode === 'month' && (
           <select className="input max-w-xs text-xs py-2"
