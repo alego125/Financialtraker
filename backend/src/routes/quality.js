@@ -43,9 +43,6 @@ router.get('/', async (req, res, next) => {
     const alerts = warnings(transactions)
       .map((a) => ({ ...a, key: JSON.stringify([a.id, a.reason, a.other]) }))
       .filter((a) => !decisions.get(a.key) || decisions.get(a.key) === 'Reabrir');
-    if (req.query.summary === '1') {
-      return res.json({ duplicates: alerts.filter(a => a.reason.includes('duplicado')).length });
-    }
     const plans = transactions.filter((t) => t.meta?.plan).map((t) => ({ id: t.id, ...schedule(t) }));
     res.json({ transactions, alerts, history, plans });
   } catch (e) {

@@ -9,7 +9,6 @@
   },
   "dependencies": {
     "@emailjs/browser": "^4.3.3",
-    "@tesseract.js-data/spa": "^1.0.0",
     "axios": "^1.6.7",
     "date-fns": "^3.3.1",
     "decimal.js-light": "^2.5.1",
@@ -18,8 +17,7 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-router-dom": "^7.18.4",
-    "recharts": "^2.12.2",
-    "tesseract.js": "^6.0.1"
+    "recharts": "^2.12.2"
   },
   "devDependencies": {
     "@types/react": "^18.2.64",

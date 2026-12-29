@@ -1,4 +1,3 @@
-import {useDaily} from '../layout/daily';
 import { useId } from 'react';
 import { formatCurrency, formatDate } from '../../utils/format';
 import RowActions from './RowActions';
@@ -7,15 +6,8 @@ const paymentLabels = { EFECTIVO: 'Efectivo', DEBITO: 'Débito', CREDITO: 'Créd
 const sortable = { date: 'Fecha', type: 'Tipo', amount: 'Monto' };
 
 function TransactionActions({ transaction, onEdit, onDelete }) {
-  const shortcuts=useDaily();
-  const repeat=shortcuts&&!transaction.transferId&&!transaction.isReimbursement&&!transaction.investmentOperationId;
   return <RowActions name="transaction-ledger-actions" actions={[
     { label: 'Editar movimiento', icon: 'edit', action: () => onEdit(transaction) },
-    ...(repeat ? [
-      {label:'Duplicar',icon:'copy',action:()=>shortcuts.action('copy',transaction)},
-      {label:'Guardar favorito',icon:'plus',action:()=>shortcuts.favorite(transaction)},
-      {label:'Recordar cada mes',icon:'calendar',action:()=>shortcuts.favorite(transaction,+transaction.date.slice(8,10))},
-    ]:[]),
     { label: 'Eliminar movimiento', icon: 'trash', danger: true, action: () => onDelete(transaction) },
   ]} />;
 }

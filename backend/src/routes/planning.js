@@ -19,13 +19,6 @@ const validDate = value => {
   return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value;
 };
 
-router.get('/daily', async (req,res,next) => {
-  try {
-    res.json(await prisma.$transaction(tx => require('../utils/daily').daily(tx,req.userId),
-      {isolationLevel:'RepeatableRead',timeout:20000}));
-  } catch(error) { next(error); }
-});
-
 router.get('/', async (req, res, next) => {
   try {
     const plan = await prisma.financialPlan.findUnique({ where: { userId: req.userId } });
@@ -51,7 +44,7 @@ router.put('/', async (req, res, next) => {
       }
       keys.add(key);
     }
-    const goalIds = new Set(), links = new Set();
+    const goalIds = new Set();
     for (const goal of goals) {
       if (!goal || !idPattern.test(goal.id) || goalIds.has(goal.id) || typeof goal.name !== 'string'
         || !goal.name.trim() || goal.name.trim().length > 80 || !money(goal.target)
@@ -59,19 +52,13 @@ router.put('/', async (req, res, next) => {
         || !money(goal.saved, true) || !validDate(goal.due)) {
         return res.status(422).json({ error: 'Revisá el nombre, importe y fecha de las metas' });
       }
-      if (goal.accountId != null) {
-        const key = goal.accountId + ':' + (goal.currency || 'ARS');
-        if (typeof goal.accountId !== 'string' || !idPattern.test(goal.accountId) || links.has(key))
-          return res.status(422).json({ error: 'Usá una sola meta por cuenta y moneda.' });
-        links.add(key);
-      }
       goalIds.add(goal.id);
     }
 
     const updates = {
       budgets: budgets.map(({ categoryId, month, limit }) => ({ categoryId, month, limit })),
-      goals: goals.map(({ id, name, target, saved, due, currency, accountId }) => ({
-        id, name: name.trim(), target, saved, due, ...(currency ? { currency } : {}), ...(accountId ? { accountId } : {}),
+      goals: goals.map(({ id, name, target, saved, due, currency }) => ({
+        id, name: name.trim(), target, saved, due, ...(currency ? { currency } : {}),
       })),
       exchangeRate,
     };
@@ -86,11 +73,6 @@ router.put('/', async (req, res, next) => {
         const value = key === 'exchangeRate' ? current[key]?.toString() ?? null : current[key];
         if (!same(value, previous[key])) return null;
         changed[key] = updates[key];
-      }
-      if (changed.goals) {
-        const ids = [...new Set(changed.goals.map(g=>g.accountId).filter(Boolean))];
-        if (ids.length && await tx.account.count({where:{id:{in:ids},userId:req.userId,accountType:'REGULAR'}})!==ids.length)
-          throw Object.assign(new Error('Revisá las cuentas vinculadas a tus metas.'),{status:422});
       }
       if (changed.budgets) {
         const oldIds = new Set(current.budgets.map(item => item.categoryId));

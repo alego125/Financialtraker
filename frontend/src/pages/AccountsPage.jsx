@@ -1,4 +1,3 @@
-import {useLocation, useNavigate as useDailyNavigate} from 'react-router-dom';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
@@ -847,13 +846,12 @@ function AccountsBalancesTable({ accounts, sharedAccounts, onOpen }) {
       ))}
     </dl>
 
-    {Object.entries({REGULAR:'Dinero disponible',CREDIT:'Tarjetas de crédito',INVESTMENT:'Inversiones',shared:'Compartidas'}).map(([kind,title])=>{
-      const group=rows.filter(r=>r.isShared?kind==='shared':kind===r.account.accountType);
-      if(!group.length)return null;
-      const subtotal=sumAccountBalances(group.map(r=>r.account));
-      return <details open className="card" key={kind}>
-      <summary className="cursor-pointer p-4 font-semibold">{title} ({group.length}) <span className="block text-sm text-muted">{fmtARS(subtotal.ars)} · {fmtUSD(subtotal.usd)}</span></summary>
-      <table aria-label={title} className="w-full table-fixed text-xs sm:text-sm">
+    <section className="card" aria-labelledby="account-balances-title">
+      <div className="flex items-baseline justify-between gap-3 px-3 sm:px-5 py-4">
+        <h2 id="account-balances-title" className="text-lg sm:text-xl">Todas las cuentas</h2>
+        <span className="text-xs text-[var(--muted)]">{rows.length} {rows.length === 1 ? 'cuenta' : 'cuentas'}</span>
+      </div>
+      <table aria-labelledby="account-balances-title" className="w-full table-fixed text-xs sm:text-sm">
         <thead>
           <tr>
             <th scope="col" className="w-[38%] sm:w-[40%] p-2 sm:px-5 text-left">Cuenta</th>
@@ -863,7 +861,7 @@ function AccountsBalancesTable({ accounts, sharedAccounts, onOpen }) {
           </tr>
         </thead>
         <tbody>
-          {group.map(({ account, isShared }) => {
+          {rows.map(({ account, isShared }) => {
             const owner = isShared ? 'Compartida' : 'Propia';
             const accountType = accountTypes[account.accountType] ?? accountTypes.REGULAR;
             return <tr key={account.id}>
@@ -889,7 +887,7 @@ function AccountsBalancesTable({ accounts, sharedAccounts, onOpen }) {
           })}
         </tbody>
       </table>
-    </details>})}
+    </section>
   </div>;
 }
 
@@ -1259,19 +1257,6 @@ export default function AccountsPage() {
 
   useEffect(() => { fetchAll(); }, [fetchAll]);
 
-  const location=useLocation(), navigateQuick=useDailyNavigate();
-  const [choose,pick]=useState('');
-  const available=[...accounts.map(account=>({account,isShared:false})),...sharedAccounts.map(account=>({account,isShared:true}))];
-  useEffect(()=>{
-    if(loading)return;
-    const params=new URLSearchParams(location.search),action=params.get('action');
-    if(params.get('tab')==='transfers'||action==='transfer')setActiveTab('transfers');
-    else setActiveTab('accounts');
-    if(action==='transfer')setTransferModal({open:true,initialFromId:'',reopenAccount:null});
-    if(['exchange','pay'].includes(action))pick(action);
-    if(params.get('open'))setDetail(available.find(r=>r.account.id===params.get('open'))||null);
-    if(action||params.get('open'))navigateQuick(action==='transfer'?'/accounts?tab=transfers':'/accounts',{replace:true});
-  },[location.key,loading]);
   const handleDelete = async (id, isShared) => {
     setDeleteError('');
     if (!confirm('¿Eliminar esta cuenta?')) return;
@@ -1298,7 +1283,7 @@ export default function AccountsPage() {
           ['accounts', 'Cuentas', 'wallet'],
           ['transfers', 'Movimientos', 'transactions'],
         ].map(([value, label, icon]) => (
-          <button key={value} type="button" aria-pressed={activeTab === value} onClick={() => navigateQuick(value==='accounts'?'/accounts':'/accounts?tab=transfers')}>
+          <button key={value} type="button" aria-pressed={activeTab === value} onClick={() => setActiveTab(value)}>
             <Icon name={icon} size={17} />
             {label}
           </button>
@@ -1366,10 +1351,6 @@ export default function AccountsPage() {
         />
       )}
 
-      {choose&&<Modal open title={choose==='pay'?'Elegí una tarjeta':'Elegí la cuenta para cambiar dólares'} onClose={()=>pick('')}>
-      {available.filter(r=>(r.account.accountType==='CREDIT')===(choose==='pay')).map(r=><button key={r.account.id} className="daily-line" onClick={()=>{if(choose==='pay')setPayCreditTarget(r);else setExchangeTarget(r);pick('')}}>{r.account.name}{r.isShared?' · Compartida':''}</button>)}
-      {!available.some(r=>(r.account.accountType==='CREDIT')===(choose==='pay'))&&<p>Primero creá una cuenta compatible.</p>}
-      </Modal>}
       {/* Modals */}
       <AccountModal
         open={modal.open}

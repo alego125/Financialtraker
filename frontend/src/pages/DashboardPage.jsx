@@ -1,6 +1,3 @@
-import {useDaily} from '../components/layout/daily';
-import DailySummary from '../components/ui/DailySummary';
-import {Link} from 'react-router-dom';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import Indicators from '../components/ui/Indicators';
 import {reportSnapshot} from '../utils/reportSnapshot';
@@ -13,7 +10,7 @@ import { isCanceled } from '../utils/requestScope';
 import { getCompleteResponse } from '../utils/pagination';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../services/api';
-import { formatCurrency, formatRate } from '../utils/format';
+import { formatCurrency } from '../utils/format';
 import { sumAccountBalances } from '../utils/accountTotals';
 import { generatePDF } from '../utils/pdfExport';
 import { generateExcel } from '../utils/excelExport';
@@ -36,7 +33,6 @@ const defaultFilters = () => {
 const INFINITE_LIMIT = 20;
 
 export default function DashboardPage() {
-  const {prefs,action,setInsights,refresh}=useDaily();
   const [dashData, setDashData]     = useState(null);
   const liquidity = useLiquidity(dashData);
   const serverAccountTotals = liquidity.data?.accountTotals;
@@ -53,9 +49,7 @@ export default function DashboardPage() {
   const [loading, setLoading]       = useState(true);
   const [txModal, setTxModal]       = useState({ open:false, tx:null });
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [exportPanel, setExportPanel] = useState(()=>window.location.search==='?export=1');
-  const [showFilters,displayFilters]=useState(!!prefs.advanced);
-  useEffect(()=>displayFilters(!!prefs.advanced),[prefs.advanced]);
+  const [exportPanel, setExportPanel] = useState(false);
   const [generating, setGenerating] = useState(false);
   const requestScope = useRequestScope();
   const requestRef = useRef(null);
@@ -159,17 +153,6 @@ export default function DashboardPage() {
     finally { if (request.current()) setGenerating(false); }
   };
 
-  useEffect(()=>{
-    const messages=[];
-    for(const currency of ['ARS','USD']){
-      const key=currency==='ARS'?'netSavings':'netSavingsUSD';
-      if(dashData?.previous&&dashData.kpis[key]<dashData.previous[key])messages.push('Ahorro en '+currency+' inferior al período anterior · filtros de Inicio');
-      const low=liquidity.data?.series[currency].find(r=>r.day>liquidity.data.today&&r.projected<0);
-      if(low)messages.push('Saldo negativo proyectado en '+currency+' · '+low.day.split('-').reverse().join('/'));
-    }
-    setInsights(messages);
-    return ()=>setInsights([]);
-  },[dashData,liquidity.data,setInsights]);
   if (loading && !dashData) return <LoadingIndicator variant="page" label="Cargando resumen…" />;
   const kpis = dashData?.kpis;
   const charts = dashData?.charts;
@@ -177,13 +160,12 @@ export default function DashboardPage() {
   return (
     <div className="overview-page overview-dashboard p-4 sm:p-6 lg:p-8 space-y-6">
       {error && <div role="alert" className="text-red-500">{error}</div>}
-      <div className={prefs.advanced?"dashboard-heading":"flex gap-3 items-center flex-wrap justify-between"}>
+      <div className="dashboard-heading">
         <div>
           <h1 className="text-2xl sm:text-3xl font-display font-bold text-[var(--text)]">Resumen</h1>
-          {prefs.advanced&&<p className="text-[var(--muted)] text-sm mt-0.5">Tus cuentas, ingresos y gastos en un solo lugar.</p>}
+          <p className="text-[var(--muted)] text-sm mt-0.5">Tus cuentas, ingresos y gastos en un solo lugar.</p>
         </div>
-        <details open={!!prefs.advanced}><summary className="cursor-pointer text-sm font-semibold">Exportar</summary>
-        <div className="flex gap-2 flex-wrap mt-2">
+        <div className="flex gap-2 flex-wrap">
           <button onClick={handleGeneratePDF} disabled={!!generating || loading} className="btn-secondary text-sm py-2 px-3">
             <Icon name="download" size={16} />{generating==='pdf'?'Generando...':'PDF'}
           </button>
@@ -192,44 +174,35 @@ export default function DashboardPage() {
           </button>
           <button disabled={loading||!!generating} className="btn-secondary text-sm" onClick={()=>handleGenerateExcel(true)}>CSV histórico</button>
           <button onClick={()=>setExportPanel(true)} className="btn-secondary text-sm py-2 px-3 border-accent/40 text-accent-light hover:bg-accent/10"><Icon name="download" size={16} />Exportar datos</button>
-        </div></details>
-      </div>
-      <div className="flex gap-2 flex-wrap">
-        <button className="btn-primary" onClick={()=>action('expense')}>+ Gasto</button>
-        <button className="btn-secondary" onClick={()=>action('income')}>+ Ingreso</button>
-        <button className="btn-secondary" onClick={()=>action('transfer')}>Transferir</button>
+          <button onClick={()=>setTxModal({open:true,tx:null})} className="btn-primary text-sm py-2 px-4"><Icon name="plus" size={16} />Nuevo movimiento</button>
+        </div>
       </div>
 
-      <details open={showFilters} onToggle={e=>{if(e.target===e.currentTarget)displayFilters(e.target.open)}} className="space-y-2">
-        <summary className="cursor-pointer font-semibold text-sm">Período y filtros · {filters.month?new Date(filters.month+'-01T12:00Z').toLocaleDateString('es-AR',{month:'long',year:'numeric'}):filters.year||[filters.dateFrom,filters.dateTo].filter(Boolean).join(' a ')||'Mes actual'}</summary>
-        <DashboardFilters filters={filters} onChange={setFilters} showAccountFilter />
-      </details>
+      <DashboardFilters filters={filters} onChange={setFilters} showAccountFilter={true} />
       {loading && <LoadingIndicator variant="inline" label="Actualizando resumen…" />}
 
-      <div className={prefs.advanced?"dashboard-brief":"space-y-4"}>
+      <div className="dashboard-brief">
         <div className="overview-position">
-          <DashboardPosition compact={!prefs.advanced} liquidity={liquidity} refreshKey={dashData} />
+          <DashboardPosition liquidity={liquidity} refreshKey={dashData} />
           {kpis && (
             <section className="dashboard-stats" aria-label="Indicadores financieros">
               <h2>Indicadores del período</h2>
-              {prefs.advanced ? <div className="dashboard-balance"><KpiCard label={accountTotals ? "Saldo de cuentas propias y compartidas" : "Flujo neto del período"} sub={formatCurrency(accountTotals?.usd ?? kpis.balanceUSD, 'USD')} value={formatCurrency(accountTotals?.ars ?? kpis.balance)} color="accent" icon="" /></div> : <KpiCard label="Tasa de ahorro" value={formatRate(kpis.savingsRate)} sub={`USD ${formatRate(kpis.savingsRateUSD)}`} color="accent" icon="" />}
+              <div className="dashboard-balance"><KpiCard label={accountTotals ? "Saldo de cuentas propias y compartidas" : "Flujo neto del período"} sub={formatCurrency(accountTotals?.usd ?? kpis.balanceUSD, 'USD')} value={formatCurrency(accountTotals?.ars ?? kpis.balance)} color="accent" icon="" /></div>
               <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)} color="income" icon="trend" trend={kpis.incomeVariation} />
-              <KpiCard label={prefs.advanced?"Gastos ARS":"Gastos netos ARS"} sub={formatCurrency(prefs.advanced?kpis.totalExpenseUSD:kpis.netExpenseUSD, 'USD')} value={formatCurrency(prefs.advanced?kpis.totalExpense:kpis.netExpense)} color="expense" icon="chart" trend={prefs.advanced?kpis.expenseVariation:undefined} />
+              <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)} color="expense" icon="chart" trend={kpis.expenseVariation} />
               <KpiCard label="Ahorro neto ARS" sub={formatCurrency(kpis.netSavingsUSD, 'USD')} value={formatCurrency(kpis.netSavings)} color="neutral" icon="target" />
             </section>
           )}
         </div>
-        {!prefs.advanced?<DailySummary/>:!prefs.noCharts&&kpis && <OverviewSpending categories={charts?.categoryExpense} />}
+        {kpis && <OverviewSpending categories={charts?.categoryExpense} />}
       </div>
 
-      {prefs.advanced&&<DailySummary/>}
-      {prefs.advanced&&<>
       {kpis && <Indicators filters={filters} report={dashData}/>}
-      {!prefs.noCharts&&kpis && <OverviewCharts filters={filters} charts={charts} kpis={kpis} />}
+      {kpis && <OverviewCharts filters={filters} charts={charts} kpis={kpis} />}
 
       <LiquidityPanel liquidity={liquidity} />
 
-      {!prefs.noCharts&&charts?.pieUSD?.length > 0 && (
+      {charts?.pieUSD?.length > 0 && (
         <CategoryChartSelector
           data={charts.categoryExpenseUSD}
           dataPie={charts.pieUSD}
@@ -237,17 +210,15 @@ export default function DashboardPage() {
         />
       )}
 
-      </>}
       <div>
-        <TransactionLedger title={prefs.advanced?"Transacciones":"Últimos movimientos"} data={prefs.advanced?transactions:transactions.slice(0,5)}
+        <TransactionLedger title="Transacciones" data={transactions}
           onSort={(f,o) => { setSortBy(f); setSortOrder(o); }}
           sortBy={sortBy} sortOrder={sortOrder}
           onEdit={tx => setTxModal({open:true,tx})}
           onDelete={setDeleteTarget}
         />
-        {!prefs.advanced&&<Link className="btn-secondary mt-3" to="/transactions">Ver movimientos</Link>}
         {/* Sentinel scroll infinito */}
-        <div hidden={!prefs.advanced} ref={loaderRef} className="py-4 text-center text-xs text-[var(--subtle)]">
+        <div ref={loaderRef} className="py-4 text-center text-xs text-[var(--subtle)]">
           {loadingMore && <LoadingIndicator variant="inline" label="Cargando más movimientos…" />}
           {!hasMore && transactions.length > 0 && 'No hay más transacciones'}
         </div>
@@ -255,7 +226,6 @@ export default function DashboardPage() {
 
       {deleteTarget && <ConfirmDialog title="Eliminar movimiento" onClose={() => setDeleteTarget(null)} onConfirm={async () => {
         await api.delete(`/transactions/${deleteTarget.id}`);
-        refresh();
         fetchDashboard();
         setTxs([]);
         fetchTxPage(1, true);

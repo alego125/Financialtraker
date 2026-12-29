@@ -1,11 +1,8 @@
-import {useDaily} from '../components/layout/daily';
-import {Link} from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import api from '../services/api';
 
 export default function ProfilePage() {
-  const {open}=useDaily();
   const { user, logout, updateUser } = useAuth();
   const [tab, setTab] = useState('profile'); // 'profile' | 'password'
   const [form, setForm] = useState({ name: '', email: '', currentPassword: '' });
@@ -63,12 +60,6 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      <nav className="flex flex-wrap gap-2 text-sm" aria-label="Herramientas de la cuenta">
-        <Link className="btn-secondary" to="/partnerships">Vínculos</Link>
-        <button className="btn-secondary" onClick={()=>open('Personalizar')}>Personalizar inicio</button>
-        <Link className="btn-secondary" to="/transactions?quality=1">Calidad de datos</Link>
-        <Link className="btn-secondary" to="/?export=1">Exportar datos</Link>
-      </nav>
       {/* Tabs */}
       <div className="inline-flex border border-[var(--border2)]">
         {[['profile', ' Perfil'], ['password', ' Contraseña']].map(([v, l]) => (

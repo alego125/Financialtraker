@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import api from '../../services/api';
 import { formatCurrency } from '../../utils/format';
-export default function Quality({ edit, version, expanded=false }) {
-  const [open, toggle] = useState(expanded),
+export default function Quality({ edit, version }) {
+  const [open, toggle] = useState(false),
     [data, set] = useState(),
     [error, report] = useState(''),
     [tick, reload] = useState(0),
@@ -37,7 +37,7 @@ export default function Quality({ edit, version, expanded=false }) {
   until.setUTCDate(1);
   until.setUTCMonth(until.getUTCMonth() + months);
   return (
-    <details open={open}
+    <details
       className="card p-4 text-sm space-y-3"
       onToggle={(e) => {
         if (e.target === e.currentTarget) toggle(e.target.open);

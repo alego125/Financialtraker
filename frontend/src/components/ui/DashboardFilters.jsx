@@ -1,4 +1,3 @@
-import {useDaily,today} from '../layout/daily';
 import PeriodButtons from './PeriodButtons';
 import AccountMultiSelect from './AccountMultiSelect';
 import CategoryMultiSelect from './CategoryMultiSelect';
@@ -14,11 +13,6 @@ const currentYear = () => String(new Date().getFullYear());
 
 export default function DashboardFilters({ filters, onChange, showAccountFilter = false }) {
   const yearOptions = useYears();
-  const {prefs,save}=useDaily();
-  const date=today(),monday=new Date(date+'T12:00:00Z');
-  monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
-  const quick=from=>onChange({...filters,month:undefined,year:undefined,dateFrom:from,dateTo:date});
-  const saved=prefs.filters||[];
   const [categories, setCategories] = useState([]);
   const [accounts, setAccounts]     = useState([]);
   const [sharedAccounts, setShared] = useState([]);
@@ -77,13 +71,6 @@ export default function DashboardFilters({ filters, onChange, showAccountFilter 
 
   return (
     <div className="dashboard-filter-panel space-y-2">
-      <div className="flex flex-wrap gap-2 text-xs">
-        <button className="btn-secondary" onClick={()=>quick(date)}>Hoy</button>
-        <button className="btn-secondary" onClick={()=>quick(monday.toISOString().slice(0,10))}>Esta semana</button>
-        <button className="btn-secondary" onClick={()=>setMonthFilter(date.slice(0,7))}>Este mes</button>
-        <button className="btn-secondary" onClick={()=>{const name=prompt('Nombre del filtro en este dispositivo')?.trim();if(name)save({filters:[...saved.filter(f=>f.name!==name),{name,filters}]})}}>Guardar filtro</button>
-        {saved.map(f=><span className="inline-flex" key={f.name}><button className="btn-secondary" onClick={()=>onChange(f.filters)}>{f.name}</button><button className="px-2" aria-label={'Quitar '+f.name} onClick={()=>save({filters:saved.filter(x=>x!==f)})}>×</button></span>)}
-      </div>
       <div className="flex items-center gap-2 flex-wrap">
         <PeriodButtons value={mode} onChange={handleModeChange} />
 

@@ -1,4 +1,3 @@
-import {useLocation as useQuickLocation,useNavigate as useQuickNavigate} from 'react-router-dom';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
@@ -414,9 +413,7 @@ export default function InvestmentsPage() {
     }).sort((a, b) => b.currentValue - a.currentValue);
   })();
 
-  const quick=useQuickLocation(),navQuick=useQuickNavigate();
-  useEffect(()=>{if(quick.search==='?action=new'){setEditingOp(null);setOpModalOpen(true);navQuick('/investments',{replace:true})}},[quick.key]);
-  if (loading) return <LoadingIndicator variant="page"  label="Cargando inversiones…" />;
+  if (loading) return <LoadingIndicator variant="page" label="Cargando inversiones…" />;
 
   const historyAssets = new Map();
   const historyAccounts = new Map();

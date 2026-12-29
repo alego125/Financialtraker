@@ -1,4 +1,3 @@
-import {useDaily} from '../components/layout/daily';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
@@ -23,7 +22,7 @@ export default function CalculatorPage() {
   const [partnerCatsByPid, setPartnerCatsByPid] = useState({});       // { [partnerId]: [...cats] }
   const [loadingPartnerCats, setLoadingPartnerCats] = useState(false);
   const [selectedCats, setSelectedCats]         = useState([]);
-  const {source,setScope:setSource}=useDaily();   // 'mine' | 'partner:<id>' | 'both:<id>'
+  const [source, setSource]                     = useState('mine');   // 'mine' | 'partner:<id>' | 'both:<id>'
   const [dateFrom, setDateFrom]                 = useState('');
   const [dateTo, setDateTo]                     = useState('');
   const [keyword, setKeyword]                   = useState('');

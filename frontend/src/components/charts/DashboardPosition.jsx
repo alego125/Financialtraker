@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import api from '../../services/api';
 import { formatCurrency } from '../../utils/format';
 
-export default function DashboardPosition({compact, liquidity, refreshKey }) {
+export default function DashboardPosition({ liquidity, refreshKey }) {
   const [currency, setCurrency] = useState('ARS');
   const [portfolio, setPortfolio] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -49,10 +49,10 @@ export default function DashboardPosition({compact, liquidity, refreshKey }) {
         </select>
       </label>
     </header>
-    <div className={compact?"":"wealth-overview-grid"}>
+    <div className="wealth-overview-grid">
       <section className="wealth-section">
-        {!compact&&<h3>Composición de activos</h3>}
-        {!compact&&assets > 0 && <div className="finance-allocation" role="img"
+        <h3>Composición de activos</h3>
+        {assets > 0 && <div className="finance-allocation" role="img"
           aria-label={`Disponible ${Math.round(share)}%, otros activos ${100 - Math.round(share)}%`}>
           <span style={{ width: `${share}%` }} /><span style={{ width: `${100 - share}%` }} />
         </div>}
@@ -65,7 +65,7 @@ export default function DashboardPosition({compact, liquidity, refreshKey }) {
           {balances.sharedDebt>0&&<div><dt>Deuda compartida</dt><dd>{format(-balances.sharedDebt)}</dd></div>}
         </dl>
       </section>
-      {(!compact||balances.unfunded)&&<section className="wealth-section">
+      <section className="wealth-section">
         <h3>Resultado de la cartera</h3>
         <dl className="wealth-results">
           <div><dt>Resultado realizado</dt><dd>{format(balances.realized)}</dd></div>
@@ -74,7 +74,7 @@ export default function DashboardPosition({compact, liquidity, refreshKey }) {
         <p>Patrimonio personal {format(balances.net)} · Cartera {format(balances.portfolio)}</p>
         {balances.unfunded&&<p role="alert">El capital invertido supera los fondos registrados. Revisá las cuentas vinculadas.</p>}
         <Link className="wealth-link" to="/investments/dashboard">Ver inversiones</Link>
-      </section>}
+      </section>
     </div>
   </section>;
 }

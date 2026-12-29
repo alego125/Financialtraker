@@ -1,5 +1,3 @@
-import {useDaily} from '../layout/daily';
-import InputHelp from './InputHelp';
 import Classification from './Classification';
 import Icon from './Icon';
 import { useState, useEffect, useId } from 'react';
@@ -16,17 +14,8 @@ const getDefaultForm = () => ({
   paymentType: '', currency: 'ARS', isReimbursement: false,
 });
 
-export default function TransactionModal({ open, onClose, onSaved, transaction, initial, fixedAccount, ledgerLayout = false }) {
+export default function TransactionModal({ open, onClose, onSaved, transaction, fixedAccount, ledgerLayout = false }) {
   const formId = useId();
-  const {prefs,notify,daily,refresh}=useDaily();
-  const [more,expand]=useState(false);
-  const [recent,history]=useState([]);
-  useEffect(()=>{
-    if(!open)return;
-    const c=new AbortController();
-    api.get('/transactions',{params:{limit:100},signal:c.signal}).then(({data})=>history(data.data)).catch(()=>{});
-    return ()=>c.abort();
-  },[open]);
   const [form, setForm]             = useState(getDefaultForm);
   const [categories, setCategories] = useState([]);
   const [accounts, setAccounts]     = useState([]);
@@ -65,13 +54,12 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
         isReimbursement: transaction.isReimbursement || false,
       });
     } else {
-      setForm({...getDefaultForm(),...initial});
+      setForm(getDefaultForm());
     }
     setError('');
     setIsBalanceError(false);
-    expand(!!transaction||!!initial?.isReimbursement||!!initial?.categoryId||!!prefs.advanced);
     setShowCalc(false);
-  }, [transaction, open, initial]);
+  }, [transaction, open]);
 
   const accountContext = transaction ? null : fixedAccount;
   const filteredCategories = categories.filter(c => c.type === form.type);
@@ -91,14 +79,10 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
         amount: parseFloat(form.amount),
         accountId,
         sharedAccountId,
-        paymentType: form.type === 'EXPENSE' ? (payment || null) : null,
+        paymentType: form.type === 'EXPENSE' ? (form.paymentType || null) : null,
       };
-      if (transaction) {await api.put(`/transactions/${transaction.id}`, payload);refresh();}
-      else {
-        delete payload.template;
-        const result=await api.post('/transactions', payload);
-        notify(result.data,initial?.template);
-      }
+      if (transaction) await api.put(`/transactions/${transaction.id}`, payload);
+      else             await api.post('/transactions', payload);
       onSaved(); onClose();
     } catch (err) {
       const code = err.response?.data?.code;
@@ -140,12 +124,6 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
 
   const typeLabel = { REGULAR: '', INVESTMENT: ' ', CREDIT: ' ' };
 
-  const account=accountContext?.account||selectedAccount;
-  const payment=form.paymentType || (!transaction ? account?.accountType==='CREDIT'?'CREDITO':/efectivo/i.test(account?.name||'')?'EFECTIVO':'' : '');
-  const query=form.comment.trim().toLowerCase();
-  const prior=recent.find(r=>r.type===form.type&&r.isReimbursement===form.isReimbursement&&query.length>=3&&r.comment?.toLowerCase().includes(query));
-  const keyword=/carrefour|supermercado|coto/.test(query)?/supermercado|alimentación/i:/ypf|shell|combustible/.test(query)?/combustible|transporte/i:/sueldo|salario/.test(query)?/sueldo|salario/i:/netflix/.test(query)?/suscrip|entretenimiento/i:null;
-  const suggested=filteredCategories.find(c=>c.id===prior?.categoryId)||filteredCategories.find(c=>keyword?.test(c.name));
   const formActions = (
     <div className={`flex flex-wrap gap-3 ${ledgerLayout ? 'justify-end px-4 py-3 sm:px-5' : 'pt-2'}`}>
       <button type="button" onClick={onClose} className={`btn-secondary ${ledgerLayout ? 'rounded-none' : 'flex-1'}`}>Cancelar</button>
@@ -222,13 +200,36 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
           <input id={`${formId}-date`} type="date" className="input" value={form.date} onChange={e => set('date', e.target.value)} required />
         </div>
 
-        <div>
-          <label htmlFor={`${formId}-category`} className="label">Categoría</label>
-          <select id={`${formId}-category`} className="input" value={form.categoryId} onChange={e => set('categoryId', e.target.value)} required>
-            <option value="">Seleccionar...</option>
-            {filteredCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </div>
+        {/* Category + Payment type */}
+        {form.type === 'EXPENSE' ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor={`${formId}-category`} className="label">Categoría</label>
+              <select id={`${formId}-category`} className="input" value={form.categoryId} onChange={e => set('categoryId', e.target.value)} required>
+                <option value="">Seleccionar...</option>
+                {filteredCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor={`${formId}-payment`} className="label">Tipo de Pago</label>
+              <select id={`${formId}-payment`} className="input" value={form.paymentType} onChange={e => set('paymentType', e.target.value)}>
+                <option value="">Sin especificar</option>
+                <option value="EFECTIVO"> Efectivo</option>
+                <option value="DEBITO"> Débito</option>
+                <option value="CREDITO"> Crédito</option>
+                <option value="TRANSFERENCIA"> Transferencia</option>
+              </select>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <label htmlFor={`${formId}-category`} className="label">Categoría</label>
+            <select id={`${formId}-category`} className="input" value={form.categoryId} onChange={e => set('categoryId', e.target.value)} required>
+              <option value="">Seleccionar...</option>
+              {filteredCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>
+        )}
 
         {/* Account */}
         {accountContext ? (
@@ -274,21 +275,6 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
           )}
         </div>}
 
-        {!transaction&&<InputHelp apply={fields=>{setForm(p=>({...p,...fields}));expand(true)}}/>}
-        {account?.accountType==='CREDIT'&&form.type==='EXPENSE'&&!more&&<p className="text-sm">Pago con crédito · Para cuotas abrí los detalles.</p>}
-        <details open={more||form.isReimbursement} onToggle={e=>{if(e.target===e.currentTarget)expand(e.target.open)}} className="space-y-3">
-        <summary className="cursor-pointer font-semibold">Agregar detalles</summary>
-        {form.type==='EXPENSE'&&(            <div>
-              <label htmlFor={`${formId}-payment`} className="label">Tipo de Pago</label>
-              <select id={`${formId}-payment`} className="input" value={form.paymentType} onChange={e => set('paymentType', e.target.value)}>
-                <option value="">{!transaction&&account?.accountType==='CREDIT'?'Automático · Crédito':!transaction&&/efectivo/i.test(account?.name||'')?'Automático · Efectivo':'Sin especificar'}</option>
-                <option value="EFECTIVO"> Efectivo</option>
-                <option value="DEBITO"> Débito</option>
-                <option value="CREDITO"> Crédito</option>
-                <option value="TRANSFERENCIA"> Transferencia</option>
-              </select>
-            </div>
-)}
         {/* Comment */}
         <div>
           <label htmlFor={`${formId}-comment`} className="label">Comentario (opcional)</label>
@@ -296,11 +282,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
             value={form.comment} onChange={e => set('comment', e.target.value)} />
         </div>
 
-        {suggested&&suggested.id!==form.categoryId&&<button className="btn-secondary text-sm" type="button" onClick={()=>set('categoryId',suggested.id)}>Usar categoría {suggested.name}</button>}
-        {/sueldo|salario|netflix/i.test(query)&&!form.isReimbursement&&<button className="btn-secondary text-sm" type="button" onClick={()=>set('meta',{...form.meta,frequency:'Recurrente'})}>Marcar recurrente</button>}
-        {form.currency==='USD'&&daily?.fx&&daily.fx.date<=form.date&&<button type="button" className="btn-secondary text-sm" onClick={()=>set('meta',{...form.meta,rate:daily.fx.value})}>Usar cambio {daily.fx.value} · {daily.fx.source} · {daily.fx.date}</button>}
-        {(more||form.isReimbursement)&&<Classification form={form} set={set}/>}
-        </details>
+        <Classification form={form} set={set}/>
         {!ledgerLayout && formActions}
       </form>
       </div>

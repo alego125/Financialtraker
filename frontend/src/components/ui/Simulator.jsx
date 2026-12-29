@@ -30,8 +30,8 @@ const fields = {
 };
 const blank = { currency: 'ARS', events: [], changes: [] };
 const colors = ['#d97706', '#0d9488', '#6366f1', '#db2777'];
-export default function Simulator({ saved, refresh, initial }) {
-  const [p, set] = useState(()=>({...blank,...initial})),
+export default function Simulator({ saved, refresh }) {
+  const [p, set] = useState(blank),
     [result, show] = useState(),
     [error, report] = useState(''),
     version = useRef(0);
@@ -88,7 +88,7 @@ export default function Simulator({ saved, refresh, initial }) {
     }
   }
   return (
-    <details open className="card p-4 space-y-3 text-sm">
+    <details className="card p-4 space-y-3 text-sm">
       <summary className="font-semibold cursor-pointer">Simulador de objetivos</summary>
       {saved.map((v) => (
         <button className="btn-secondary" key={v.name} onClick={() => patch(v)}>
