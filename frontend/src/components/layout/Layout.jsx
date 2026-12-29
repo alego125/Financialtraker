@@ -1,3 +1,4 @@
+import Shortcuts from './Shortcuts';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../hooks/useAuth';
@@ -8,9 +9,8 @@ import './banking-layout.css';
 const logoUrl = '/pulso.svg';
 
 const GROUPS = [
- { label: 'Mis finanzas', items: [ ['/', 'home', 'Resumen', true], ['/transactions', 'transactions', 'Transacciones'], ['/accounts', 'wallet', 'Cuentas'], ['/investments', 'trend', 'Inversiones'] ] },
- { label: 'Herramientas', items: [ ['/analysis', 'chart', 'Análisis'], ['/planning', 'layers', 'Planificación'], ['/calculator', 'calculator', 'Calculadora'], ['/reports', 'file', 'Informe PDF'], ['/categories', 'category', 'Categorías'] ] },
- { label: 'Mi espacio', items: [ ['/partnerships', 'users', 'Vínculos'], ['/profile', 'user', 'Mi cuenta'] ] },
+ {label:'Principal',items:[['/','home','Inicio',true],['/transactions','transactions','Movimientos'],['/accounts','wallet','Cuentas'],['/planning','layers','Planificación'],['/analysis','chart','Análisis']]},
+ {label:'Mi espacio',items:[['/partnerships','users','Vínculos'],['/profile','user','Mi cuenta']]}
 ];
 function useTheme() {
  const [dark, setDark] = useState(() => {
@@ -74,7 +74,7 @@ export default function Layout() {
   finally { setLoggingOut(false); }
  };
  const compact = collapsed && !isMobile;
- const renderLink = ([to, icon, label, end], extraLabel) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `bank-nav-link${isActive ? ' is-active' : ''}`} title={compact ? (extraLabel || label) : undefined} aria-label={compact ? (extraLabel || label) : undefined}><span className="bank-nav-glyph" aria-hidden="true"><Icon name={icon} /></span><span className="bank-nav-label">{label}</span>{to === '/partnerships' && pendingCount > 0 && <span className="bank-nav-badge" aria-label={`${pendingCount} invitaciones pendientes`}>{pendingCount}</span>}</NavLink>;
+ const renderLink = ([to, icon, label, end], extraLabel) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `bank-nav-link${isActive || (to==='/analysis'&&['/calculator','/reports'].includes(location.pathname)) || (to==='/accounts'&&location.pathname.startsWith('/investments')) || (to==='/transactions'&&location.pathname==='/categories') || (to==='/'&&/^\/(partner|shared)\//.test(location.pathname)) ? ' is-active' : ''}`} title={compact ? (extraLabel || label) : undefined} aria-label={compact ? (extraLabel || label) : undefined}><span className="bank-nav-glyph" aria-hidden="true"><Icon name={icon} /></span><span className="bank-nav-label">{label}</span>{to === '/partnerships' && pendingCount > 0 && <span className="bank-nav-badge" aria-label={`${pendingCount} invitaciones pendientes`}>{pendingCount}</span>}</NavLink>;
  const themeButton = <button type="button" className="bank-icon-button" onClick={() => setDark(d => !d)} aria-label={dark ? 'Activar modo claro' : 'Activar modo oscuro'} title={dark ? 'Modo claro' : 'Modo oscuro'}><Icon name={dark ? 'sun' : 'moon'} /></button>;
  const sidebar = <>
   <div className="bank-brand-row"><NavLink to="/" className="bank-brand" aria-label="FinancialTracker, inicio"><img src={logoUrl} alt="" /><span className="bank-brand-copy"><strong>FinTrack</strong><small>Finanzas personales</small></span></NavLink><button type="button" className="bank-icon-button bank-collapse" aria-label={isMobile ? 'Cerrar menú' : compact ? 'Expandir navegación' : 'Contraer navegación'} onClick={() => isMobile ? setMobileOpen(false) : setCollapsed(c => !c)}><Icon name={isMobile ? 'close' : compact ? 'right' : 'left'} size={18} /></button></div>
@@ -86,11 +86,9 @@ export default function Layout() {
   {isMobile && <header className="bank-mobile-header" ref={headerRef}><div className="bank-brand"><img src={logoUrl} alt="" /><strong>FinTrack</strong></div><div className="bank-mobile-actions">{themeButton}<button type="button" className="bank-icon-button" aria-label="Abrir menú" aria-expanded={mobileOpen} aria-controls="bank-mobile-menu" onClick={() => setMobileOpen(true)}><Icon name="menu" /></button></div></header>}
   {isMobile && mobileOpen && <div className="bank-drawer-backdrop" onClick={() => setMobileOpen(false)}><aside className="bank-sidebar bank-drawer" id="bank-mobile-menu" role="dialog" aria-modal="true" aria-label="Menú de navegación" ref={drawerRef} onClick={e => e.stopPropagation()}>{sidebar}</aside></div>}
   {isMobile && !mobileOpen && <nav className="bank-bottom" aria-label="Accesos rápidos">
-    {GROUPS[0].items.slice(0, 3).map(item => renderLink(item))}
-    {renderLink(GROUPS[1].items[0])}
-    <button type="button" className="bank-nav-link" aria-expanded={false} aria-controls="bank-mobile-menu" onClick={() => setMobileOpen(true)}><Icon name="menu" /><span>Más</span></button>
+    {GROUPS[0].items.map(item=>renderLink(item))}
   </nav>}
-  <main className="bank-main" ref={mainRef}>{sessionError && <p role="alert" className="bank-session-error">{sessionError}</p>}<Outlet /></main>
+  <main className="bank-main" ref={mainRef}>{sessionError && <p role="alert" className="bank-session-error">{sessionError}</p>}<Shortcuts key={user.id} user={user} partners={partners}><Outlet /></Shortcuts></main>
  </div>;
 }
 

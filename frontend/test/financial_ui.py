@@ -35,6 +35,12 @@ with sync_playwright() as pw:
    assert page.evaluate('document.documentElement.scrollWidth')<=w, (w,route)
    print(w,route,page.locator('h1').all_inner_texts(),page.evaluate('document.documentElement.scrollWidth'),page.get_by_role('alert').all_inner_texts(),flush=True)
    if route=='/':
+    if w==390:
+     page.get_by_text('Cuotas pendientes →').wait_for()
+     page.screenshot(path=output/'simple.png')
+     page.get_by_role('button',name='Personalizar').click()
+     page.get_by_label('Modo avanzado').check()
+     page.keyboard.press('Escape')
     page.get_by_text('Salud financiera',exact=True).wait_for()
     assert '1.460,00' in page.locator('body').inner_text()
     page.screenshot(path=output/f'dashboard{w}.png')
@@ -52,6 +58,7 @@ with sync_playwright() as pw:
      expect(button).to_have_attribute('aria-pressed', 'true')
      assert page.evaluate('document.documentElement.scrollWidth') <= w
    if route=='/planning':
+    page.get_by_role('button',name='Metas',exact=True).click()
     goals = page.locator('section').filter(has=page.get_by_role('heading',name='Metas de ahorro',exact=True)).last
     if w==390:
      for currency, target, saved in [('ARS','120000','30000'),('USD','200','50')]:
@@ -72,7 +79,7 @@ with sync_playwright() as pw:
      assert all(v in card.inner_text() for v in expected),card.inner_text()
      assert card.locator('progress').get_attribute('value')=='25'
     assert page.evaluate('document.documentElement.scrollWidth')<=w
-    page.get_by_text('Simulador de objetivos',exact=True).click()
+    page.get_by_role('button',name='Simulador',exact=True).click()
     page.wait_for_timeout(300)
     assert page.evaluate('document.documentElement.scrollWidth')<=w
     page.get_by_label('Nombre de la meta').fill('Viaje')
@@ -102,6 +109,54 @@ with sync_playwright() as pw:
  assert saved.value.status==201, saved.value.text()[:150]
  tx=saved.value.json()
  assert tx['accountId']==card['id'] and tx['type']=='INCOME' and not tx['isReimbursement']
+ page.once('dialog',lambda dialog:dialog.accept())
+ with page.expect_response(lambda r:r.request.method=='DELETE' and tx['id'] in r.url) as removed:
+  page.get_by_role('button',name='Deshacer',exact=True).click()
+ assert removed.value.ok
+ page.goto('/')
+ def button(label):
+  return page.get_by_role('button',name=label,exact=True).first
+ button('Ocultar importes').click()
+ page.locator('.wealth-amount.money-hidden').wait_for()
+ button('Mostrar importes').click()
+ button('Avisos').click()
+ page.get_by_text('Sin indicios de movimientos duplicados.').wait_for()
+ page.keyboard.press('Escape')
+ button('Buscar').click()
+ page.get_by_role('searchbox').fill('Banco')
+ button('Banco').click()
+ page.get_by_role('dialog').get_by_text('Banco',exact=True).first.wait_for()
+ page.keyboard.press('Escape')
+ button('Acciones rápidas').click()
+ button('Pagar tarjeta').click()
+ button('Tarjeta de prueba').click()
+ page.get_by_text('Pagar — Tarjeta de prueba').wait_for()
+ page.keyboard.press('Escape')
+ page.goto('/planning?tab=goals')
+ goals=page.locator('section').filter(has=page.get_by_role('heading',name='Metas de ahorro',exact=True)).last
+ goals.get_by_label('Origen del ahorro').select_option(a['id'])
+ goals.get_by_label('Nombre').fill('Disponible')
+ goals.get_by_label('Objetivo en ARS').fill('5000')
+ goals.get_by_label('Fecha objetivo').fill('2030-12-31')
+ button('Crear meta').click()
+ linked=goals.locator('article').filter(has_text='Disponible')
+ linked.get_by_text('4.460,00',exact=False).first.wait_for()
+ linked.get_by_role('button',name='Simular meta').click()
+ expect(page.get_by_label('Capital inicial')).to_have_value('4460')
+ page.goto('/transactions')
+ page.locator('details[name=transaction-ledger-actions]:has-text("Guardar favorito") summary:visible').first.click()
+ button('Guardar favorito').click()
+ page.get_by_text('Favoritos de este dispositivo').wait_for()
+ page.locator('[role=dialog] .daily-line button').first.click()
+ expect(page.locator('input[placeholder="0.00"]').first).not_to_have_value('')
+ page.keyboard.press('Escape')
+ button('Acciones rápidas').click()
+ button('Gasto').click()
+ if os.environ.get('TEST_RECEIPT'):
+  page.locator('input[type=file]').last.set_input_files(os.environ['TEST_RECEIPT'])
+  button('Usar datos').click(timeout=45000)
+  expect(page.locator('input[placeholder="0.00"]').first).to_have_value('1234.56')
+ page.keyboard.press('Escape')
  b.close()
  assert not errors,errors
  for mask in ['*movimientos*.csv','*resumen*.csv','*.pdf']:

@@ -1,3 +1,8 @@
+import {useSearchParams} from 'react-router-dom';
+import {useDaily,today} from '../components/layout/daily';
+import Quality from '../components/ui/Quality';
+import TransactionModal from '../components/ui/TransactionModal';
+const tabs={budgets:'Presupuestos',goals:'Metas',dues:'Cuotas',simulate:'Simulador',health:'Patrimonio'};
 import Decimal from 'decimal.js-light';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import RowActions from '../components/ui/RowActions';
@@ -43,6 +48,12 @@ function Progress({ label, value, limit, budget, currency = 'ARS', rate }) {
 }
 
 export default function PlanningPage() {
+  const [params,navigate]=useSearchParams();
+  const tab=Object.hasOwn(tabs,params.get('tab'))?params.get('tab'):'budgets';
+  const {daily,refresh:updateDaily}=useDaily();
+  const [accounts,setAccounts]=useState([]);
+  const [seed,setSeed]=useState(null);
+  const [tx,edit]=useState(null);
   const [month, setMonth] = useState(currentMonth);
   const [plan, setPlan] = useState(null);
   const [categories, setCategories] = useState([]);
@@ -60,6 +71,7 @@ export default function PlanningPage() {
 
   useEffect(() => {
     const controller = new AbortController();
+    api.get('/accounts',{signal:controller.signal}).then(r=>setAccounts(r.data.filter(a=>a.accountType==='REGULAR'))).catch(()=>{if(!controller.signal.aborted)setError('No se pudieron consultar las cuentas.')});
     Promise.all([api.get('/planning', { signal: controller.signal }), api.get('/categories', { signal: controller.signal })])
       .then(([response, categoryResponse]) => {
         if (controller.signal.aborted) return;
@@ -94,6 +106,7 @@ export default function PlanningPage() {
     try {
       const { data } = await api.put('/planning', { ...previous, ...change, previous });
       setPlan(data);
+      updateDaily();
       setRate(data.exchangeRate ?? '');
       setMessage('Cambios guardados.');
       done?.();
@@ -127,13 +140,18 @@ export default function PlanningPage() {
   const monthBudgets = (plan?.budgets || []).filter(item=>item.month===month);
   return <div className="p-4 sm:p-6 lg:p-8 space-y-6">
     <header><h1 className="text-3xl font-bold">Planificación</h1><p className="text-muted text-sm mt-1">Presupuestos, metas y conversión de monedas.</p></header>
-    <Health month={month} onChange={()=>refresh(n=>n+1)}/>
+    <nav className="daily-tabs" aria-label="Planificación">{Object.entries(tabs).map(([key,name])=>
+      <button key={key} aria-pressed={tab===key} onClick={()=>{setMessage('');setSeed(null);navigate({tab:key})}}>{name}</button>)}</nav>
+    {tab==='health'&&<label>Mes de referencia<input className="input" type="month" value={month} onChange={e=>e.target.value&&setMonth(e.target.value)}/></label>}
+    {['health','simulate'].includes(tab)&&<Health key={tab} simulate={tab==='simulate'} seed={seed} month={month} onChange={()=>{refresh(n=>n+1);updateDaily()}}/>}
+    {tab==='dues'&&<Quality expanded edit={edit} version={revision}/>}
+    {tx&&<TransactionModal open transaction={tx} onClose={()=>edit(null)} onSaved={()=>{refresh(n=>n+1);updateDaily()}}/>}
     {error && <p className="text-expense" role="alert">{error}</p>}
     {messageText && <p className="text-income" role="status">{messageText}</p>}
     {error && !busy && <button className="btn-secondary" onClick={() => { setError(''); setReload(value => value + 1); }}>Volver a cargar</button>}
     {!plan && !error && <LoadingIndicator variant="page" label="Cargando planificación…" />}
     {plan && <div className="grid gap-4">
-      {period?.items && budgeted > 0 && <section className="card section-summary finance-panel finance-budget-summary">
+      {tab==='budgets'&&period?.items && budgeted > 0 && <section className="card section-summary finance-panel finance-budget-summary">
         <div><h2>{used > budgeted ? 'Exceso del presupuesto mensual' : 'Disponible en el presupuesto mensual'}</h2>
           <strong>{formatCurrency(period.difference)}</strong>
           <p>{missingRate?'Resultado parcial por cotizaciones pendientes.':overLimit > 0 ? `${overLimit} ${overLimit === 1 ? 'categoría supera' : 'categorías superan'} su límite.` : 'Todas las categorías están dentro de su límite.'}</p>
@@ -142,15 +160,15 @@ export default function PlanningPage() {
           {missingRate && <p>Gastos en USD pendientes de conversión.</p>}
         </div>
       </section>}
-      <section className="card overview-panel space-y-4">
+      {['goals','budgets'].includes(tab)&&<section className="card overview-panel space-y-4">
         <h2 className="font-semibold">Tipo de cambio de referencia</h2>
         <form className="plan-form" onSubmit={event => { event.preventDefault(); save({ exchangeRate: rate || null }); }}>
           <label>ARS por USD <input className="input" type="number" min=".0001" step=".0001" max="99999999.9999" value={rate} onChange={event => setRate(event.target.value)} /></label>
           <button className="btn-primary" disabled={busy}>Guardar cotización</button>
         </form>
         <p className="text-muted text-sm">El presupuesto usa la cotización efectiva de cada gasto o la del día. Podés aplicar la referencia fija a todo el mes de forma explícita.</p>
-      </section>
-      <section className="card overview-panel space-y-4">
+      </section>}
+      {tab==='budgets'&&<section className="card overview-panel space-y-4">
         <h2 className="font-semibold">Presupuestos por categoría</h2>
         <label>Conversión de gastos USD<select className="input" value={fxSource} onChange={e=>setSource(e.target.value)}>
           {['Manual','MEP','Oficial'].map(k=><option key={k} value={k}>{k} histórica</option>)}
@@ -185,8 +203,8 @@ export default function PlanningPage() {
               : <LoadingIndicator variant="inline" label="Cargando gastos…" />}
           </article>;
         })}
-      </section>
-      <section className="card overview-panel space-y-4">
+      </section>}
+      {tab==='goals'&&<section className="card overview-panel space-y-4">
         <h2 className="font-semibold">Metas de ahorro</h2>
         {!plan.goalCurrencies?.includes('USD') && <p role="status">El servidor todavía no admite guardar metas en USD. Volvé a cargar la página después de la actualización.</p>}
         {Number(plan.exchangeRate) > 0 && <p className="text-muted text-sm">
@@ -195,29 +213,53 @@ export default function PlanningPage() {
         <form className="plan-form" onSubmit={submitGoal}>
           <label>Moneda de la meta
             <select className="input" value={goalForm.currency || 'ARS'} disabled={!!goalForm.id}
-              onChange={event => setGoal({ ...goalForm, currency: event.target.value })}>
+              onChange={event => setGoal({ ...goalForm, currency: event.target.value, accountId:undefined })}>
               <option value="ARS">ARS · Pesos</option>
               <option value="USD" disabled={!plan.goalCurrencies?.includes('USD')}>USD · Dólares</option>
             </select>
           </label>
           <label>Nombre <input className="input" required maxLength={80} value={goalForm.name} onChange={event => setGoal({ ...goalForm, name: event.target.value })} /></label>
           <label>Objetivo en {goalForm.currency || 'ARS'} <input className="input" required type="number" min=".01" step=".01" max="9999999999.99" value={goalForm.target} onChange={event => setGoal({ ...goalForm, target: event.target.value })} /></label>
-          <label>Ahorrado en {goalForm.currency || 'ARS'} <input className="input" required type="number" min="0" step=".01" max="9999999999.99" value={goalForm.saved} onChange={event => setGoal({ ...goalForm, saved: event.target.value })} /></label>
+          <label>Origen del ahorro<select className="input" value={goalForm.accountId||''} onChange={e=>setGoal({...goalForm,accountId:e.target.value||undefined})}>
+            <option value="">Aportes manuales</option>
+            {accounts.map(a=><option key={a.id} value={a.id} disabled={plan.goals.some(g=>g.id!==goalForm.id&&g.accountId===a.id&&(g.currency||'ARS')===(goalForm.currency||'ARS'))}>{a.name}</option>)}
+            {goalForm.accountId&&!accounts.some(a=>a.id===goalForm.accountId)&&<option value={goalForm.accountId}>Cuenta no disponible</option>}
+          </select></label>
+          {goalForm.accountId?<p className="text-sm">Se usa el saldo positivo actual de la cuenta en esa moneda. Los aportes manuales quedan guardados aparte.</p>:<label>Ahorrado en {goalForm.currency || 'ARS'} <input className="input" required type="number" min="0" step=".01" max="9999999999.99" value={goalForm.saved} onChange={event => setGoal({ ...goalForm, saved: event.target.value })} /></label>}
           <label>Fecha objetivo <input className="input" required type="date" value={goalForm.due} onChange={event => setGoal({ ...goalForm, due: event.target.value })} /></label>
           <button className="btn-primary" disabled={busy}>{goalForm.id ? 'Actualizar meta' : 'Crear meta'}</button>
           {goalForm.id && <button className="btn-secondary" type="button" onClick={() => setGoal(defaultGoal)}>Cancelar</button>}
         </form>
         {!plan.goals.length && <p className="text-muted text-sm">Todavía no hay metas.</p>}
-        {plan.goals.map(item => <article className="plan-item" key={item.id}>
+        {plan.goals.map(item => {
+          const amount=item.accountId?daily?.goals.find(g=>g.id===item.id&&g.accountId===item.accountId)?.saved:item.saved;
+          return <article className="plan-item" key={item.id}>
           <header><div><h3>{item.name}</h3><small>{formatDate(item.due)}</small></div>
             {!busy && <RowActions name="planning-actions" actions={[
               { label: 'Editar meta', icon: 'edit', action: () => setGoal(item) },
               { label: 'Eliminar meta', icon: 'trash', danger: true, action: () => remove('¿Eliminar esta meta?', { goals: plan.goals.filter(entry => entry.id !== item.id) }) },
             ]} />}
           </header>
-          <Progress label={item.name} value={item.saved} limit={item.target} currency={item.currency} rate={plan.exchangeRate} />
-        </article>)}
-      </section>
+          {item.accountId&&<p>{accounts.find(a=>a.id===item.accountId)?.name}</p>}
+          {amount==null?<p>Revisá la cuenta vinculada para ver el saldo.</p>:<>
+          <Progress label={item.name} value={amount} limit={item.target} currency={item.currency} rate={plan.exchangeRate} />
+          <div className="flex gap-2 flex-wrap mt-2">
+            {!item.accountId&&<button className="btn-secondary" disabled={busy} onClick={()=>{
+              const value=window.prompt('Aporte en '+(item.currency||'ARS')+'. Solo actualiza la meta, sin mover dinero entre cuentas.');
+              if(value==null)return;
+              const n=value.trim().replace(',','.');
+              if(!/^\d{1,10}(\.\d{1,2})?$/.test(n)||Number(n)<=0)return setError('Ingresá un aporte positivo con hasta dos decimales.');
+              const saved=new Decimal(amount).plus(n).toFixed(2);
+              save({goals:plan.goals.map(g=>g.id===item.id?{...g,saved}:g)},()=>{if(goalForm.id===item.id)setGoal({...goalForm,saved})});
+            }}>Registrar aporte</button>}
+            <button className="btn-secondary" onClick={()=>{
+              const date=new Date(today().slice(0,7)+'-01T00:00Z');date.setUTCMonth(date.getUTCMonth()-1);
+              setSeed({name:item.name,initial:amount,target:item.target,due:item.due,currency:item.currency||'ARS',base:date.toISOString().slice(0,7)});
+              navigate({tab:'simulate'});
+            }}>Simular meta</button>
+          </div></>}
+        </article>})}
+      </section>}
     </div>}
     {removal && <ConfirmDialog title="Eliminar" onClose={() => setRemoval(null)} onConfirm={() => save(removal.change)}>{removal.text}</ConfirmDialog>}
   </div>;

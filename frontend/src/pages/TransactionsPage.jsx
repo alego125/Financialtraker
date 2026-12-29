@@ -1,3 +1,4 @@
+import {today,useDaily} from '../components/layout/daily';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import Quality from '../components/ui/Quality';
 import useRequestScope from '../hooks/useRequestScope';
@@ -15,13 +16,25 @@ const fmtUSD = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'US
 const LIMIT = 20;
 
 export default function TransactionsPage() {
+  const {prefs,save,refresh}=useDaily();
+  const presets=prefs.movements||[];
+  function applyPreset(f){
+    setSearch(f.search);setTypeFilter(f.typeFilter);setPayFil(f.paymentFilter);setAccFil(f.accountFilter);
+    setCatFil(f.categoryFilter);setDateFrom(f.dateFrom);setDateTo(f.dateTo);
+  }
+  function quickPeriod(period){
+    const now=today(),d=new Date(now+'T12:00Z');
+    if(period==='Esta semana')d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);
+    if(period==='Este mes')d.setUTCDate(1);
+    setDateFrom(d.toISOString().slice(0,10));setDateTo(now);
+  }
   const [transactions, setTxs]      = useState([]);
   const [page, setPage]             = useState(1);
   const [hasMore, setHasMore]       = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [sortBy, setSortBy]         = useState('date');
   const [sortOrder, setSortOrder]   = useState('desc');
-  const [search, setSearch]         = useState('');
+  const [search, setSearch] = useState(()=>new URLSearchParams(window.location.search).get('find')||'');
   const [typeFilter, setTypeFilter] = useState('');
   const [paymentFilter, setPayFil]  = useState('');
   const [accountFilter, setAccFil]  = useState('');
@@ -124,6 +137,7 @@ export default function TransactionsPage() {
     setDeleteError('');
     try {
       await api.delete(`/transactions/${deleteTarget.id}`);
+      refresh();
       setDeleteTarget(null);
       setTxs([]);
       fetchTxPage(1, true);
@@ -145,7 +159,15 @@ export default function TransactionsPage() {
         <button onClick={() => setModal({ open:true, tx:null })} className="btn-primary gap-2 text-sm py-2 px-4"><Icon name="plus" size={17} /> Nueva transacción</button>
       </div>
 
-      <Quality edit={tx=>setModal({open:true,tx})} version={modal.open}/>
+      <Quality expanded={window.location.search==='?quality=1'} edit={tx=>setModal({open:true,tx})} version={modal.open}/>
+      <div className="flex gap-2 flex-wrap text-xs">
+        {['Hoy','Esta semana','Este mes'].map(label=><button className="btn-secondary" key={label} onClick={()=>quickPeriod(label)}>{label}</button>)}
+        <button className="btn-secondary" onClick={()=>{
+          const name=prompt('Nombre del filtro en este dispositivo')?.trim();
+          if(name)save({movements:[...presets.filter(p=>p.name!==name),{name,search,typeFilter,paymentFilter,accountFilter,categoryFilter,dateFrom,dateTo}]});
+        }}>Guardar filtro</button>
+        {presets.map(p=><span key={p.name}><button className="btn-secondary" onClick={()=>applyPreset(p)}>{p.name}</button><button className="px-2" aria-label={'Quitar '+p.name} onClick={()=>save({movements:presets.filter(f=>f!==p)})}>×</button></span>)}
+      </div>
       {/* Filters */}
       <div className="card p-3 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2">

@@ -546,3 +546,23 @@ test('PostgreSQL: card income pays down debt or leaves credit without creating c
   await call(transactions.remove,{},credit.body.id);
   assert.equal((await balances(card.id)).currentBalance,-40);
 });
+
+test('PostgreSQL: daily summary separates linked savings by currency and excludes paid installments', async () => {
+  const { daily } = require('../src/utils/daily');
+  const a = await account(100);
+  await prisma.account.update({ where: { id:a.id }, data: { initialBalanceUSD: 51.25 } });
+  const userId = user.id;
+  const purchase = await prisma.transaction.create({data:{
+    ...expense(a.id, 30), userId, date:new Date('2020-01-01'),
+    meta:{plan:{n:3, paid:1, due:'2020-01-31', interest:'0'}}
+  }});
+  const goals = ['ARS','USD'].map(currency=>({id:randomUUID(),accountId:a.id,currency,saved:'10',target:'200'}));
+  await prisma.financialPlan.create({data:{userId,goals}});
+  try {
+    const result = await daily(prisma,userId);
+    assert.deepEqual(result.goals.map(g=>g.saved), ['70','51.25']);
+    assert.deepEqual(result.dues.filter(d=>d.id===purchase.id).map(d=>[d.date,d.amount]),[['2020-02-29',10],['2020-03-31',10]]);
+  } finally {
+    await prisma.financialPlan.delete({where:{userId}});
+  }
+});

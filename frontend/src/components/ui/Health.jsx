@@ -4,7 +4,7 @@ import { formatCurrency, formatRate } from '../../utils/format';
 import api from '../../services/api';
 import Simulator from './Simulator';
 const defaults = { source: 'Manual', currency: 'ARS', side: 'Activo' };
-export default function Health({ month, onChange }) {
+export default function Health({ month, onChange, simulate, seed }) {
   const [v, set] = useState(defaults),
     [kind, choose] = useState('fx'),
     [currency, unit] = useState('ARS'),
@@ -51,9 +51,9 @@ export default function Health({ month, onChange }) {
     fmt = (n) => (n == null ? 'No calculable' : formatCurrency(n, currency));
   const saved = new Map(data?.entries.filter((e) => e.kind === 'scenario').map((e) => [e.key, e.data]));
   const rates = ['Manual', 'MEP', 'Oficial'].map((k) => <option key={k}>{k}</option>);
+  if(simulate)return <Simulator initial={seed} saved={[...saved.values()]} refresh={refresh} />;
   return (
     <>
-      <Simulator saved={[...saved.values()]} refresh={refresh} />
       {error && <p role="alert">{error}</p>}
       <details className="card p-4 space-y-3 text-sm">
         <summary className="font-semibold cursor-pointer">Cotizaciones, inflación y valuaciones</summary>

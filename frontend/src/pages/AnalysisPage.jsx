@@ -1,3 +1,4 @@
+import {useDaily} from '../components/layout/daily';
 import PeriodButtons from '../components/ui/PeriodButtons';
 import LoadingIndicator from '../components/ui/LoadingIndicator';
 import useYears from '../hooks/useYears';
@@ -25,7 +26,7 @@ const defaultFilters = () => ({ month: currentMonth() });
 export default function AnalysisPage() {
   const yearOptions = useYears();
   const [partnerships, setPartnerships] = useState([]);
-  const [source, setSource] = useState('mine'); // 'mine' | 'partner:<id>' | 'both:<id>'
+  const {source,setScope:setSource}=useDaily(); // 'mine' | 'partner:<id>' | 'both:<id>'
   const [filters, setFilters] = useState(defaultFilters());
   const [accounts, setAccounts] = useState(null);
   const [sharedAccounts, setSharedAccounts] = useState(null);

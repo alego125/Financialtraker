@@ -1,0 +1,196 @@
+.daily-bar,
+.daily-bar > div,
+.daily-line,
+.daily-tabs,
+.daily-toast,
+.daily-grid {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.daily-bar {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  padding: 8px clamp(12px, 3vw, 32px);
+  background: var(--surface2);
+  color: var(--text);
+}
+.daily-bar > strong {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.daily-bar select {
+  min-width: 0;
+  max-width: 16rem;
+}
+.daily-bar > div {
+  gap: 0;
+}
+.daily-bar button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 44px;
+  position: relative;
+}
+.daily-bar b {
+  position: absolute;
+  right: 0;
+  top: 1px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 10px;
+}
+.daily-tabs {
+  margin: 16px clamp(12px, 3vw, 32px) 0;
+  flex-wrap: wrap;
+  gap: 0;
+  border-bottom: 1px solid var(--border);
+}
+.daily-tabs > * {
+  padding: 11px 12px;
+  font-weight: 600;
+  font-size: 0.86rem;
+  color: var(--muted);
+  border-bottom: 3px solid transparent;
+}
+.daily-tabs [aria-current='page'],
+.daily-tabs [aria-pressed='true'] {
+  color: var(--text);
+  border-color: var(--primary);
+}
+.daily-bar button:hover,
+.daily-tabs > *:hover,
+.daily-line:is(button):hover {
+  background: var(--accent-pale);
+}
+.daily-fab {
+  position: fixed;
+  z-index: 35;
+  bottom: 28px;
+  right: 24px;
+  display: grid;
+  place-items: center;
+  background: var(--primary);
+  color: var(--on-primary);
+  border-radius: 50%;
+  width: 56px;
+  height: 56px;
+  box-shadow: 0 6px 22px #0003;
+  border: 2px solid var(--surface);
+}
+.daily-fab:hover {
+  transform: translateY(-2px);
+}
+.daily-toast {
+  position: fixed;
+  z-index: 36;
+  bottom: 30px;
+  right: 90px;
+  background: var(--text);
+  color: var(--surface);
+  padding: 12px;
+  font-size: 0.85rem;
+}
+.daily-toast button {
+  font-weight: 700;
+  text-decoration: underline;
+  padding: 5px;
+}
+.daily-line {
+  padding: 12px 0;
+  min-height: 46px;
+  width: 100%;
+  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+.daily-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.daily-grid button {
+  min-height: 56px;
+  gap: 8px;
+}
+.daily-line input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--primary);
+}
+.daily-mask .money-hidden,
+.daily-mask .recharts-wrapper,
+.daily-mask input[type='number'] {
+  filter: blur(8px);
+  user-select: none;
+  pointer-events: none;
+}
+.daily-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.daily-actions button {
+  flex: 1;
+  min-height: 44px;
+  justify-content: center;
+}
+.daily-panel {
+  padding: 18px;
+  min-width: 0;
+}
+.daily-panel h2 {
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+.daily-panel progress {
+  accent-color: var(--primary);
+  height: 8px;
+  width: 100%;
+}
+.daily-panel summary,
+summary.daily-line {
+  cursor: pointer;
+  font-weight: 600;
+}
+.daily-panel .daily-line:last-child {
+  border: 0;
+}
+.daily-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+@media (max-width: 1023px) {
+  .daily-fab {
+    bottom: calc(76px + env(safe-area-inset-bottom));
+    right: 14px;
+    width: 50px;
+    height: 50px;
+  }
+  .daily-toast {
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    right: 66px;
+    left: 6px;
+    justify-content: space-between;
+    line-height: 1.2;
+    font-size: 0.78rem;
+    padding: 8px;
+  }
+  .bank-bottom .bank-nav-label {
+    font-size: clamp(0.59rem, 2.7vw, 0.72rem);
+  }
+  .daily-tabs > * {
+    font-size: 0.79rem;
+    padding-inline: 8px;
+  }
+  .daily-bar button {
+    width: 39px;
+  }
+}
