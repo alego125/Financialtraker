@@ -82,13 +82,13 @@ export default function ProfilePage() {
           <h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Información Personal</h2>
           <form onSubmit={handleProfile} className="space-y-4">
             <div>
-              <label className="label">Nombre</label>
-              <input type="text" className="input" value={form.name}
+              <label className="label" htmlFor="profile-name">Nombre</label>
+              <input id="profile-name" type="text" className="input" value={form.name}
                 onChange={e => setForm(p => ({ ...p, name: e.target.value }))} required />
             </div>
             <div>
-              <label className="label">Email</label>
-              <input type="email" className="input" value={form.email}
+              <label className="label" htmlFor="profile-email">Email</label>
+              <input id="profile-email" type="email" className="input" value={form.email}
                 onChange={e => setForm(p => ({ ...p, email: e.target.value }))} required />
             </div>
             {form.email !== user.email && tab === 'profile' && <div><label className="label" htmlFor="confirm-email-password">Contraseña actual para cambiar el email</label><input id="confirm-email-password" type="password" autoComplete="current-password" className="input" value={form.currentPassword} onChange={e => setForm(p => ({ ...p, currentPassword: e.target.value }))} required /></div>}
@@ -106,20 +106,20 @@ export default function ProfilePage() {
           <p className="text-xs text-[var(--subtle)] mb-4">Se cerrarán las sesiones de los demás dispositivos.</p>
           <form onSubmit={handlePassword} className="space-y-4">
             <div>
-              <label className="label">Contraseña actual</label>
-              <input type="password" className="input" placeholder="••••••••"
+              <label className="label" htmlFor="profile-current">Contraseña actual</label>
+              <input id="profile-current" type="password" className="input" placeholder="••••••••"
                 value={passForm.currentPassword}
                 onChange={e => setPassForm(p => ({ ...p, currentPassword: e.target.value }))} required />
             </div>
             <div>
-              <label className="label">Nueva contraseña</label>
-              <input type="password" className="input" placeholder="Mínimo 10 caracteres"
+              <label className="label" htmlFor="profile-new">Nueva contraseña</label>
+              <input id="profile-new" type="password" className="input" placeholder="Mínimo 10 caracteres"
                 value={passForm.newPassword}
                 onChange={e => setPassForm(p => ({ ...p, newPassword: e.target.value }))} required />
             </div>
             <div>
-              <label className="label">Confirmar nueva contraseña</label>
-              <input type="password" className="input" placeholder="Repetir contraseña"
+              <label className="label" htmlFor="profile-confirm">Confirmar nueva contraseña</label>
+              <input id="profile-confirm" type="password" className="input" placeholder="Repetir contraseña"
                 value={passForm.confirm}
                 onChange={e => setPassForm(p => ({ ...p, confirm: e.target.value }))} required />
             </div>

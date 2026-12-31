@@ -107,7 +107,7 @@ export default function PartnershipsPage() {
         {error   && <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-2.5 text-sm mb-3">{error}</div>}
         {success && <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 rounded-xl px-4 py-2.5 text-sm mb-3">{success}</div>}
         <form onSubmit={sendInvite} className="flex flex-col sm:flex-row gap-3">
-          <input type="email" className="input flex-1" placeholder="email@ejemplo.com"
+          <input type="email" aria-label="Correo de la persona a invitar" className="input flex-1" placeholder="email@ejemplo.com"
             value={email} onChange={e=>setEmail(e.target.value)} required />
           <button type="submit" disabled={sending} className="btn-primary text-sm py-2 px-5 sm:flex-shrink-0">
             {sending?'Enviando...':'Enviar invitación'}

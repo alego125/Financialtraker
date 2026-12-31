@@ -103,7 +103,7 @@ export default function Modal({ open, onClose, busy = false, title, children, si
           padding: '16px', gap: '12px', borderBottom: '1.5px solid var(--border)', flexShrink: 0,
         }}>
           <h2 id={titleId} style={{
-            fontSize: '1rem', fontFamily: 'DM Sans, sans-serif',
+            fontSize: '1rem', fontFamily: 'var(--font-ui)',
             fontWeight: 700, color: 'var(--text)', margin: 0, minWidth: 0, flex: 1, overflowWrap: 'anywhere',
           }}>{title}</h2>
           <button type="button" disabled={busy} aria-label="Cerrar diálogo" onClick={onClose} style={{
@@ -111,7 +111,7 @@ export default function Modal({ open, onClose, busy = false, title, children, si
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: 'var(--surface3)', border: '1px solid var(--border2)',
             color: 'var(--muted)', cursor: 'pointer', fontSize: '0.9rem',
-            transition: 'all 0.15s', flexShrink: 0,
+            transition: 'color 0.15s, border-color 0.15s', flexShrink: 0,
           }}
           onMouseEnter={e => { e.currentTarget.style.color = 'var(--text)'; e.currentTarget.style.borderColor = 'var(--gold)'; }}
           onMouseLeave={e => { e.currentTarget.style.color = 'var(--muted)'; e.currentTarget.style.borderColor = 'var(--border2)'; }}

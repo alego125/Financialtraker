@@ -160,7 +160,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
         </div>
       )}
       {!ready && !error && <p role="status">Cargando cuentas y categorías…</p>}
-      <form onSubmit={handleSubmit}>
+      <form className="transaction-form" onSubmit={handleSubmit}>
         <fieldset className="space-y-4 min-w-0" disabled={loading || !ready}>
 
         {/* Type toggle */}
@@ -169,7 +169,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
           <div className="grid grid-cols-2 gap-2">
             {['INCOME','EXPENSE'].map(t => (
               <button key={t} type="button" aria-pressed={form.type === t} onClick={() => set('type', t)}
-                className={`py-2.5 rounded-xl text-sm font-display font-semibold border transition-all ${
+                className={`py-2.5 rounded-xl text-sm font-display font-semibold border transition-colors ${
                   form.type === t
                     ? t === 'INCOME' ? 'bg-income/20 border-income/40 text-income' : 'bg-expense/20 border-expense/40 text-expense'
                     : 'bg-surface3 border-[var(--border2)] text-[var(--muted)] hover:border-[var(--border2)]'
@@ -179,9 +179,9 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
           {/* Reimbursement toggle — only for INCOME */}
           {form.type === 'INCOME' && (
             <button type="button" aria-pressed={form.isReimbursement} onClick={() => set('isReimbursement', !form.isReimbursement)}
-              className={`mt-2 w-full py-2 rounded-xl text-xs font-display font-semibold border transition-all flex items-center justify-center gap-2 ${
+              className={`mt-2 w-full py-2 rounded-xl text-xs font-display font-semibold border transition-colors flex items-center justify-center gap-2 ${
                 form.isReimbursement
-                  ? 'bg-blue-500/20 border-blue-500/40 text-blue-300'
+                  ? 'bg-accent/10 border-accent/40 text-accent-light'
                   : 'bg-surface3 border-[var(--border2)] text-[var(--muted)] hover:border-[var(--border)]'
               }`}>
               <span>{form.isReimbursement ? '✓' : '○'}</span>
@@ -201,7 +201,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
           </div>
           <div className="sm:col-span-2">
             <label className="label">Monto</label>
-            <div className="flex flex-col sm:flex-row gap-2">
+            <div className="movement-amount flex flex-col sm:flex-row gap-2">
               <input aria-label="Monto" required type="number" step="0.01" min="0.01" max="9999999999.99" className="input flex-1" placeholder="0.00" value={form.amount} onChange={e => set('amount', e.target.value)} />
               <button type="button" onClick={() => setShowCalc(true)}
                 className="btn-secondary px-3 flex-shrink-0 w-full sm:w-auto" aria-label="Abrir calculadora" title="Abrir calculadora" aria-haspopup="dialog"><Icon name="calculator" size={20} /><span>Calculadora</span></button>
@@ -286,7 +286,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
         </div>
 
         </fieldset>
-        <div className="flex gap-3 pt-6">
+        <div className="transaction-actions flex gap-3">
           <button type="button" disabled={loading} onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
           <button type="submit" disabled={loading || !ready} className="btn-primary flex-1">
             {loading ? 'Guardando...' : transaction ? 'Actualizar' : 'Crear'}

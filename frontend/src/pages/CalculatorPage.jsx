@@ -266,12 +266,12 @@ export default function CalculatorPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
               <div className="flex-1">
                 <span className="text-xs text-[var(--subtle)] mb-1 block">Desde</span>
-                <input type="date" className="input text-xs w-full" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
+                <input type="date" aria-label="Desde" className="input text-xs w-full" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
               </div>
               <span className="text-[var(--subtle)] text-xs mt-4">—</span>
               <div className="flex-1">
                 <span className="text-xs text-[var(--subtle)] mb-1 block">Hasta</span>
-                <input type="date" className="input text-xs w-full" value={dateTo} onChange={e => setDateTo(e.target.value)} />
+                <input type="date" aria-label="Hasta" className="input text-xs w-full" value={dateTo} onChange={e => setDateTo(e.target.value)} />
               </div>
             </div>
             {!canCalculate && (
@@ -316,7 +316,7 @@ export default function CalculatorPage() {
           <div>
             <label className="label">Buscar en comentarios</label>
             <input type="text" className="input text-xs mt-1"
-              placeholder="Ej: vacaciones, supermercado..."
+              aria-label="Buscar por comentario" placeholder="Ej: vacaciones, supermercado..."
               value={keyword} onChange={e => setKeyword(e.target.value)} />
           </div>
 

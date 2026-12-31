@@ -181,7 +181,7 @@ export default function AnalysisPage() {
         </div>
 
         {mode === 'month' && (
-          <select className="input max-w-xs text-xs py-2"
+          <select aria-label="Mes de análisis" className="input max-w-xs text-xs py-2"
             value={filters.month || currentMonth()}
             onChange={e => setMonthFilter(e.target.value)}>
             {monthOptions.map(o => <option key={o.val} value={o.val}>{o.label}</option>)}
@@ -189,7 +189,7 @@ export default function AnalysisPage() {
         )}
 
         {mode === 'year' && (
-          <select className="input w-28 text-xs py-2"
+          <select aria-label="Año de análisis" className="input w-28 text-xs py-2"
             value={filters.year || currentYear()}
             onChange={e => setYearFilter(e.target.value)}>
             {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
@@ -197,12 +197,12 @@ export default function AnalysisPage() {
         )}
 
         {mode === 'range' && (
-          <div className="flex gap-2 items-center">
-            <input type="date" className="input text-xs py-2 w-36"
+          <div className="flex flex-wrap gap-2 items-center">
+            <input type="date" aria-label="Desde" className="input text-xs py-2 w-36"
               value={filters.dateFrom || ''}
               onChange={e => setRangeFilter('dateFrom', e.target.value)} />
             <span className="text-[var(--subtle)] text-xs">—</span>
-            <input type="date" className="input text-xs py-2 w-36"
+            <input type="date" aria-label="Hasta" className="input text-xs py-2 w-36"
               value={filters.dateTo || ''}
               onChange={e => setRangeFilter('dateTo', e.target.value)} />
           </div>
@@ -210,7 +210,7 @@ export default function AnalysisPage() {
 
         <div className="w-48"><AccountMultiSelect accounts={accountOptions} selected={selectedAccounts} onChange={setSelectedAccounts} /></div>
         <div className="w-56"><CategoryMultiSelect categories={categoryOptions} selected={selectedCats} onChange={setSelectedCats} showOwner={stype === 'both'} partnerName={activePartnerName} /></div>
-        <select className="input text-xs w-auto" value={currency} onChange={e => setCurrency(e.target.value)}>
+        <select aria-label="Moneda de análisis" className="input text-xs w-auto" value={currency} onChange={e => setCurrency(e.target.value)}>
           <option value="">Todas las monedas</option>
           <option value="ARS">$ ARS</option>
           <option value="USD">U$D USD</option>
