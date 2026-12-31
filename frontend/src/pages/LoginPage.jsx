@@ -1,167 +1,74 @@
-import Icon from '../components/ui/Icon';
-import { useState, useRef } from 'react';
-
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import AuthLayout from '../components/layout/AuthLayout';
+import Icon from '../components/ui/Icon';
 
-function applyTheme(dark) {
-  if (dark) document.documentElement.classList.add('dark');
-  else      document.documentElement.classList.remove('dark');
-  localStorage.setItem('ft-theme', dark ? 'dark' : 'light');
+function Field({ name, label, icon, type, placeholder, autoComplete, recovery }) {
+  const [visible, setVisible] = useState(false);
+  return <div>
+    <div className="auth-label">
+      <label htmlFor={name}>{label}</label>
+      {recovery && <Link to="/forgot-password">¿Olvidaste tu contraseña?</Link>}
+    </div>
+    <div className="auth-input">
+      <Icon name={icon} size={19} />
+      <input id={name} name={name} autoComplete={autoComplete} required
+        type={visible ? 'text' : type} placeholder={placeholder}
+        maxLength={name === 'name' ? 120 : undefined}
+        minLength={autoComplete === 'new-password' ? 10 : undefined} />
+      {type === 'password' && <button type="button" onClick={() => setVisible(!visible)}
+        aria-label={(visible ? 'Ocultar ' : 'Mostrar ') + label.toLowerCase()}>
+        <Icon name={visible ? 'eye-off' : 'eye'} size={19} />
+      </button>}
+    </div>
+  </div>;
 }
 
-export default function LoginPage() {
-  const { login } = useAuth();
-  const [email, setEmail]       = useState('');
-  const [password, setPassword] = useState('');
-  const [showPass, setShowPass] = useState(false);
-  const [loading, setLoading]   = useState(false);
-  const [error, setError] = useState(() => {
-    // Recover error from sessionStorage if component was remounted
-    const saved = sessionStorage.getItem('login_error');
-    if (saved) { sessionStorage.removeItem('login_error'); return saved; }
-    return '';
-  });
-  const [dark, setDarkState]    = useState(() => {
-    const saved = localStorage.getItem('ft-theme');
-    const val = saved === 'dark';
-    applyTheme(val);
-    return val;
-  });
-
-  const toggleTheme = () => setDarkState(d => { applyTheme(!d); return !d; });
-
-  // Manejar submit sin form nativo
-  const handleClick = async () => {
-    if (!email || !password) return;
-    setLoading(true);
-    setError('');
-    sessionStorage.removeItem('login_error');
+export default function LoginPage({ signup = false }) {
+  const { login, register, sessionError } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const handleSubmit = async event => {
+    event.preventDefault();
+    if (busy) return;
+    const { email, password, name, confirm } = Object.fromEntries(new FormData(event.currentTarget));
+    if (signup) {
+      if (!name.trim()) return setError('Ingresá tu nombre.');
+      if (password !== confirm) return setError('Las contraseñas no coinciden.');
+      if (new TextEncoder().encode(password).length > 72) return setError('La contraseña supera el máximo de 72 bytes.');
+    }
+    setBusy(true);
     try {
-      await login(email, password);
+      if (signup) await register(name.trim(), email.trim(), password);
+      else await login(email.trim(), password);
     } catch (err) {
-      const msg =
-        err.response?.data?.error ||
-        err.response?.data?.message ||
-        (err.response?.status === 401 ? 'Email o contraseña incorrectos' : '') ||
-        'Email o contraseña incorrectos';
-      // Save to sessionStorage BEFORE setState — survives remount
-      sessionStorage.setItem('login_error', msg);
-      setError(msg);
-      setLoading(false);
+      const data = err.response?.data;
+      setError(data?.error || data?.errors?.[0]?.msg || 'No pudimos conectar con FinTrack. Volvé a intentar en unos minutos.');
+      setBusy(false);
     }
   };
 
-  const handleKeyDown = (e) => {
-    if (e.key === 'Enter') handleClick();
-  };
-
-  return (
-    <div className="auth-screen" style={{
-      minHeight:'100vh', display:'flex', alignItems:'center', justifyContent:'center',
-      padding:'24px', background:'var(--surface)', position:'relative', overflow:'hidden',
-    }}>
-      <button aria-label={dark ? "Activar tema claro" : "Activar tema oscuro"} onClick={toggleTheme} style={{
-        position:'absolute',top:'20px',right:'20px',width:'44px',height:'44px',
-        borderRadius:0,display:'flex',alignItems:'center',justifyContent:'center',
-        background:'var(--surface2)',border:'1.5px solid var(--border2)',
-        color:'var(--muted)',fontSize:'18px',cursor:'pointer',zIndex:10,
-      }}><Icon name={dark ? "sun" : "moon"} /></button>
-
-      <div style={{position:'relative',width:'100%',maxWidth:'400px'}}>
-        <div style={{textAlign:'center',marginBottom:'32px'}}>
-          <img src="/pulso.svg" alt="FinancialTracker" style={{
-            width:'64px',height:'64px',borderRadius:0,objectFit:'cover',
-            boxShadow:'var(--card-shadow)',margin:'0 auto 16px',display:'block',
-          }} />
-          <h1 style={{fontSize:'2rem',color:'var(--text)',margin:'0 0 6px'}}>
-            Bienvenido
-          </h1>
-          <p style={{fontSize:'0.875rem',color:'var(--muted)',margin:0}}>
-            Ingresá a tu cuenta para continuar
-          </p>
-        </div>
-
-        <div className="card p-5 sm:p-7">
-          {/* Error banner */}
-          {error && (
-            <div role="alert" style={{
-              background:'rgba(153,27,27,0.10)',border:'1.5px solid rgba(153,27,27,0.35)',
-              color:'var(--expense)',borderRadius:'12px',padding:'12px 16px',
-              fontSize:'0.875rem',fontWeight:600,marginBottom:'20px',
-              display:'flex',alignItems:'center',gap:'8px',
-            }}>
-              <span style={{fontSize:'1.1rem',flexShrink:0}}>⚠️</span>
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* NO <form> — inputs y botón directos */}
-          <div style={{display:'flex',flexDirection:'column',gap:'16px'}}>
-            <div>
-              <label className="label">Email</label>
-              <input
-                type="email"
-                className="input"
-                placeholder="tu@email.com"
-                value={email}
-                onChange={e => { setEmail(e.target.value); if (error) setError(''); }}
-                onKeyDown={handleKeyDown}
-                autoComplete="email"
-              />
-            </div>
-            <div>
-              <label className="label">Contraseña</label>
-              <div style={{position:'relative'}}>
-                <input
-                  type={showPass ? 'text' : 'password'}
-                  className="input"
-                  style={{paddingRight:'44px'}}
-                  placeholder="Tu contraseña"
-                  value={password}
-                  onChange={e => { setPassword(e.target.value); if (error) setError(''); }}
-                  onKeyDown={handleKeyDown}
-                  autoComplete="current-password"
-                />
-                <button type="button" aria-label={showPass ? "Ocultar contraseña" : "Mostrar contraseña"} onClick={() => setShowPass(s => !s)} style={{
-                  position:'absolute',right:'12px',top:'50%',transform:'translateY(-50%)',
-                  width:'44px',height:'44px',display:'flex',alignItems:'center',justifyContent:'center',background:'none',border:'none',color:'var(--muted)',cursor:'pointer',fontSize:'1rem',
-                }}><Icon name={showPass ? "eye-off" : "eye"} size={18} /></button>
-              </div>
-            </div>
-
-            <div style={{textAlign:'right',marginTop:'-8px'}}>
-              <Link to="/forgot-password" style={{
-                fontSize:'0.8rem',color:'var(--primary)',
-                textDecoration:'none',fontWeight:600,fontFamily:'var(--font-ui)',
-              }}>¿Olvidaste tu contraseña?</Link>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleClick}
-              disabled={loading || !email || !password}
-              className="btn-primary"
-              style={{width:'100%',justifyContent:'center',padding:'14px',fontSize:'0.95rem'}}
-            >
-              {loading ? 'Ingresando...' : 'Ingresar →'}
-            </button>
-          </div>
-
-          <div style={{
-            marginTop:'20px',paddingTop:'20px',
-            borderTop:'1.5px solid var(--border)',textAlign:'center',
-          }}>
-            <p style={{fontSize:'0.875rem',color:'var(--muted)',margin:0}}>
-              ¿No tenés cuenta?{' '}
-              <Link to="/register" style={{
-                color:'var(--primary)',fontWeight:700,
-                textDecoration:'none',fontFamily:'var(--font-ui)',
-              }}>Registrate</Link>
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  return <AuthLayout title={signup ? 'Creá tu cuenta' : 'Bienvenido de nuevo'}
+    subtitle={signup ? 'Empezá a organizar tus finanzas con FinTrack.' : 'Ingresá a tu cuenta para continuar.'}>
+    <form className="auth-form" onSubmit={handleSubmit} onInput={() => setError('')}>
+      {(error || sessionError) && <p className="auth-error" role="alert">{error || sessionError}</p>}
+      {signup && <Field name="name" icon="user" label="Nombre" autoComplete="name" type="text" placeholder="Tu nombre" />}
+      <Field name="email" icon="mail" label="Correo electrónico" autoComplete="username" type="email" placeholder="tu@email.com" />
+      <Field name="password" icon="lock" label="Contraseña" type="password" recovery={!signup}
+        autoComplete={signup ? 'new-password' : 'current-password'} placeholder={signup ? 'Mínimo 10 caracteres' : 'Tu contraseña'} />
+      {signup && <Field name="confirm" icon="lock" label="Confirmar contraseña" type="password" autoComplete="new-password" placeholder="Repetí tu contraseña" />}
+      <button className="auth-primary" disabled={busy}>
+        {signup ? (busy ? 'Creando cuenta…' : 'Crear cuenta') : (busy ? 'Ingresando…' : 'Iniciar sesión')}
+        <Icon name="arrow" size={19} />
+      </button>
+    </form>
+    {!signup && <>
+      <div className="auth-divider">o</div>
+      <a className="auth-demo" href="/demo"><Icon name="play" size={20} />Explorar demo</a>
+    </>}
+    <p className="auth-switch">{signup
+      ? <>¿Ya tenés cuenta? <Link to="/login">Iniciá sesión</Link></>
+      : <>¿No tenés cuenta? <Link to="/register">Registrate</Link></>}</p>
+  </AuthLayout>;
 }

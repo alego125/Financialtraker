@@ -218,9 +218,11 @@ const createOperation = async (req, res, next, prisma) => {
       return res.status(400).json({ error: 'Falta el activo (assetId o assetName)' });
     }
 
+    if (currency && currency !== asset.currency) return res.status(400).json({ error: 'La moneda no coincide con la del activo.' });
     if (accountId) {
       const acc = await prisma.account.findFirst({ where: { id: accountId, userId: req.userId } });
       if (!acc) return res.status(404).json({ error: 'Cuenta no encontrada' });
+      if (acc.accountType === 'CREDIT') return res.status(400).json({ error: 'Elegí una cuenta que no sea tarjeta.' });
     }
 
     // Operations can be inserted at any point in time, not just appended after the
@@ -300,6 +302,7 @@ const updateOperation = async (req, res, next, prisma) => {
         if (newAccountId) {
           const acc = await prisma.account.findFirst({ where: { id: newAccountId, userId: req.userId } });
           if (!acc) return res.status(404).json({ error: 'Cuenta no encontrada' });
+          if (acc.accountType === 'CREDIT') return res.status(400).json({ error: 'Elegí una cuenta que no sea tarjeta.' });
         }
         data.accountId = newAccountId;
         accountChanged = true;

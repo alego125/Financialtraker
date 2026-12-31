@@ -1,4 +1,5 @@
-const { getAccountBalances } = require('../utils/accountBalances');
+const { hasActivity, validateAccountEdit } = require('../utils/accountRules');
+const { getCurrentBalances } = require('../utils/accountBalances');
 const { validationResult } = require('express-validator');
 const prisma = require('../utils/prisma');
 const { financialMutation } = require('../utils/financialMutation');
@@ -22,7 +23,7 @@ const list = async (req, res, next) => {
       orderBy: { createdAt:'asc' },
     });
 
-    const balances = await getAccountBalances(prisma, accounts.map(a => a.id), true);
+    const balances = await getCurrentBalances(prisma, accounts.map(a => a.id), true);
     const result = accounts.map(a => {
       return {
         id:a.id, name:a.name, color:a.color,
@@ -74,6 +75,8 @@ const update = async (req, res, next, prisma) => {
       where:{ id, OR:[{userAId:req.userId},{userBId:req.userId}] },
     });
     if (!account) return res.status(404).json({ error:'Cuenta compartida no encontrada' });
+    const conflict = await validateAccountEdit(prisma, account, req.body, true);
+    if (conflict) return res.status(400).json(conflict);
     const updated = await prisma.sharedAccount.update({
       where:{id},
       data:{
@@ -95,8 +98,7 @@ const remove = async (req, res, next, prisma) => {
       where:{ id, OR:[{userAId:req.userId},{userBId:req.userId}] },
     });
     if (!account) return res.status(404).json({ error:'Cuenta compartida no encontrada' });
-    const txCount = await prisma.transaction.count({ where:{sharedAccountId:id} });
-    if (txCount>0) return res.status(400).json({ error:`No podés eliminar una cuenta con ${txCount} transacciones` });
+    if (await hasActivity(prisma, id, true)) return res.status(400).json({ error: 'No podés eliminar una cuenta con movimientos registrados.' });
     await prisma.sharedAccount.delete({ where:{id} });
     res.json({ message:'Cuenta compartida eliminada' });
   } catch (err) { next(err); }
@@ -112,6 +114,7 @@ const exchange = async (req, res, next, prisma) => {
     if (!account) return res.status(404).json({ error:'Cuenta compartida no encontrada' });
 
     const { usdAmount, rate, date, comment } = req.body;
+    if (account.accountType === 'CREDIT') return res.status(400).json({ error: 'No se puede cambiar moneda desde una tarjeta.' });
     const validation = await validateExchange(prisma, req.body, null, id);
     if (validation) return res.status(400).json(validation);
     if (!usdAmount||!rate) return res.status(400).json({ error:'usdAmount y rate son requeridos' });

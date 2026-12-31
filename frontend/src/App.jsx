@@ -3,7 +3,6 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 const LoginPage = lazy(() => import('./pages/LoginPage'));
-const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const TransactionsPage = lazy(() => import('./pages/TransactionsPage'));
@@ -40,7 +39,7 @@ export default function App() {
       <BrowserRouter>
         <Suspense fallback={<LoadingIndicator variant="screen" label="Cargando pantalla…" />}><Routes>
           <Route path="/login"            element={<PublicRoute><LoginPage /></PublicRoute>} />
-          <Route path="/register"         element={<PublicRoute><RegisterPage /></PublicRoute>} />
+          <Route path="/register"         element={<PublicRoute><LoginPage signup /></PublicRoute>} />
           <Route path="/forgot-password"  element={<PublicRoute><ForgotPasswordPage /></PublicRoute>} />
           <Route path="/" element={<PrivateRoute><Layout /></PrivateRoute>}>
             <Route index                        element={<DashboardPage />} />

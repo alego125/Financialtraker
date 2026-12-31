@@ -77,6 +77,7 @@ const updateProfile = async (req, res, next) => {
     const user = await prisma.user.findUnique({ where: { id: req.userId } });
     if (!user) return res.status(404).json({ error: 'Usuario no encontrado' });
 
+    if (user.authVersion !== req.authVersion) return res.status(401).json({ error: 'Sesión revocada', code: 'SESSION_REVOKED' });
     const sensitive = Boolean(newPassword || (email && email !== user.email));
     if (sensitive) {
       if (!currentPassword) return res.status(400).json({ error: 'Debés ingresar tu contraseña actual' });
@@ -99,7 +100,7 @@ const updateProfile = async (req, res, next) => {
     if (Object.keys(updateData).length === 0) return res.status(400).json({ error: 'No hay cambios para guardar' });
 
     const updated = await prisma.user.update({
-      where: { id: req.userId },
+      where: { id: req.userId, authVersion: req.authVersion },
       data: { ...updateData, ...(sensitive ? { authVersion: { increment: 1 } } : {}) },
       select: { id: true, name: true, email: true, createdAt: true, authVersion: true },
     });
@@ -117,7 +118,7 @@ const forgotPassword = (_req, res) => res.status(410).json({
 
 const logout = async (req, res, next) => {
   try {
-    await prisma.user.update({ where: { id: req.userId }, data: { authVersion: { increment: 1 } } });
+    await prisma.user.updateMany({ where: { id: req.userId, authVersion: req.authVersion }, data: { authVersion: { increment: 1 } } });
     clearSession(res); res.status(204).end();
   } catch (err) { next(err); }
 };

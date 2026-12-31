@@ -1,9 +1,10 @@
+const { hasActivity, validateAccountEdit } = require('../utils/accountRules');
 const { validationResult } = require('express-validator');
 const prisma = require('../utils/prisma');
 const { financialMutation } = require('../utils/financialMutation');
 const { validateExchange } = require('../utils/exchangeRules');
 const { calcBalances } = require('../utils/balances');
-const { getAccountBalances } = require('../utils/accountBalances');
+const { getCurrentBalances } = require('../utils/accountBalances');
 
 const toNum = d => parseFloat(d?.toString() || '0');
 
@@ -17,7 +18,7 @@ const list = async (req, res, next) => {
       orderBy: { createdAt: 'asc' },
     });
 
-    const balances = await getAccountBalances(prisma, accounts.map(a => a.id));
+    const balances = await getCurrentBalances(prisma, accounts.map(a => a.id));
     const result = accounts.map(a => ({
       id: a.id, name: a.name, color: a.color,
       accountType: a.accountType,
@@ -58,6 +59,8 @@ const update = async (req, res, next, prisma) => {
     const account = await prisma.account.findFirst({ where: { id, userId: req.userId } });
     if (!account) return res.status(404).json({ error: 'Cuenta no encontrada' });
 
+    const conflict = await validateAccountEdit(prisma, account, req.body, false);
+    if (conflict) return res.status(400).json(conflict);
     const updated = await prisma.account.update({
       where: { id },
       data: {
@@ -78,8 +81,7 @@ const remove = async (req, res, next, prisma) => {
     const account = await prisma.account.findFirst({ where: { id, userId: req.userId } });
     if (!account) return res.status(404).json({ error: 'Cuenta no encontrada' });
 
-    const txCount = await prisma.transaction.count({ where: { accountId: id } });
-    if (txCount > 0) return res.status(400).json({ error: `No podés eliminar una cuenta con ${txCount} transacciones` });
+    if (await hasActivity(prisma, id, false)) return res.status(400).json({ error: 'No podés eliminar una cuenta con movimientos registrados.' });
 
     await prisma.account.delete({ where: { id } });
     res.json({ message: 'Cuenta eliminada' });
@@ -94,6 +96,7 @@ const exchange = async (req, res, next, prisma) => {
     if (!account) return res.status(404).json({ error: 'Cuenta no encontrada' });
 
     const { usdAmount, rate, date, comment } = req.body;
+    if (account.accountType === 'CREDIT') return res.status(400).json({ error: 'No se puede cambiar moneda desde una tarjeta.' });
     const validation = await validateExchange(prisma, req.body, id, null);
     if (validation) return res.status(400).json(validation);
     if (!usdAmount || !rate) return res.status(400).json({ error: 'usdAmount y rate son requeridos' });

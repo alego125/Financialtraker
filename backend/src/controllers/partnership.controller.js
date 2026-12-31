@@ -1,5 +1,6 @@
+const { financialMutation } = require('../utils/financialMutation');
 const { coupleFilters } = require('../utils/coupleCategories');
-const { getAccountBalances } = require('../utils/accountBalances');
+const { getCurrentBalances } = require('../utils/accountBalances');
 const { buildTransactionWhere } = require('../utils/reportFilters');
 const { parsePagination } = require('../utils/query');
 const { computeKpis, combineKpis, combineMonthly } = require('../utils/financeReport');
@@ -18,13 +19,14 @@ const verifyPartnership = async (userId, partnerId) =>
     },
   });
 
-const sendInvitation = async (req, res, next) => {
+const sendInvitation = async (req, res, next, prisma) => {
   try {
-    const { email } = req.body;
+    const email = req.body.email?.trim().toLowerCase();
     if (!email) return res.status(400).json({ error: 'Email requerido' });
-    const me = await prisma.user.findUnique({ where: { id: req.userId } });
-    if (me.email === email) return res.status(400).json({ error: 'No podés invitarte a vos mismo' });
-    const target = await prisma.user.findUnique({ where: { email } });
+    const target = await prisma.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } }, select: { id: true },
+    });
+    if (target?.id === req.userId) return res.status(400).json({ error: 'No podés invitarte a vos mismo' });
     if (!target) return res.status(404).json({ error: 'No existe ningún usuario con ese email' });
     const existing = await prisma.partnership.findFirst({
       where: { OR: [{ senderId: req.userId, receiverId: target.id }, { senderId: target.id, receiverId: req.userId }] },
@@ -124,7 +126,7 @@ const getPartnerAccounts = async (req, res, next) => {
     if (!ok) return res.status(403).json({ error: 'No tenés un vínculo activo con este usuario' });
 
     const accounts = await prisma.account.findMany({where: {userId: partnerId}, orderBy: {createdAt: 'asc'}});
-    const balances = await getAccountBalances(prisma, accounts.map(account => account.id));
+    const balances = await getCurrentBalances(prisma, accounts.map(account => account.id));
 
     const partner = await prisma.user.findUnique({ where:{id:partnerId}, select:{name:true} });
 
@@ -192,7 +194,7 @@ const getPartnerDashboard = async (req, res, next) => {
     const myCalc = computeKpis(myTx,buildTransactionWhere(req.userId,query).date), partCalc = computeKpis(partnerTx,buildTransactionWhere(partnerId,query).date);
     const combinedMonthly = combineMonthly(myCalc.charts.monthly, partCalc.charts.monthly);
 
-    const sharedBalances = await getAccountBalances(prisma, sharedAccounts.map(account => account.id), true);
+    const sharedBalances = await getCurrentBalances(prisma, sharedAccounts.map(account => account.id), true);
     const enrichedShared = sharedAccounts.map(a => {
       return {
         id:a.id, name:a.name, color:a.color,
@@ -230,7 +232,7 @@ const getPartnerCategories = async (req, res, next) => {
 };
 
 module.exports = {
-  sendInvitation, listPartnerships, respondInvitation, removePartnership,
+  sendInvitation: financialMutation(prisma, sendInvitation), listPartnerships, respondInvitation, removePartnership,
   getPartnerData, getPartnerAccounts, getPartnerSolo, getPartnerDashboard,
   getPartnerCategories,
 };

@@ -1,25 +1,33 @@
+require('dotenv').config();
 const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 
-const prisma = new PrismaClient();
+const database = new PrismaClient();
 
 async function main() {
-  console.log('🌱 Seeding database...');
-
+  const local = ['127.0.0.1', 'localhost', '[::1]'];
+  if (process.env.NODE_ENV === 'production' || !local.includes(new URL(process.env.DATABASE_URL).hostname)) {
+    throw new Error('El seed de demostración requiere PostgreSQL local fuera de producción.');
+  }
   const passwordHash = await bcrypt.hash('demo1234', 12);
+  await database.$transaction(tx => seed(tx, passwordHash), { timeout: 30000 });
+}
 
-  const user = await prisma.user.upsert({
-    where: { email: 'demo@demo.com' },
-    update: {},
-    create: { name: 'Usuario Demo', email: 'demo@demo.com', passwordHash },
-  });
+async function seed(prisma, passwordHash) {
+  const email = 'demo@demo.com';
+  const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
+  if (existing) {
+    console.log('La cuenta de demostración ya existe. No se modificaron los datos.');
+    return;
+  }
+  const user = await prisma.user.create({ data: { name: 'Usuario Demo', email, passwordHash } });
 
   console.log(`✅ User: ${user.email}`);
 
   // Default accounts
   const accounts = await Promise.all([
     prisma.account.upsert({ where: { userId_name: { userId: user.id, name: 'Cuenta Bancaria' } }, update: {}, create: { name: 'Cuenta Bancaria', initialBalance: 5000, color: '#3b82f6', userId: user.id } }),
-    prisma.account.upsert({ where: { userId_name: { userId: user.id, name: 'Efectivo' } }, update: {}, create: { name: 'Efectivo', initialBalance: 500, color: '#10b981', userId: user.id } }),
+    prisma.account.upsert({ where: { userId_name: { userId: user.id, name: 'Efectivo' } }, update: {}, create: { name: 'Efectivo', initialBalance: 6000, color: '#10b981', userId: user.id } }),
     prisma.account.upsert({ where: { userId_name: { userId: user.id, name: 'Billetera Virtual' } }, update: {}, create: { name: 'Billetera Virtual', initialBalance: 1000, color: '#8b5cf6', userId: user.id } }),
   ]);
 
@@ -54,8 +62,10 @@ async function main() {
     ]);
   }
 
-  console.log('✅ Seed complete!');
-  console.log('📧 demo@demo.com / demo1234');
+
 }
 
-main().catch(console.error).finally(() => prisma.$disconnect());
+main().catch(error => {
+  process.exitCode = 1;
+  console.error(error.message.startsWith('El seed') ? error.message : 'No se pudo cargar la demo local.');
+}).finally(() => database.$disconnect());

@@ -23,13 +23,14 @@ export default function ProfilePage() {
       const { data } = await api.put('/auth/profile', { name: form.name, email: form.email, ...(form.email !== user.email ? { currentPassword: form.currentPassword } : {}) });
       updateUser(data.user);
       setSuccess('Perfil actualizado correctamente');
-    } catch (err) { setError(err.response?.data?.error || 'Error al actualizar'); }
+    } catch (err) { setError(err.response?.data?.error || err.response?.data?.errors?.[0]?.msg || 'Error al actualizar'); }
     finally { setLoading(false); }
   };
 
   const handlePassword = async (e) => {
     e.preventDefault(); clearMessages();
     if (passForm.newPassword !== passForm.confirm) return setError('Las contraseñas no coinciden');
+    if (new TextEncoder().encode(passForm.newPassword).length > 72) return setError('La contraseña supera el máximo de 72 bytes.');
     if (passForm.newPassword.length < 10) return setError('Mínimo 10 caracteres');
     setLoading(true);
     try {
@@ -38,7 +39,7 @@ export default function ProfilePage() {
       setSuccess('Contraseña cambiada. Las demás sesiones fueron cerradas.');
       setPassForm({ currentPassword: '', newPassword: '', confirm: '' });
 
-    } catch (err) { setError(err.response?.data?.error || 'Error al cambiar contraseña'); }
+    } catch (err) { setError(err.response?.data?.error || err.response?.data?.errors?.[0]?.msg || 'Error al cambiar contraseña'); }
     finally { setLoading(false); }
   };
 

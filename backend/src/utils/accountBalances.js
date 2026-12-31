@@ -1,4 +1,5 @@
 const { Prisma } = require('@prisma/client');
+const { localDay, shift } = require('./liquidity');
 const { money } = require('./decimal');
 
 // All ledger arithmetic stays NUMERIC in PostgreSQL, including currency exchanges.
@@ -26,4 +27,9 @@ async function getAccountBalances(db, ids, shared = false, { at } = {}) {
   for (const row of rows) balances.set(row.id, {currentBalance: money(row.ars), currentBalanceUSD: money(row.usd)});
   return balances;
 }
-module.exports = { getAccountBalances };
+// Account lists show today's balances. Mutation checks still include
+// scheduled commitments, while historical reports pass their own cutoff.
+function getCurrentBalances(db, ids, shared = false) {
+  return getAccountBalances(db, ids, shared, { at: shift(localDay(), 1) });
+}
+module.exports = { getAccountBalances, getCurrentBalances };

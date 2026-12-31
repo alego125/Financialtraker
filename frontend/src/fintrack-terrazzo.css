@@ -266,7 +266,9 @@
 }
 
 [data-fintrack-theme="terrazzo"] .bank-main .overview-dashboard .dashboard-brief .wealth-overview-head {
-  background: var(--summary-bg);
+  --summary-muted: #faf6ff;
+  color: #fff;
+  background: linear-gradient(95deg, #241a4bed, #31225ac7 54%, #35235052), linear-gradient(transparent 46%, #211835b0), url(/fuji.webp) center 46% / cover;
 }
 
 [data-fintrack-theme="terrazzo"] .bank-main .overview-dashboard .wealth-amount {

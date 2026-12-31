@@ -16,10 +16,13 @@ const authenticate = async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({ where: { id: decoded.userId }, select: { authVersion: true } });
     if (!user || user.authVersion !== decoded.authVersion) return res.status(401).json({ error: 'Sesión revocada', code: 'SESSION_REVOKED' });
-    if (cookie && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    // The web app also sends its session token on reads. A replaced cookie
+    // must not load another account's data into a tab with an old profile.
+    if (cookie && (req.headers['x-csrf-token'] || !['GET', 'HEAD', 'OPTIONS'].includes(req.method))) {
       const actual = Buffer.from(req.headers['x-csrf-token'] || ''), expected = Buffer.from(decoded.csrf || '');
       if (!expected.length || actual.length !== expected.length || !timingSafeEqual(actual, expected)) return res.status(403).json({ error: 'Verificación de sesión requerida', code: 'CSRF_INVALID' });
     }
+    req.authVersion = decoded.authVersion;
     req.userId = decoded.userId;
     req.csrfToken = decoded.csrf;
     next();

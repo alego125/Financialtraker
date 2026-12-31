@@ -188,7 +188,8 @@ const create = async (req, res, next, prisma) => {
     }
 
     const parsedAmount   = parseFloat(amount);
-    const parsedCurrency = ['ARS','USD'].includes(currency) ? currency : 'ARS';
+    if (!['ARS', 'USD'].includes(currency)) return res.status(400).json({ error: 'Moneda inválida' });
+    const parsedCurrency = currency;
 
     // ── Regla: cuenta origen no puede quedar en negativo (excepto CREDIT) ──
     const currentBalance = await getAccountBalance(fromAccountId, fromSharedAccountId, parsedCurrency, prisma);
@@ -301,7 +302,8 @@ const payCreditCard = async (req, res, next, prisma) => {
       return res.status(400).json({ error: 'No podés pagar una tarjeta con otra tarjeta de crédito' });
 
     const parsedAmount   = parseFloat(amount);
-    const parsedCurrency = ['ARS', 'USD'].includes(currency) ? currency : 'ARS';
+    if (!['ARS', 'USD'].includes(currency)) return res.status(400).json({ error: 'Moneda inválida' });
+    const parsedCurrency = currency;
 
     // Validar saldo suficiente en cuenta origen
     const currentBalance = await getAccountBalance(sourceAccountId, sourceSharedAccountId, parsedCurrency, prisma);
@@ -402,7 +404,7 @@ const update = async (req, res, next, prisma) => {
     const transfer = await prisma.transfer.findFirst({ where: { id, initiatorId: req.userId } });
     if (!transfer) return res.status(404).json({ error: 'Transferencia no encontrada' });
 
-    const parsedDate = new Date(date + 'T12:00:00.000Z'); // noon UTC to avoid timezone issues
+    const parsedDate = new Date(date.slice(0, 10) + 'T12:00:00.000Z'); // noon UTC to avoid timezone issues
 
     // Update transfer date
     const updated = await prisma.transfer.update({
@@ -456,7 +458,7 @@ const fullUpdate = async (req, res, next, prisma) => {
     if (fromCount !== 1) return res.status(400).json({ error: 'Seleccioná exactamente una cuenta origen' });
     if (toCount   !== 1) return res.status(400).json({ error: 'Seleccioná exactamente una cuenta destino' });
 
-    if (fromAccountId && fromAccountId === toAccountId)
+    if ((fromAccountId && fromAccountId === toAccountId) || (fromSharedAccountId && fromSharedAccountId === toSharedAccountId))
       return res.status(400).json({ error: 'Origen y destino no pueden ser la misma cuenta' });
 
     const transfer = await prisma.transfer.findFirst({ where: { id, initiatorId: req.userId } });
@@ -471,8 +473,9 @@ const fullUpdate = async (req, res, next, prisma) => {
     if (!toResult.ok) return res.status(403).json({ error: 'No tenés acceso a la cuenta destino' });
 
     const parsedAmount   = parseFloat(amount);
-    const parsedCurrency = ['ARS', 'USD'].includes(currency) ? currency : 'ARS';
-    const parsedDate     = new Date(date + 'T12:00:00.000Z');
+    const parsedCurrency = currency === undefined ? transfer.currency : currency;
+    if (!['ARS', 'USD'].includes(parsedCurrency)) return res.status(400).json({ error: 'Moneda inválida' });
+    const parsedDate     = new Date(date.slice(0, 10) + 'T12:00:00.000Z');
     const balanceError = await validateBalanceChanges(prisma, [
       ...transferChanges(transfer, -1),
       ...transferChanges({ amount: parsedAmount, currency: parsedCurrency, fromAccountId, fromSharedAccountId, toAccountId, toSharedAccountId }),
