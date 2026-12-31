@@ -1,3 +1,4 @@
+import useTheme from '../../hooks/useTheme';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../hooks/useAuth';
@@ -12,14 +13,6 @@ const GROUPS = [
  { label: 'Herramientas', items: [ ['/analysis', 'chart', 'Análisis'], ['/planning', 'layers', 'Planificación'], ['/calculator', 'calculator', 'Calculadora'], ['/reports', 'file', 'Informe PDF'], ['/categories', 'category', 'Categorías'] ] },
  { label: 'Mi espacio', items: [ ['/partnerships', 'users', 'Vínculos'], ['/profile', 'user', 'Mi cuenta'] ] },
 ];
-function useTheme() {
- const [dark, setDark] = useState(() => {
-  const saved = localStorage.getItem('ft-theme');
-  return saved === 'dark';
- });
- useEffect(() => { document.documentElement.classList.toggle('dark', dark); localStorage.setItem('ft-theme', dark ? 'dark' : 'light'); }, [dark]);
- return [dark, setDark];
-}
 export default function Layout() {
  const { user, logout } = useAuth();
  const navigate = useNavigate();
@@ -28,15 +21,15 @@ export default function Layout() {
  const [loggingOut, setLoggingOut] = useState(false);
  const [partners, setPartners] = useState([]);
  const [pendingCount, setPendingCount] = useState(0);
- const [collapsed, setCollapsed] = useState(false);
+ const [collapsed, setCollapsed] = useState(() => localStorage.getItem('ft-compact') === 'true');
  const [mobileOpen, setMobileOpen] = useState(false);
  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 1024);
- const [dark, setDark] = useTheme();
+ const [dark, toggleTheme] = useTheme();
  const drawerRef = useRef(null);
  const mainRef = useRef(null);
  const headerRef = useRef(null);
  useEffect(() => { const resize = () => setIsMobile(window.innerWidth < 1024); window.addEventListener('resize', resize); return () => window.removeEventListener('resize', resize); }, []);
- useEffect(() => { setMobileOpen(false); }, [location.pathname, isMobile]);
+ useEffect(() => { setMobileOpen(false); }, [location.key, isMobile]);
  useEffect(() => {
   if (!mobileOpen || !isMobile) return;
   const previous = document.activeElement === document.body ? headerRef.current?.querySelector('[aria-expanded]') : document.activeElement;
@@ -74,10 +67,12 @@ export default function Layout() {
   finally { setLoggingOut(false); }
  };
  const compact = collapsed && !isMobile;
- const renderLink = ([to, icon, label, end], extraLabel) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `bank-nav-link${isActive ? ' is-active' : ''}`} title={compact ? (extraLabel || label) : undefined} aria-label={compact ? (extraLabel || label) : undefined}><span className="bank-nav-glyph" aria-hidden="true"><Icon name={icon} /></span><span className="bank-nav-label">{label}</span>{to === '/partnerships' && pendingCount > 0 && <span className="bank-nav-badge" aria-label={`${pendingCount} invitaciones pendientes`}>{pendingCount}</span>}</NavLink>;
- const themeButton = <button type="button" className="bank-icon-button" onClick={() => setDark(d => !d)} aria-label={dark ? 'Activar modo claro' : 'Activar modo oscuro'} title={dark ? 'Modo claro' : 'Modo oscuro'}><Icon name={dark ? 'sun' : 'moon'} /></button>;
+ useEffect(() => { localStorage.setItem('ft-compact', String(collapsed)); }, [collapsed]);
+ useEffect(() => { mainRef.current?.scrollTo(0, 0); }, [location.pathname]);
+ const renderLink = ([to, icon, label, end], extraLabel) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `bank-nav-link${isActive ? ' is-active' : ''}`} title={compact ? (extraLabel || label) : undefined} aria-label={compact ? (extraLabel || label) : undefined}><Icon name={icon} /><span className="bank-nav-label">{label}</span>{to === '/partnerships' && pendingCount > 0 && <span className="bank-nav-badge" aria-label={`${pendingCount} invitaciones pendientes`}>{pendingCount}</span>}</NavLink>;
+ const themeButton = <button type="button" className="bank-icon-button" onClick={toggleTheme} aria-label={dark ? 'Activar modo claro' : 'Activar modo oscuro'} title={dark ? 'Modo claro' : 'Modo oscuro'}><Icon name={dark ? 'sun' : 'moon'} /></button>;
  const sidebar = <>
-  <div className="bank-brand-row"><NavLink to="/" className="bank-brand" aria-label="FinancialTracker, inicio"><img src={logoUrl} alt="" /><span className="bank-brand-copy"><strong>FinTrack</strong><small>Finanzas personales</small></span></NavLink><button type="button" className="bank-icon-button bank-collapse" aria-label={isMobile ? 'Cerrar menú' : compact ? 'Expandir navegación' : 'Contraer navegación'} onClick={() => isMobile ? setMobileOpen(false) : setCollapsed(c => !c)}><Icon name={isMobile ? 'close' : compact ? 'right' : 'left'} size={18} /></button></div>
+  <div className="bank-brand-row"><NavLink to="/" className="bank-brand" aria-label="FinTrack, inicio"><img src={logoUrl} alt="" /><span className="bank-brand-copy"><strong>FinTrack</strong></span></NavLink><button type="button" className="bank-icon-button bank-collapse" aria-label={isMobile ? 'Cerrar menú' : compact ? 'Expandir navegación' : 'Contraer navegación'} onClick={() => isMobile ? setMobileOpen(false) : setCollapsed(c => !c)}><Icon name={isMobile ? 'close' : compact ? 'right' : 'left'} size={18} /></button></div>
   <nav className="bank-navigation" aria-label="Navegación principal">{GROUPS.map(group => <div className="bank-nav-group" key={group.label}><div className="bank-nav-heading">{group.label}</div>{group.items.map(item => renderLink(item))}</div>)}{partners.length > 0 && <div className="bank-nav-group"><div className="bank-nav-heading">Compartido</div>{partners.map(p => <div key={p.id}><div className="bank-partner-name">{p.partner.name}</div>{renderLink([`/shared/${p.partner.id}`, 'users', 'Dashboard conjunto'], `Dashboard conjunto de ${p.partner.name}`)}{renderLink([`/partner/${p.partner.id}`, 'wallet', 'Solo sus finanzas'], `Finanzas de ${p.partner.name}`)}</div>)}</div>}</nav>
   <div className="bank-sidebar-footer"><div className="bank-theme-row">{themeButton}<span className="bank-nav-label">{dark ? 'Modo oscuro' : 'Modo claro'}</span></div><div className="bank-user"><div className="bank-avatar" aria-hidden="true">{(user?.name || 'U').charAt(0).toUpperCase()}</div><div className="bank-user-copy"><strong>{user?.name}</strong><span>{user?.email}</span></div><button type="button" className="bank-icon-button" aria-label={loggingOut ? 'Cerrando sesión' : 'Cerrar sesión'} title="Cerrar sesión" disabled={loggingOut} onClick={handleLogout}><Icon name="logout" size={19} /></button></div></div>
  </>;

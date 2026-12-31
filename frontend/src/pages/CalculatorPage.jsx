@@ -1,8 +1,7 @@
-import LoadingIndicator from '../components/ui/LoadingIndicator';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
-import { calculatorCategories, calculatorTransactions } from '../utils/calculatorCategories';
+import { getCompleteResponse } from '../utils/pagination';
 import { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
 import CategoryMultiSelect from '../components/ui/CategoryMultiSelect';
@@ -17,7 +16,7 @@ const getPartnerId = src => src.includes(':') ? src.split(':')[1] : null;
 export default function CalculatorPage() {
   const requestScope = useRequestScope();
   const [error, setError] = useState('');
-  const [categories, setCategories]             = useState(null);       // categorías del usuario
+  const [categories, setCategories]             = useState([]);       // categorías del usuario
   const [partnerships, setPartnerships]         = useState([]);       // partnerships activos
   const [partnerCatsByPid, setPartnerCatsByPid] = useState({});       // { [partnerId]: [...cats] }
   const [loadingPartnerCats, setLoadingPartnerCats] = useState(false);
@@ -46,17 +45,25 @@ export default function CalculatorPage() {
     let active = true;
     setLoadingPartnerCats(false);
     const pid   = getPartnerId(source);
-    if (categories && pid && !partnerCatsByPid[pid]) {
+    const stype = sourceType(source);
+    if ((stype === 'partner' || stype === 'both') && pid && !partnerCatsByPid[pid]) {
       setLoadingPartnerCats(true);
-      api.get(`/partnerships/partner/${pid}/categories`, { signal: controller.signal })
+      getCompleteResponse(api, `/partnerships/partner/${pid}/transactions?page=1&limit=500`, { signal: controller.signal })
         .then(r => {
-          if (active) setPartnerCatsByPid(prev => ({ ...prev, [pid]: r.data }));
+          if (!active) return;
+          const txs = r.data.data || [];
+          const cats = new Map();
+          txs.forEach(tx => { if (tx.category) cats.set(tx.category.id, tx.category); });
+          setPartnerCatsByPid(prev => ({ ...prev, [pid]: [...cats.values()] }));
         })
         .catch(err => { if (active && !isCanceled(err)) setError('No se pudieron cargar las categorías del socio'); })
         .finally(() => { if (active) setLoadingPartnerCats(false); });
     }
     return () => { active = false; controller.abort(); };
-  }, [source, categories, partnerCatsByPid]);
+  }, [source]);  // eslint-disable-line
+
+  const toggleCat = id =>
+    setSelectedCats(prev => prev.includes(id) ? prev.filter(c => c !== id) : [...prev, id]);
 
   const changeSource = (newSource) => {
     setSource(newSource);
@@ -70,8 +77,19 @@ export default function CalculatorPage() {
   const partnerCats  = pid ? (partnerCatsByPid[pid] || []) : [];
   const activePartner = partnerships.find(p => p.partner?.id === pid);
 
-  const displayCats = calculatorCategories(stype, categories || [], partnerCats);
-  const ready = categories !== null && (!pid || !!partnerCatsByPid[pid]);
+  // Conjuntos de IDs por dueño (para enrutar categorías en modo 'both')
+  const myCatIdSet       = new Set(categories.map(c => c.id));
+  const partnerCatIdSet  = new Set(partnerCats.map(c => c.id));
+
+  // Lista de chips a mostrar según fuente
+  const displayCats = stype === 'mine'
+    ? categories.map(c => ({ ...c, owner: 'mine' }))
+    : stype === 'partner'
+    ? partnerCats.map(c => ({ ...c, owner: 'partner' }))
+    : [
+        ...categories.map(c => ({ ...c, owner: 'mine' })),
+        ...partnerCats.filter(c => !myCatIdSet.has(c.id)).map(c => ({ ...c, owner: 'partner' })),
+      ];
 
   const calculate = useCallback(async () => {
     if (!dateFrom || !dateTo) return;
@@ -81,23 +99,92 @@ export default function CalculatorPage() {
     setResult(null);
     setExpandedCat(null);
 
+    const includesMine    = stype === 'mine'    || stype === 'both';
+    const includesPartner = (stype === 'partner' || stype === 'both') && pid;
+
+    // Qué IDs de categoría van a cada endpoint
+    const mineCatFilter    = stype === 'mine'    ? selectedCats
+                           : stype === 'both'    ? selectedCats.filter(id => myCatIdSet.has(id))
+                           : [];
+    const partnerCatFilter = stype === 'partner' ? selectedCats
+                           : stype === 'both'    ? selectedCats.filter(id => partnerCatIdSet.has(id))
+                           : [];
+
     try {
-      const params={dateFrom,dateTo,group:1,scope:stype,partnerId:stype==='mine'?undefined:pid,
-        comment:keyword||undefined,type:typeFilter||undefined,categoryIds:selectedCats.join(',')||undefined};
-      const {data}=await api.get('/dashboard/snapshot',{params,signal:request.signal});
+      const baseParams = new URLSearchParams({ page: 1, limit: 500, sortBy: 'date', sortOrder: 'desc' });
+      baseParams.set('dateFrom', dateFrom);
+      baseParams.set('dateTo', dateTo);
+      if (keyword)    baseParams.set('comment', keyword);
+      if (typeFilter) baseParams.set('type', typeFilter);
+
+      /* ── Fetch mis transacciones ── */
+      const fetchMine = async () => {
+        if (!includesMine) return [];
+        if (mineCatFilter.length > 0) {
+          const batches = await Promise.all(mineCatFilter.map(catId => {
+            const p = new URLSearchParams(baseParams); p.set('categoryId', catId);
+            return getCompleteResponse(api, `/transactions?${p}`, { signal: request.signal }).then(r => r.data.data || []);
+          }));
+          const seen = new Set(); const out = [];
+          for (const batch of batches) for (const tx of batch)
+            if (!seen.has(tx.id)) { seen.add(tx.id); out.push(tx); }
+          return out;
+        }
+        const { data } = await getCompleteResponse(api, `/transactions?${baseParams}`, { signal: request.signal });
+        return data.data || [];
+      };
+
+      /* ── Fetch transacciones del partner ── */
+      const fetchPartner = async () => {
+        if (!includesPartner) return [];
+        const base = `/partnerships/partner/${pid}/transactions`;
+        if (partnerCatFilter.length > 0) {
+          const batches = await Promise.all(partnerCatFilter.map(catId => {
+            const p = new URLSearchParams(baseParams); p.set('categoryId', catId);
+            return getCompleteResponse(api, `${base}?${p}`, { signal: request.signal }).then(r => r.data.data || []);
+          }));
+          const seen = new Set(); const out = [];
+          for (const batch of batches) for (const tx of batch)
+            if (!seen.has(tx.id)) { seen.add(tx.id); out.push({ ...tx, _fromPartner: true }); }
+          return out;
+        }
+        const { data } = await getCompleteResponse(api, `${base}?${baseParams}`, { signal: request.signal });
+        return (data.data || []).map(tx => ({ ...tx, _fromPartner: true }));
+      };
+
+      const [myTxs, partnerTxs] = await Promise.all([fetchMine(), fetchPartner()]);
       request.check();
-      const k=data.kpis;
-      setResult({...data,count:k.count+k.countUSD});
+      const allTxs = [...myTxs, ...partnerTxs];
+
+      /* ── Totales y breakdown ── */
+      let sumARS = 0, sumUSD = 0;
+      const byCategory = {};
+      for (const tx of allTxs) {
+        const amt   = parseFloat(tx.amount || 0);
+        const name  = tx.category?.name  || 'Sin categoría';
+        const color = tx.category?.color || '#8A8478';
+        if (tx.currency === 'USD') sumUSD += amt; else sumARS += amt;
+        if (!byCategory[name]) byCategory[name] = { name, color, ARS: 0, USD: 0, count: 0, transactions: [] };
+        if (tx.currency === 'USD') byCategory[name].USD += amt; else byCategory[name].ARS += amt;
+        byCategory[name].count++;
+        byCategory[name].transactions.push(tx);
+      }
+
+      setResult({
+        sumARS, sumUSD,
+        count: allTxs.length,
+        byCategory: Object.values(byCategory).sort((a,b) => b.ARS - a.ARS || b.USD - a.USD),
+      });
     } catch(err) {
       if (request.current() && !isCanceled(err)) setError(err.response?.data?.error || err.message || 'No se pudo calcular');
     } finally {
       if (request.current()) setLoading(false);
     }
-  }, [dateFrom, dateTo, keyword, typeFilter, selectedCats, pid, stype, displayCats, requestScope]);
+  }, [dateFrom, dateTo, keyword, typeFilter, selectedCats, source, pid, stype, myCatIdSet, partnerCatIdSet]);
 
   useEffect(() => { requestScope.cancel(); setLoading(false); setResult(null); }, [dateFrom, dateTo, keyword, typeFilter, selectedCats, source]);
 
-  const canCalculate = ready && !!(dateFrom && dateTo);
+  const canCalculate = !!(dateFrom && dateTo);
 
   return (
     <div className="min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 lg:p-8 space-y-6">
@@ -110,7 +197,7 @@ export default function CalculatorPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* ── Panel filtros ── */}
         <div className="card p-4 sm:p-5 space-y-4">
-          <h2 className="text-sm font-display font-bold text-[var(--text)]"><Icon name="filter" size={16} className="inline-block mr-2 align-text-bottom" />Filtros</h2>
+          <h2 className="text-sm font-display font-bold text-[var(--text)] uppercase tracking-widest"><Icon name="filter" size={16} className="inline-block mr-2 align-text-bottom" />Filtros</h2>
 
           {/* Fuente de datos */}
           {partnerships.length > 0 && (
@@ -199,13 +286,15 @@ export default function CalculatorPage() {
             <label className="label">Categorías</label>
 
             {loadingPartnerCats && stype !== 'mine' ? (
-              <LoadingIndicator variant="inline" label="Cargando categorías…" />
+              <p className="text-xs text-[var(--subtle)] mt-2">Cargando categorías...</p>
             ) : (
               <div className="mt-1">
                 <CategoryMultiSelect
                   categories={displayCats}
                   selected={selectedCats}
                   onChange={setSelectedCats}
+                  showOwner={stype === 'both'}
+                  partnerName={activePartner?.partner?.name}
                 />
                 {selectedCats.length > 0 && (
                   <button onClick={() => setSelectedCats([])} className="text-xs text-[var(--subtle)] hover:text-[var(--text2)] mt-1.5">
@@ -246,24 +335,38 @@ export default function CalculatorPage() {
             </div>
           )}
           {loading && (
-            <LoadingIndicator variant="panel" label="Calculando resultados…" />
+            <div className="card p-8 flex items-center justify-center h-full min-h-48">
+              <span className="text-[var(--subtle)] text-sm">Calculando...</span>
+            </div>
           )}
           {result && (
             <>
               {/* Totales */}
               <div className="card p-4 sm:p-5">
-                <h2 className="text-sm font-display font-bold text-[var(--text)] mb-3">
+                <h2 className="text-sm font-display font-bold text-[var(--text)] mb-3 uppercase tracking-widest">
                   <Icon name="chart" size={16} className="inline-block mr-2 align-text-bottom" />Resultado — {result.count} transacciones
                 </h2>
-                {Object.entries({totalIncome:'Ingresos reales',totalExpense:'Gastos brutos',totalReimbursement:'Reembolsos',netExpense:'Gastos netos',cashFlow:'Flujo neto',balance:'Ahorro neto',volume:'Volumen total de operaciones'}).map(([key,label])=>
-                  <div key={key} className="grid gap-1 sm:grid-cols-3 py-2 border-b border-[var(--border)]"><span>{label}</span><b>{fmtARS(result.kpis[key])}</b><b>{fmtUSD(result.kpis[key+'USD'])}</b></div>)}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="bg-surface3 rounded-xl p-3 text-center">
+                    <div className="text-xs text-[var(--subtle)] mb-1">Total ARS</div>
+                    <div className={`font-mono font-bold text-lg ${typeFilter === 'INCOME' ? 'text-income' : typeFilter === '' ? 'text-[var(--text)]' : 'text-expense'}`}>
+                      {fmtARS(result.sumARS)}
+                    </div>
+                  </div>
+                  {result.sumUSD > 0 && (
+                    <div className="bg-surface3 rounded-xl p-3 text-center">
+                      <div className="text-xs text-[var(--subtle)] mb-1">Total USD</div>
+                      <div className="font-mono font-bold text-lg text-accent-light">{fmtUSD(result.sumUSD)}</div>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Breakdown por categoría — clickeable */}
               {result.byCategory.length > 0 && (
                 <div className="card p-4 sm:p-5">
                   <h2 className="text-sm font-display font-bold text-[var(--text)] mb-1 uppercase tracking-widest">
-                    Volumen por categoría
+                    Desglose por categoría
                   </h2>
                   <p className="text-xs text-[var(--subtle)] mb-3">Hacé clic en una categoría para ver el detalle de transacciones</p>
                   <div className="space-y-1">
@@ -292,13 +395,14 @@ export default function CalculatorPage() {
                         </button>
 
                         {expandedCat === cat.name && (
-                          <div className="min-w-0 max-w-full mb-2 mt-1 border border-[var(--border)]">
-                            <table className="w-full table-fixed text-xs">
+                          <div className="min-w-0 max-w-full mb-2 mt-1 rounded-lg border border-[var(--border)] overflow-x-auto">
+                            <table className="w-full text-xs">
                               <thead>
                                 <tr className="bg-surface3 border-b border-[var(--border)]">
-                                  <th scope="col" className="w-[29%] px-2 py-2 text-left">Fecha y origen</th>
-                                  <th scope="col" className="px-2 py-2 text-left">Comentario</th>
-                                  <th scope="col" className="w-[31%] px-2 py-2 text-right">Monto</th>
+                                  <th className="text-left px-3 py-2 text-[var(--subtle)] font-semibold uppercase tracking-wide">Fecha</th>
+                                  <th className="text-left px-3 py-2 text-[var(--subtle)] font-semibold uppercase tracking-wide">De</th>
+                                  <th className="text-right px-3 py-2 text-[var(--subtle)] font-semibold uppercase tracking-wide">Monto</th>
+                                  <th className="text-left px-3 py-2 text-[var(--subtle)] font-semibold uppercase tracking-wide">Comentario</th>
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-[var(--border)]">
@@ -306,15 +410,17 @@ export default function CalculatorPage() {
                                   const isFromPartner = stype === 'partner' ? true : stype === 'mine' ? false : !!tx._fromPartner;
                                   return (
                                     <tr key={tx.id + (tx._fromPartner ? '-p' : '-m')} className="hover:bg-surface3/50 transition-colors">
-                                      <td className="px-2 py-2 text-[var(--muted)]">
-                                        <div>{fmtDate(tx.date)}</div>
-                                        <div className={isFromPartner ? 'text-[var(--transfer-ink)]' : 'text-income'}>
+                                      <td className="px-3 py-2 font-mono text-[var(--muted)] whitespace-nowrap">{fmtDate(tx.date)}</td>
+                                      <td className="px-3 py-2">
+                                        <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-full ${isFromPartner ? 'bg-blue-500/20 text-accent-light' : 'bg-emerald-500/20 text-emerald-400'}`}>
                                           {isFromPartner ? (activePartner?.partner?.name?.split(' ')[0] || 'Partner') : 'Yo'}
-                                        </div>
+                                        </span>
                                       </td>
-                                      <td className="px-2 py-2 [overflow-wrap:anywhere]">{tx.comment || 'Sin comentario'}</td>
-                                      <td className={`px-2 py-2 text-right font-semibold tabular-nums [overflow-wrap:anywhere] ${tx.type === 'INCOME' ? 'text-income' : 'text-expense'}`}>
+                                      <td className={`px-3 py-2 text-right font-mono font-semibold whitespace-nowrap ${tx.type === 'INCOME' ? 'text-income' : 'text-expense'}`}>
                                         {tx.currency === 'USD' ? fmtUSD(tx.amount) : fmtARS(tx.amount)}
+                                      </td>
+                                      <td className="px-3 py-2 text-[var(--muted)] break-words min-w-0">
+                                        {tx.comment || <span className="text-[var(--subtle)] italic">sin comentario</span>}
                                       </td>
                                     </tr>
                                   );

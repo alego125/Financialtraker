@@ -1,17 +1,13 @@
-import LoadingIndicator from '../components/ui/LoadingIndicator';
-import InvestmentPositions from '../components/ui/InvestmentPositions';
 import WealthPanel from '../components/charts/WealthPanel';
 import Icon from '../components/ui/Icon';
-import useRequestScope from '../hooks/useRequestScope';
-import { isCanceled } from '../utils/requestScope';
-import { useState, useEffect, useMemo } from 'react';
+import useLiquidity from '../hooks/useLiquidity';
+import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
-import api from '../services/api';
 import { portfolioInCurrency } from '../utils/portfolio';
-import { formatCurrency, formatMonth } from '../utils/format';
+import { formatCurrency, formatQuantity, formatMonth } from '../utils/format';
 import KpiCard from '../components/ui/KpiCard';
 import { ExpensePieChart } from '../components/charts/Charts';
 
@@ -23,7 +19,7 @@ const monthKey = (d) => {
 
 const tooltipStyle = {
   backgroundColor: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: '12px',
-  color: 'var(--text)', fontFamily: 'var(--font-ui)', fontSize: '12px', padding: '10px 14px',
+  color: 'var(--text)', fontFamily: 'DM Sans, sans-serif', fontSize: '12px', padding: '10px 14px',
 };
 
 const ActivityTooltip = ({ active, payload, label, currency }) => {
@@ -43,36 +39,12 @@ const ActivityTooltip = ({ active, payload, label, currency }) => {
 };
 
 export default function InvestmentDashboardPage() {
-  const requestScope = useRequestScope();
-  const [error, setError] = useState('');
   const navigate = useNavigate();
-  const [board, setBoard]         = useState([]);
-  const [operations, setOperations] = useState([]);
-  const [assets, setAssets]       = useState([]);
-  const [loading, setLoading]     = useState(true);
-  const [currency, setCurrency]   = useState('ARS');
-
-  useEffect(() => {
-    const request = requestScope.start();
-    Promise.all([
-      api.get('/investments/board', { signal: request.signal }),
-      api.get('/investments/operations', { signal: request.signal }),
-      api.get('/investments/assets', { signal: request.signal }),
-    ]).then(([boardRes, opsRes, assetsRes]) => {
-      request.check();
-      const b = boardRes.data || [];
-      const a = assetsRes.data || [];
-      setBoard(b);
-      setOperations(opsRes.data || []);
-      setAssets(a);
-      const currs = [...new Set(a.map(x => x.currency))];
-      if (currs.length && !currs.includes('ARS')) setCurrency(currs[0]);
-      setLoading(false);
-    }).catch(err => { if (request.current() && !isCanceled(err)) setError('No se pudieron cargar las inversiones'); }).finally(() => { if (request.current()) setLoading(false); });
-    return () => requestScope.cancel();
-  }, []);
-
-  const availableCurrencies = useMemo(() => [...new Set(assets.map(a => a.currency))], [assets]);
+  const { data, error, retry } = useLiquidity(undefined, { portfolio: true });
+  const { board = [], operations = [] } = data || {};
+  const [selectedCurrency, setCurrency] = useState(null);
+  const onlyUSD = board.length && board.every(row => row.currency === 'USD');
+  const currency = selectedCurrency || (onlyUSD ? 'USD' : 'ARS');
 
   const currencyBoard = useMemo(() => portfolioInCurrency(board, currency), [board, currency]);
   const totalInvested      = currencyBoard.reduce((s, g) => s + Number(g.invested || 0), 0);
@@ -169,34 +141,33 @@ export default function InvestmentDashboardPage() {
     });
   }, [opsInCurrency]);
 
-  if (loading) return <div className="p-4 sm:p-8">
-    {error && <p role="alert" className="text-red-500">{error}</p>}
-    <LoadingIndicator variant="page" label="Cargando dashboard de inversiones…" />
-  </div>;
+  if (error) return <section className="card finance-panel">
+    <p role="alert">No se pudieron cargar las inversiones.</p>
+    <button className="btn-secondary" onClick={retry}>Reintentar</button>
+  </section>;
+  if (!data) return <p role="status" className="p-8 text-center">Cargando inversiones…</p>;
 
   return (
     <div className="min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 space-y-5">
-      {error && <p role="alert" className="text-red-500">{error}</p>}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <button onClick={() => navigate('/investments')} className="investment-back text-xs text-[var(--muted)] hover:text-accent-light mb-1">← Volver a Inversiones</button>
-          <h1 className="text-2xl sm:text-3xl font-display font-bold text-[var(--text)]">Dashboard de Inversiones</h1>
-          <p className="text-[var(--muted)] text-sm mt-0.5">Análisis completo de tu portfolio</p>
+          <h1 className="text-2xl sm:text-3xl font-display font-bold text-[var(--text)]">Resumen de inversiones</h1>
+          <p className="text-[var(--muted)] text-sm mt-0.5">Posiciones y operaciones hasta hoy</p>
         </div>
-        {availableCurrencies.length > 1 && (
-          <select className="input text-xs w-auto" value={currency} onChange={e => setCurrency(e.target.value)}>
-            {availableCurrencies.map(c => <option key={c} value={c}>{c === 'USD' ? 'U$D USD' : '$ ARS'}</option>)}
-          </select>
-        )}
+        <select aria-label="Moneda de inversiones" className="input text-xs w-auto" value={currency} onChange={e => setCurrency(e.target.value)}>
+          <option value="ARS">$ ARS</option>
+          <option value="USD">U$D USD</option>
+        </select>
       </div>
 
-      {!error && <WealthPanel currency={currency} value={totalCurrent} cost={totalInvested} realized={totalRealized} />}
+      <WealthPanel currency={currency} data={data} />
 
       {board.length === 0 ? (
         <div className="card p-10 text-center">
           <div className="flex justify-center text-accent-light mb-3"><Icon name="chart" size={36} /></div>
           <div className="text-[var(--text)] font-display font-bold mb-1">Sin datos para analizar</div>
-          <div className="text-[var(--muted)] text-sm">Cargá operaciones en Inversiones para ver el dashboard</div>
+          <div className="text-[var(--muted)] text-sm">Registrá una compra en Inversiones para ver cómo evoluciona tu cartera.</div>
         </div>
       ) : (
         <>
@@ -260,7 +231,43 @@ export default function InvestmentDashboardPage() {
             )}
           </div>
 
-          <InvestmentPositions title="Ranking de rendimiento por activo" positions={ranking} bestId={bestId} worstId={worstId} />
+          <div>
+            <h2 className="text-sm font-display font-bold text-[var(--text)] mb-2">Ranking de Rendimiento por Activo</h2>
+            <div className="card overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead><tr className="border-b border-[var(--border)]">
+                    {['Activo', 'Cantidad', 'Invertido', 'Valor Actual', 'Ganancia No Real.', 'Ganancia Realizada', ''].map((h, i) => (
+                      <th key={i} className={`px-3 py-3 text-xs font-display font-semibold text-[var(--subtle)] uppercase whitespace-nowrap ${i >= 1 && i <= 5 ? 'text-right' : 'text-left'}`}>{h}</th>
+                    ))}
+                  </tr></thead>
+                  <tbody className="divide-y divide-[var(--border)]">
+                    {ranking.map(a => (
+                      <tr key={a.assetId} className="hover:bg-surface3/50">
+                        <td className="px-3 py-3 text-[var(--text2)] font-semibold">{a.assetName}</td>
+                        <td className="px-3 py-3 text-right font-mono">{formatQuantity(a.quantity)}</td>
+                        <td className="px-3 py-3 text-right font-mono">{formatCurrency(a.invested, a.currency)}</td>
+                        <td className="px-3 py-3 text-right font-mono">{formatCurrency(a.currentValue, a.currency)}</td>
+                        <td className={`px-3 py-3 text-right font-mono font-semibold ${a.unrealizedGain >= 0 ? 'text-income' : 'text-expense'}`}>
+                          {a.unrealizedGain >= 0 ? '+' : ''}{formatCurrency(a.unrealizedGain, a.currency)} ({a.unrealizedGain >= 0 ? '+' : ''}{a.unrealizedGainPct.toFixed(1)}%)
+                        </td>
+                        <td className="px-3 py-3 text-right text-xs text-[var(--subtle)]">
+                          {a.realizedGain !== 0 ? `${a.realizedGain >= 0 ? '+' : ''}${formatCurrency(a.realizedGain, a.currency)}` : '—'}
+                        </td>
+                        <td className="px-3 py-3 text-right whitespace-nowrap">
+                          {a.assetId === bestId && <span className="text-xs bg-income/10 text-income px-2 py-0.5 rounded-full">Mejor</span>}
+                          {a.assetId === worstId && <span className="text-xs bg-expense/10 text-expense px-2 py-0.5 rounded-full">Peor</span>}
+                        </td>
+                      </tr>
+                    ))}
+                    {ranking.length === 0 && (
+                      <tr><td colSpan={7} className="px-3 py-6 text-center text-[var(--subtle)] text-sm">Sin posiciones activas</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
 
           <div>
             <h2 className="text-sm font-display font-bold text-[var(--text)] mb-2">Resumen por Cuenta</h2>

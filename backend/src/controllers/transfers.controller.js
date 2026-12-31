@@ -4,9 +4,8 @@ const { validationResult } = require('express-validator');
 const prisma = require('../utils/prisma');
 const { financialMutation } = require('../utils/financialMutation');
 const { validateBalanceChanges } = require('../utils/balanceChanges');
-const { calcBalances } = require('./accounts.controller');
+const { calcBalances } = require('../utils/balances');
 
-const toNum = d => parseFloat(d?.toString() || '0');
 // The exported mutation already owns the serializable transaction.
 const withinTransaction = (tx, callback) => callback(tx);
 const transferChanges = (t, direction = 1) => [
@@ -69,37 +68,17 @@ const verifyToAccess = async (userId, accountId, sharedAccountId, prisma) => {
 
 // Calcula el saldo actual de una cuenta (personal o compartida)
 const getAccountBalance = async (accountId, sharedAccountId, currency, prisma) => {
-  if (accountId) {
-    const acc = await prisma.account.findUnique({
-      where: { id: accountId },
-      include: {
-        transactions: { select: { type: true, amount: true, currency: true } },
-        exchangesFrom: { select: { usdAmount: true, arsAmount: true } },
-      },
-    });
-    if (!acc) return null;
-    const b = calcBalances(acc);
-    return currency === 'USD' ? b.currentBalanceUSD : b.currentBalance;
-  }
-  if (sharedAccountId) {
-    const acc = await prisma.sharedAccount.findUnique({
-      where: { id: sharedAccountId },
-      include: {
-        transactions: { select: { type: true, amount: true, currency: true } },
-        exchangesFrom: { select: { usdAmount: true, arsAmount: true } },
-      },
-    });
-    if (!acc) return null;
-    let ars = toNum(acc.initialBalance), usd = toNum(acc.initialBalanceUSD || 0);
-    for (const tx of acc.transactions) {
-      const amt = toNum(tx.amount), isUSD = tx.currency === 'USD';
-      if (tx.type === 'INCOME') { isUSD ? (usd += amt) : (ars += amt); }
-      else                      { isUSD ? (usd -= amt) : (ars -= amt); }
-    }
-    for (const ex of (acc.exchangesFrom || [])) { usd += toNum(ex.usdAmount); ars -= toNum(ex.arsAmount); }
-    return currency === 'USD' ? parseFloat(usd.toFixed(2)) : parseFloat(ars.toFixed(2));
-  }
-  return null;
+  const model = sharedAccountId ? prisma.sharedAccount : prisma.account;
+  const account = await model.findUnique({
+    where: { id: sharedAccountId || accountId },
+    include: {
+      transactions: { select: { type: true, amount: true, currency: true } },
+      exchangesFrom: { select: { usdAmount: true, arsAmount: true } },
+    },
+  });
+  if (!account) return null;
+  const balances = calcBalances(account);
+  return currency === 'USD' ? balances.currentBalanceUSD : balances.currentBalance;
 };
 
 const enrichTransfer = (t) => ({
@@ -269,10 +248,14 @@ const payCreditCard = async (req, res, next, prisma) => {
     const targetCreditId       = creditAccountId || null;
     const targetSharedCreditId = creditSharedAccountId || null;
 
-    if ([targetCreditId, targetSharedCreditId].filter(Boolean).length !== 1)
-      return res.status(400).json({ error: 'Seleccioná exactamente una tarjeta de destino' });
-    if ([sourceAccountId, sourceSharedAccountId].filter(Boolean).length !== 1)
-      return res.status(400).json({ error: 'Seleccioná exactamente una cuenta origen para el pago' });
+    if (targetCreditId && targetSharedCreditId)
+      return res.status(400).json({ error: 'Seleccioná una sola tarjeta' });
+    if (sourceAccountId && sourceSharedAccountId)
+      return res.status(400).json({ error: 'Seleccioná una sola cuenta origen' });
+    if (!targetCreditId && !targetSharedCreditId)
+      return res.status(400).json({ error: 'creditAccountId requerido' });
+    if (!sourceAccountId && !sourceSharedAccountId)
+      return res.status(400).json({ error: 'Seleccioná una cuenta origen para el pago' });
     if (!amount || parseFloat(amount) <= 0)
       return res.status(400).json({ error: 'Monto debe ser mayor a 0' });
 

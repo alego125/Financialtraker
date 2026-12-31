@@ -43,7 +43,7 @@ function liquiditySeries(today, opening, movements) {
 
 function positionBreakdown(accounts, balances) {
   const position = Object.fromEntries(['ARS', 'USD'].map(currency => [currency, {
-    cash: decimal(0), creditDebt: decimal(0), otherDebt: decimal(0),
+    cash: decimal(0), cardCredit: decimal(0), creditDebt: decimal(0), otherDebt: decimal(0),
   }]));
 
   for (const account of accounts) {
@@ -53,6 +53,8 @@ function positionBreakdown(accounts, balances) {
       if (amount < 0) {
         const field = account.accountType === 'CREDIT' ? 'creditDebt' : 'otherDebt';
         side[field] = side[field].minus(amount);
+      } else if (account.accountType === 'CREDIT') {
+        side.cardCredit = side.cardCredit.plus(amount);
       } else if (account.accountType === 'REGULAR') {
         side.cash = side.cash.plus(amount);
       }
@@ -61,20 +63,11 @@ function positionBreakdown(accounts, balances) {
 
   return Object.fromEntries(Object.entries(position).map(([currency, values]) => [currency, {
     cash: money(values.cash),
+    cardCredit: money(values.cardCredit),
     debt: money(values.creditDebt.plus(values.otherDebt)),
     creditDebt: money(values.creditDebt),
     otherDebt: money(values.otherDebt),
   }]));
 }
 
-function sumAccountBalances(balances) {
-  let ars = decimal(0);
-  let usd = decimal(0);
-  for (const balance of balances) {
-    ars = ars.plus(balance.currentBalance);
-    usd = usd.plus(balance.currentBalanceUSD);
-  }
-  return { ars: money(ars), usd: money(usd) };
-}
-
-module.exports = { localDay, shift, liquiditySeries, positionBreakdown, sumAccountBalances };
+module.exports = { localDay, shift, liquiditySeries, positionBreakdown };

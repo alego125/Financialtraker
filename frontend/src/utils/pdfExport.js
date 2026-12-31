@@ -1,273 +1,79 @@
-import { currencyKpiRows } from './exportSummary';
+import { reportingDay } from './reporting';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { formatCurrency, formatDate, formatMonth } from './format';
-import { pdfPalette } from './pdfPalette';
+import { currencyKpiRows } from './exportSummary';
 
-const setFill = (doc, color) => doc.setFillColor(...color);
-const setDraw = (doc, color) => doc.setDrawColor(...color);
-const setTextColor = (doc, color) => doc.setTextColor(...color);
+const ink = '#24203B';
+const purple = '#5837B6';
+const muted = '#615B78';
+const clean = value => String(value).replace(/[\u00a0\u202f]/g, ' ');
+const money = (value, code) => clean(formatCurrency(value, code));
+const suffix = code => code === 'USD' ? 'USD' : '';
 
-export const generatePDF = ({ kpis = {}, charts = {}, transactions = [], filters }) => {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const W = doc.internal.pageSize.getWidth();
-  const H = doc.internal.pageSize.getHeight();
-  let y = 0;
+function periodText(filters) {
+  if (filters.month) return formatMonth(filters.month);
+  if (filters.year) return filters.year;
+  return [filters.dateFrom && 'Desde ' + formatDate(filters.dateFrom),
+    filters.dateTo && 'Hasta ' + formatDate(filters.dateTo)].filter(Boolean).join('   ') || 'Todos los movimientos';
+}
 
-  const addPage = () => {
-    doc.addPage();
-    y = 15;
-    // Page background
-    setFill(doc, pdfPalette.paper);
-    doc.rect(0, 0, W, H, 'F');
+export function generatePDF({ kpis = {}, charts = {}, transactions = [], filters = {} }) {
+  const doc = new jsPDF({ unit:'mm', format:'a4' });
+  const codes = filters?.currency ? [filters.currency] : ['ARS','USD'];
+  const generated = formatDate(reportingDay());
+  doc.setProperties({ title: 'FinTrack · Informe financiero' });
+  doc.setFillColor(purple).rect(0, 0, 210, 3, 'F');
+  doc.setFont('helvetica','bold').setFontSize(13).setTextColor(purple).text('FinTrack', 15, 17);
+  doc.setFont('helvetica','normal').setFontSize(9).setTextColor(muted).text('Generado el ' + generated, 195, 17, { align:'right' });
+  doc.setFont('helvetica','bold').setFontSize(23).setTextColor(ink).text('Informe financiero', 15, 32);
+  doc.setFont('helvetica','normal').setFontSize(11).setTextColor(muted)
+    .text(periodText(filters) + '   /   ' + transactions.length + (transactions.length === 1 ? ' movimiento' : ' movimientos'), 15, 40);
 
-  };
-
-  // === COVER PAGE ===
-  setFill(doc, pdfPalette.paper);
-  doc.rect(0, 0, W, H, 'F');
-
-  // Accent bar
-  setFill(doc, pdfPalette.accent);
-  doc.rect(0, 0, 8, H, 'F');
-
-  // Title
-  setTextColor(doc, pdfPalette.accent);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(36);
-  doc.text('FinancialTracker', 20, 50);
-
-  setTextColor(doc, pdfPalette.text);
-  doc.setFontSize(18);
-  doc.setFont('helvetica', 'normal');
-  doc.text('Informe Financiero', 20, 62);
-
-  // Divider
-  setFill(doc, pdfPalette.accent);
-  doc.rect(20, 68, 80, 1, 'F');
-
-  // Date info
-  setTextColor(doc, pdfPalette.muted);
-  doc.setFontSize(10);
-  doc.text(`Generado: ${new Date().toLocaleDateString('es-AR', { dateStyle: 'full' })}`, 20, 80);
-
-  if (filters?.month) {
-    const [ym, mm] = filters.month.split('-');
-    const label = new Date(parseInt(ym), parseInt(mm)-1, 1).toLocaleDateString('es-AR',{month:'long',year:'numeric'});
-    doc.text(`Período: ${label}`, 20, 88);
-  } else if (filters?.year) {
-    doc.text(`Período: año ${filters.year}`, 20, 88);
-  } else if (filters?.dateFrom || filters?.dateTo) {
-    const from = filters.dateFrom ? formatDate(filters.dateFrom) : '—';
-    const to = filters.dateTo ? formatDate(filters.dateTo) : '—';
-    doc.text(`Período: ${from} — ${to}`, 20, 88);
-  }
-
-  // KPI highlights on cover
-  const kpiY = 110;
-  const kpiW = (W - 40 - 10) / 3;
-
-  const coverKpis = [
-    { label: 'Ingresos ARS', value: formatCurrency(kpis.totalIncome), color: pdfPalette.income },
-    { label: 'Gastos ARS', value: formatCurrency(kpis.totalExpense), color: pdfPalette.expense },
-    { label: 'Balance ARS', value: formatCurrency(kpis.balance), color: kpis.balance >= 0 ? pdfPalette.income : pdfPalette.expense },
-  ];
-
-  coverKpis.forEach((kpi, i) => {
-    const x = 20 + i * (kpiW + 5);
-    setFill(doc, pdfPalette.card);
-    setDraw(doc, pdfPalette.border);
-    doc.setLineWidth(0.3);
-    doc.roundedRect(x, kpiY, kpiW, 30, 3, 3, 'FD');
-
-    setTextColor(doc, kpi.color);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(14);
-    doc.text(kpi.value, x + kpiW / 2, kpiY + 13, { align: 'center' });
-
-    setTextColor(doc, pdfPalette.muted);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.text(kpi.label, x + kpiW / 2, kpiY + 22, { align: 'center' });
-  });
-
-
-
-  doc.setFontSize(8);
-  doc.text(doc.splitTextToSize('Filtros · '+JSON.stringify(filters||{})+' · Monedas originales',W-40),20,205);
-  // === PAGE 2: KPIs ===
-  addPage();
-
-  setTextColor(doc, pdfPalette.accent);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16);
-  doc.text('Indicadores Clave (KPIs)', 15, y);
-  y += 10;
-
-  const allKpis = currencyKpiRows(kpis).map(row => ({ label: `${row.label} (${row.currency})`, value: typeof row.value==='string' || row.label==='Operaciones' ? String(row.value) : row.label.includes('(%)') ? `${row.value}%` : formatCurrency(row.value, row.currency), color: pdfPalette.text }));
-
-  const kpiBW = (W - 30 - 5) / 2;
-  allKpis.forEach((k, i) => {
-    const col = i % 2;
-    if(i && i%20===0)addPage();
-    const row = Math.floor((i%20) / 2);
-    const kx = 15 + col * (kpiBW + 5);
-    const ky = y + row * 22;
-
-    setFill(doc, pdfPalette.card);
-    setDraw(doc, pdfPalette.border);
-    doc.setLineWidth(0.2);
-    doc.roundedRect(kx, ky, kpiBW, 18, 2, 2, 'FD');
-
-    setTextColor(doc, pdfPalette.muted);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7);
-    doc.text(k.label.toUpperCase(), kx + 5, ky + 6);
-
-    setTextColor(doc, k.color);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.text(k.value, kx + 5, ky + 13);
-  });
-
-  y += Math.ceil((allKpis.length%20||20) / 2) * 22 + 15;
-
-  // === MONTHLY TABLE ===
-  if (charts.monthly?.length > 0) {
-    setTextColor(doc, pdfPalette.accent);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
-    doc.text('Evolución Mensual', 15, y);
-    y += 6;
-
+  let y = 52;
+  function table(title, head, body, numeric = []) {
+    if (!body.length) return;
+    if (y > 243) { doc.addPage(); y = 20; }
+    doc.setFont('helvetica','bold').setFontSize(12).setTextColor(ink).text(title, 15, y);
     autoTable(doc, {
-      startY: y,
-      head: [['Mes', 'Ingresos ARS', 'Gastos ARS', 'Balance ARS','Balance USD']],
-      body: charts.monthly.map(m => [
-        formatMonth(m.month),
-        formatCurrency(m.income),
-        formatCurrency(m.expense),
-        formatCurrency(m.balance),formatCurrency(m.balanceUSD,'USD'),
-      ]),
-      styles: { fontSize: 9, cellPadding: 3, textColor: pdfPalette.text, fillColor: pdfPalette.card, lineColor: pdfPalette.border, lineWidth: 0.2 },
-      headStyles: { fillColor: pdfPalette.accent, textColor: pdfPalette.card, fontStyle: 'bold' },
-      alternateRowStyles: { fillColor: pdfPalette.paper },
-      margin: { left: 15, right: 15 },
+      startY: y + 4, margin: { top: 18, bottom: 20, left: 15, right: 15 },
+      head: [head], body, rowPageBreak: 'avoid',
+      styles: { fontSize: 8.5, cellPadding: 2.5, textColor: ink, overflow: 'linebreak' },
+      alternateRowStyles: { fillColor: '#F6F4FC' },
+      headStyles: { fillColor: purple, textColor: '#ffffff' },
+      didParseCell: cell => { if (numeric.includes(cell.column.index)) cell.cell.styles.halign = 'right'; },
     });
-
-    y = doc.lastAutoTable.finalY + 15;
+    y = doc.lastAutoTable.finalY + 12;
   }
+  const indicators = currencyKpiRows(kpis);
+  table('Resumen del período', ['Indicador', ...codes],
+    indicators.filter(row => row.currency === 'ARS').map(({label}) => [
+      label, ...codes.map(code => {
+        const { value } = indicators.find(row => row.label === label && row.currency === code);
+        return label.includes('(%)') ? value.toLocaleString('es-AR') + '%' : money(value, code);
+      }),
+    ]), codes.map((_, i) => i + 1));
 
-  // === PAGE 3: CATEGORY TABLE ===
-  if (y > H - 60) addPage();
-
-  if (charts.pie?.length > 0) {
-    setTextColor(doc, pdfPalette.accent);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
-    doc.text('Gastos por Categoría', 15, y);
-    y += 6;
-
-    autoTable(doc, {
-      startY: y,
-      head: [['Categoría', 'Monto', '% del Total']],
-      body: charts.pie.map(c => [c.name, formatCurrency(c.value), `${c.percentage}%`]),
-      styles: { fontSize: 9, cellPadding: 3, textColor: pdfPalette.text, fillColor: pdfPalette.card, lineColor: pdfPalette.border, lineWidth: 0.2 },
-      headStyles: { fillColor: pdfPalette.accent, textColor: pdfPalette.card, fontStyle: 'bold' },
-      alternateRowStyles: { fillColor: pdfPalette.paper },
-      margin: { left: 15, right: 15 },
-    });
-
-    y = doc.lastAutoTable.finalY + 15;
+  for (const code of codes) {
+    const key = suffix(code);
+    table('Evolución mensual en ' + code, ['Mes','Ingresos','Gastos','Reembolsos','Balance'],
+      (charts.monthly || []).map(row => [formatMonth(row.month),
+        ...['income','expense','reimbursement','balance'].map(field => money(row[field + key], code))]), [1,2,3,4]);
+    table('Gastos por categoría en ' + code, ['Categoría','Monto','Participación'],
+      (charts['pie' + key] || []).map(row => [row.name, money(row.value, code),
+        Number(row.percentage).toLocaleString('es-AR') + '%']), [1,2]);
   }
+  table('Detalle de movimientos', ['Fecha','Tipo','Categoría','Cuenta','Moneda','Monto'],
+    transactions.map(tx => [formatDate(tx.date), tx.isReimbursement ? 'Reembolso' : tx.type === 'INCOME' ? 'Ingreso' : 'Gasto',
+      tx.category?.name || '—', tx.account?.name || tx.sharedAccount?.name || '—', tx.currency || 'ARS', money(tx.amount, tx.currency)]), [5]);
 
-  // === TRANSACTIONS ===
-  if (transactions?.length > 0) {
-    if (y > H - 60) addPage();
-
-    setTextColor(doc, pdfPalette.accent);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(13);
-    doc.text('Detalle de Transacciones', 15, y);
-    y += 6;
-
-    autoTable(doc, {
-      startY: y,
-      head: [['Fecha', 'Tipo', 'Cat.', 'Cuenta', 'Moneda', 'Monto']],
-      body: transactions.map(tx => [
-        formatDate(tx.date),
-        tx.isReimbursement?'Reembolso':tx.type === 'INCOME' ? 'Ingreso' : 'Gasto',
-        tx.category?.name || '—',
-        tx.account?.name || tx.sharedAccount?.name || '—',
-        tx.currency || 'ARS',
-        tx.currency === 'USD' ? formatCurrency(tx.amount, 'USD') : formatCurrency(tx.amount),
-      ]),
-      styles: { fontSize: 8, cellPadding: 2.5, textColor: pdfPalette.text, fillColor: pdfPalette.card, lineColor: pdfPalette.border, lineWidth: 0.2 },
-      headStyles: { fillColor: pdfPalette.accent, textColor: pdfPalette.card, fontStyle: 'bold', fontSize: 8 },
-      alternateRowStyles: { fillColor: pdfPalette.paper },
-      columnStyles: {
-        0: { cellWidth: 22 },
-        1: { cellWidth: 18 },
-        2: { cellWidth: 30 },
-        3: { cellWidth: 45 },
-        4: { cellWidth: 25 },
-        5: { cellWidth: 28, halign: 'right' },
-      },
-      margin: { left: 15, right: 15 },
-      didParseCell: (data) => {
-        if (data.column.index === 1 && data.section === 'body') {
-          const isIncome = data.cell.raw === 'Ingreso';
-          data.cell.styles.textColor = isIncome ? pdfPalette.income : pdfPalette.expense;
-        }
-        if (data.column.index === 5 && data.section === 'body') {
-          data.cell.styles.fontStyle = 'bold';
-        }
-      },
-    });
-
-    y = doc.lastAutoTable.finalY + 10;
-  }
-
-  // Final totals
-  if (y > H - 40) addPage();
-
-  setFill(doc, pdfPalette.card);
-  setDraw(doc, pdfPalette.accent);
-  doc.setLineWidth(0.5);
-  doc.roundedRect(15, y, W - 30, 25, 3, 3, 'FD');
-
-  setTextColor(doc, pdfPalette.muted);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.text('RESUMEN FINAL', 20, y + 7);
-
-  const summaryItems = [
-    { label: 'Ingresos ARS', value: formatCurrency(kpis.totalIncome), x: 20 },
-    { label: 'Gastos ARS', value: formatCurrency(kpis.totalExpense), x: W / 3 },
-    { label: 'Balance ARS', value: formatCurrency(kpis.balance), x: (W * 2) / 3 },
-  ];
-
-  summaryItems.forEach(item => {
-    setTextColor(doc, pdfPalette.muted);
-    doc.setFontSize(7);
-    doc.text(item.label, item.x, y + 13);
-    setTextColor(doc, pdfPalette.text);
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10);
-    doc.text(item.value, item.x, y + 21);
-  });
-
-  // Update all page numbers
-  const totalPages = doc.internal.getNumberOfPages();
-  for (let i = 1; i <= totalPages; i++) {
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
     doc.setPage(i);
-    setTextColor(doc, pdfPalette.muted);
-    doc.setFontSize(8);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`Página ${i} / ${totalPages}`, W - 15, H - 8, { align: 'right' });
-    doc.text('FinancialTracker — Informe Financiero', 15, H - 8);
+    doc.setDrawColor('#DCD6EE').line(15, 282, 195, 282);
+    doc.setTextColor(muted).setFontSize(8).setFont('helvetica','normal')
+      .text('FinTrack   /   Informe financiero', 15, 288)
+      .text(`Página ${i} de ${pages}`, 195, 288, { align: 'right' });
   }
-
-  const fileName = `fintrack-informe-${new Date().toISOString().slice(0, 10)}.pdf`;
-  doc.save(fileName);
-};
+  doc.save(`fintrack-informe-${reportingDay()}.pdf`);
+}

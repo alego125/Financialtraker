@@ -39,4 +39,4 @@ No añadir --clean contra una base existente. Comparar recuentos con el origen d
 
 ## Dependencias
 
-Usar npm ci y locks versionados. Auditar backend y frontend por separado con npm audit; no aplicar --force automáticamente. Los avisos sin parche del tooling CSS se revisan en docs/DEPENDENCIES.md. Compilar sólo fuentes/configuración confiables del repositorio. No procesar CSS de usuarios ni exponer Vite o watchers a redes públicas. El artefacto estático no incluye Tailwind/Node.
+Usar npm ci y locks versionados. Auditar backend y frontend por separado con npm audit; no aplicar --force automáticamente. Consultá el [procedimiento de auditoría](DEPENDENCIES.md). Compilar sólo fuentes/configuración confiables del repositorio. No procesar CSS de usuarios ni exponer Vite o watchers a redes públicas. El artefacto estático no incluye Tailwind/Node.

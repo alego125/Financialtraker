@@ -7,7 +7,7 @@ export function portfolioInCurrency(board, currency) {
 
 export async function loadReportData(api, dateFrom, dateTo) {
   const [analysis, board] = await Promise.all([
-    api.get('/analysis', { params: { dateFrom, dateTo } }), api.get('/investments/board'),
+    api.get('/analysis', { params: { dateFrom, dateTo } }), api.get('/investments/board', { params: { current: true } }),
   ]);
   return { analysis: analysis.data, investments: board.data.map(position => ({
     name: position.assetName, currency: position.currency, accountName: position.accountName,

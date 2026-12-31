@@ -78,7 +78,7 @@ for (const [name, controller, create, sharedFlag] of [['personal', personal, acc
     const a = await create({ initialBalance: 20, initialBalanceUSD: 10 });
     const source = sharedFlag ? { sharedAccountId: a.id } : { accountId: a.id };
     for (const currency of ['ARS', 'USD']) {
-      assert.equal((await call(transactions.create, { ...expense, confirm: true, categoryId: category.id, ...source, currency })).statusCode, 201);
+      assert.equal((await call(transactions.create, { ...expense, categoryId: category.id, ...source, currency })).statusCode, 201);
     }
     for (const patch of [{ initialBalance: 9.99 }, { initialBalanceUSD: 9.99 }, { accountType: 'CREDIT' }]) {
       assert.equal((await call(controller.update, patch, a.id)).statusCode, 400);
@@ -121,7 +121,7 @@ test('category type must agree with manual movements, including partial edits', 
   assert.equal(saved.statusCode, 201);
   assert.equal((await call(transactions.create, { ...body, type: 'INCOME' })).statusCode, 400);
   assert.equal((await call(transactions.update, { type: 'INCOME' }, saved.body.id)).statusCode, 400);
-  assert.equal((await call(categories.update, { type: 'INCOME' }, category.id)).statusCode, 409);
+  assert.equal((await call(categories.update, { type: 'INCOME' }, category.id)).statusCode, 400);
   const income = await db.category.create({ data: { userId, name: 'Ingreso', type: 'INCOME' } });
   const patch = { categoryId: income.id, type: 'INCOME' };
   assert.equal((await call(transactions.update, { ...patch, isReimbursement: 'false' }, saved.body.id)).statusCode, 400);

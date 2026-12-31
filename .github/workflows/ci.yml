@@ -37,6 +37,8 @@ jobs:
         working-directory: backend
       - run: npx prisma generate && npx prisma validate && npx prisma migrate deploy
         working-directory: backend
+      - run: npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
+        working-directory: backend
       - run: npm test
         working-directory: backend
       - run: npm run test:integration
@@ -45,7 +47,9 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
-      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run demo
+        working-directory: frontend
+      - run: npm audit --audit-level=high
         working-directory: backend
-      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit --audit-level=high
         working-directory: frontend

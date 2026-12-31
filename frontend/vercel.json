@@ -41,10 +41,6 @@
       "destination": "/offline.html"
     },
     {
-      "source": "/(ibm-plex-sans-[0-9]+)\\.woff2",
-      "destination": "/$1.woff2"
-    },
-    {
       "source": "/inter.woff2",
       "destination": "/inter.woff2"
     },
@@ -75,7 +71,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
         }
       ]
     },

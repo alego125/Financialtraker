@@ -1,16 +1,13 @@
-const { decimal, money } = require('./decimal');
+const toNum = value => Number(value?.toString() || 0);
 function calcBalances(account) {
-  let ars = decimal(account.initialBalance),
-    usd = decimal(account.initialBalanceUSD);
+  let ars = toNum(account.initialBalance), usd = toNum(account.initialBalanceUSD);
   for (const tx of account.transactions || []) {
-    const amount = decimal(tx.amount).mul(tx.type === 'INCOME' ? 1 : -1);
-    if (tx.currency === 'USD') usd = usd.plus(amount);
-    else ars = ars.plus(amount);
+    const amount = (tx.type === 'INCOME' ? 1 : -1) * toNum(tx.amount);
+    if (tx.currency === 'USD') usd += amount; else ars += amount;
   }
-  for (const ex of account.exchangesFrom || []) {
-    usd = usd.plus(ex.usdAmount);
-    ars = ars.minus(ex.arsAmount);
+  for (const exchange of account.exchangesFrom || []) {
+    usd += toNum(exchange.usdAmount); ars -= toNum(exchange.arsAmount);
   }
-  return { currentBalance: money(ars), currentBalanceUSD: money(usd) };
+  return { currentBalance: Number(ars.toFixed(2)), currentBalanceUSD: Number(usd.toFixed(2)) };
 }
 module.exports = { calcBalances };

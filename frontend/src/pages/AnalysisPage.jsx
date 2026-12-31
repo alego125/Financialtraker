@@ -1,34 +1,27 @@
-import PeriodButtons from '../components/ui/PeriodButtons';
-import LoadingIndicator from '../components/ui/LoadingIndicator';
-import useYears from '../hooks/useYears';
 import { isCanceled } from '../utils/requestScope';
+import { getCompleteResponse } from '../utils/pagination';
 import { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
-import { formatCurrency } from '../utils/format';
-import { sumAccountBalances } from '../utils/accountTotals';
+import { reportingDay } from '../utils/reporting';
+import { formatCurrency, formatDate } from '../utils/format';
 import KpiCard from '../components/ui/KpiCard';
 import AccountMultiSelect from '../components/ui/AccountMultiSelect';
 import CategoryMultiSelect from '../components/ui/CategoryMultiSelect';
-import { MonthlyChartSelector, AccountBalanceLineChart, CurrencyComparisonChart } from '../components/charts/Charts';
+import { MonthlyChartSelector, AccountBalanceLineChart } from '../components/charts/Charts';
 
 const sourceType = src => src.includes(':') ? src.split(':')[0] : src;
 const getPartnerId = src => src.includes(':') ? src.split(':')[1] : null;
 
-const currentMonth = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-};
-const currentYear = () => String(new Date().getFullYear());
+const currentMonth = () => reportingDay().slice(0, 7);
+const currentYear = () => reportingDay().slice(0, 4);
 
 const defaultFilters = () => ({ month: currentMonth() });
 
 export default function AnalysisPage() {
-  const yearOptions = useYears();
   const [partnerships, setPartnerships] = useState([]);
   const [source, setSource] = useState('mine'); // 'mine' | 'partner:<id>' | 'both:<id>'
   const [filters, setFilters] = useState(defaultFilters());
-  const [accounts, setAccounts] = useState(null);
-  const [sharedAccounts, setSharedAccounts] = useState(null);
+  const [accounts, setAccounts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [selectedAccounts, setSelectedAccounts] = useState([]);
   const [selectedCats, setSelectedCats] = useState([]);
@@ -37,13 +30,12 @@ export default function AnalysisPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState('month'); // 'month' | 'year' | 'range'
-  const [partnerBalanceData, setPartnerBalanceData] = useState(null);
+  const [partnerAccounts, setPartnerAccounts] = useState([]);
   const [partnerCats, setPartnerCats] = useState([]);
 
   useEffect(() => {
     api.get('/partnerships').then(r => setPartnerships((r.data || []).filter(p => p.status === 'ACCEPTED'))).catch(err => { if (!isCanceled(err)) setError('No se pudieron cargar los filtros'); });
     api.get('/accounts').then(r => setAccounts(r.data)).catch(err => { if (!isCanceled(err)) setError('No se pudieron cargar los filtros'); });
-    api.get('/shared-accounts').then(r => setSharedAccounts(r.data || [])).catch(err => { if (!isCanceled(err)) setError('No se pudieron cargar las cuentas compartidas para el filtro'); });
     api.get('/categories').then(r => setCategories(r.data)).catch(err => { if (!isCanceled(err)) setError('No se pudieron cargar los filtros'); });
   }, []);
 
@@ -53,7 +45,10 @@ export default function AnalysisPage() {
   // Al cambiar de fuente (Mío/Partner/Ambos), las cuentas/categorías seleccionadas
   // podrían pertenecer al dueño equivocado — se resetean para no filtrar con IDs ajenos.
   const changeSource = (newSource) => {
+    if (source === newSource) return;
     setSource(newSource);
+    setPartnerAccounts([]);
+    setPartnerCats([]);
     setSelectedAccounts([]);
     setSelectedCats([]);
   };
@@ -61,40 +56,41 @@ export default function AnalysisPage() {
   // Cuando se mira partner/both, las cuentas y categorías propias no alcanzan:
   // hay que traer también las del partner para no mandar IDs que solo matchean las propias.
   useEffect(() => {
-    if (stype === 'mine' || !pid) { setPartnerBalanceData(null); setPartnerCats([]); return; }
+    if (stype === 'mine' || !pid) { setPartnerAccounts([]); setPartnerCats([]); return; }
     const controller = new AbortController();
     let active = true;
     api.get(`/partnerships/partner/${pid}/accounts`, { signal: controller.signal })
-      .then(r => { if (active) setPartnerBalanceData({ id: pid, accounts: r.data || [] }); })
+      .then(r => { if (active) setPartnerAccounts((r.data || []).map(a => ({ id: a.id, name: a.name, color: a.color }))); })
       .catch(err => { if (active && !isCanceled(err)) setError('No se pudieron cargar los filtros del socio'); });
-    api.get(`/partnerships/partner/${pid}/categories`, { signal: controller.signal })
-      .then(r => { if (active) setPartnerCats(r.data || []); })
+    getCompleteResponse(api, `/partnerships/partner/${pid}/transactions?page=1&limit=500`, { signal: controller.signal })
+      .then(r => {
+        if (!active) return;
+        const txs = r.data.data || [];
+        const cats = new Map();
+        txs.forEach(tx => { if (tx.category) cats.set(tx.category.id, tx.category); });
+        setPartnerCats([...cats.values()]);
+      })
       .catch(err => { if (active && !isCanceled(err)) setError('No se pudieron cargar los filtros del socio'); });
     return () => { active = false; controller.abort(); };
   }, [pid, stype]);
 
-  const partnerAccounts = partnerBalanceData?.id === pid ? partnerBalanceData?.accounts : null;
-  const relevantSharedAccounts = stype === 'mine' ? sharedAccounts
-    : sharedAccounts?.filter(account => account.partner?.id === pid);
-  const ownOptions = accounts ?? [];
-  const partnerOptions = partnerAccounts ?? [];
-  const sharedOptions = (relevantSharedAccounts ?? []).map(account => ({ ...account, name: `${account.name} (compartida)` }));
-  const accountOptions = stype === 'mine' ? [...ownOptions, ...sharedOptions]
-    : stype === 'both' ? [...ownOptions, ...partnerOptions, ...sharedOptions] : partnerOptions;
-  const categoryOptions = stype === 'mine' ? categories : stype === 'partner' ? partnerCats
-    : [...categories, ...partnerCats.filter(p => !categories.some(c => c.name === p.name && c.type === p.type))];
+  const accountOptions = stype === 'mine' ? accounts : stype === 'partner' ? partnerAccounts : [...accounts, ...partnerAccounts];
+  const categoryOptions = stype === 'partner' ? partnerCats : stype === 'mine'
+    ? categories.map(c => ({ ...c, owner: 'mine' }))
+    : [...categories.map(c => ({ ...c, owner: 'mine' })), ...partnerCats.map(c => ({ ...c, owner: 'partner' }))];
+  const activePartnerName = pid ? partnerships.find(p => p.partner?.id === pid)?.partner?.name : null;
 
   const monthOptions = [];
   {
-    const now = new Date();
-    for (let i = 0; i < Math.max(24,(now.getFullYear()-Number(yearOptions.at(-1))+1)*12); i++) {
+    const now = new Date(currentMonth() + '-01T12:00:00');
+    for (let i = 0; i < 24; i++) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       const label = d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
       monthOptions.push({ val, label });
     }
   }
-
+  const yearOptions = Array.from({ length: 12 }, (_, i) => String(Number(currentYear()) - i));
 
   const setMonthFilter = (m) => {
     setFilters(f => ({ ...f, month: m, year: undefined, dateFrom: undefined, dateTo: undefined }));
@@ -117,7 +113,8 @@ export default function AnalysisPage() {
       const m = filters.month || currentMonth();
       setFilters(f => ({ ...f, month: m, year: undefined, dateFrom: undefined, dateTo: undefined }));
     } else if (v === 'range') {
-      setFilters(f => ({ ...f, month: undefined, year: undefined }));
+      setFilters(f => ({ ...f, month: undefined, year: undefined,
+        dateFrom: f.dateFrom || currentMonth() + '-01', dateTo: f.dateTo || reportingDay() }));
     }
   };
 
@@ -133,7 +130,8 @@ export default function AnalysisPage() {
   }, [filters, stype, pid, selectedAccounts, selectedCats, currency]);
 
   useEffect(() => {
-    setLoading(true); setData(null);
+    setLoading(true);
+    setData(null);
     const controller = new AbortController();
     let active = true;
     setError('');
@@ -149,44 +147,19 @@ export default function AnalysisPage() {
   const addAccountFilter = (id) => setSelectedAccounts(prev => prev.includes(id) ? prev : [...prev, id]);
   const addCategoryFilter = (id) => setSelectedCats(prev => prev.includes(id) ? prev : [...prev, id]);
 
-  if (loading && !data) return <LoadingIndicator variant="page" label="Cargando análisis…" />;
   const kpis = view?.kpis;
-  const shared = stype === 'partner' ? null : data?.shared;
-  const hasAccountBalances = stype === 'partner' ? partnerAccounts !== null
-    : accounts !== null && sharedAccounts !== null && (stype !== 'both' || partnerAccounts !== null);
-  const currentAccounts = [
-    ...(stype === 'partner' ? [] : ownOptions.map(account => ({ ...account, owner: 'mine' }))),
-    ...(stype === 'mine' ? [] : partnerOptions.map(account => ({ ...account, owner: 'partner' }))),
-    ...(stype === 'partner' ? [] : (relevantSharedAccounts ?? []).map(account => ({ ...account, owner: 'shared' }))),
-  ].filter(account => !selectedAccounts.length || selectedAccounts.includes(account.id));
-  const currentTotals = hasAccountBalances ? sumAccountBalances(currentAccounts) : null;
-  const balanceARS = currentTotals?.ars ?? ((kpis?.balance ?? 0) + (shared?.totalBalance ?? 0));
-  const balanceUSD = currentTotals?.usd ?? ((kpis?.balanceUSD ?? 0) + (shared?.totalBalanceUSD ?? 0));
-  const variationByAccount = new Map((view?.accounts ?? []).map(account => [account.id, account.variationPct]));
-  const balanceAccounts = hasAccountBalances ? currentAccounts.map(account => ({
-    ...account,
-    balance: Number(account.currentBalance || 0),
-    balanceUSD: Number(account.currentBalanceUSD || 0),
-    variationPct: variationByAccount.get(account.id),
-  })) : [
-    ...(view?.accounts ?? []),
-    ...(shared?.accounts ?? []).map(account => ({ ...account, owner: 'shared' })),
-  ];
-  const balanceScope = balanceAccounts.some(account => account.owner === 'shared') ? 'Incluye cuentas compartidas' : undefined;
-  const showingUSD = currency === 'USD' && !!view?.categoryBreakdownUSD;
-  const catData = showingUSD ? view.categoryBreakdownUSD : view?.categoryBreakdown;
+  const currencies = currency ? [currency] : ['ARS', 'USD'];
 
   return (
     <div className="min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 lg:p-8 space-y-6">
       {error && <div role="alert" className="text-red-500">{error}</div>}
-      {loading && <LoadingIndicator variant="inline" label="Actualizando análisis…" />}
       <div>
         <h1 className="text-2xl sm:text-3xl font-display font-bold text-[var(--text)]">Análisis</h1>
         <p className="text-[var(--muted)] text-sm mt-0.5">Patrimonio, saldos por cuenta y deuda a través del tiempo</p>
       </div>
 
       {partnerships.length > 0 && (
-        <div className="flex gap-1 bg-surface3 p-1 rounded-xl border border-[var(--border)] w-fit">
+        <div className="flex flex-wrap gap-1 bg-surface3 p-1 rounded-xl border border-[var(--border)] max-w-full w-fit">
           <button onClick={() => changeSource('mine')} className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold transition-all ${stype === 'mine' ? 'bg-accent text-[var(--on-primary)]' : 'text-[var(--muted)] hover:text-[var(--text)]'}`}>Mío</button>
           {partnerships.map(p => (
             <div key={p.partner.id} className="flex gap-1">
@@ -198,7 +171,14 @@ export default function AnalysisPage() {
       )}
 
       <div className="flex items-center gap-3 flex-wrap">
-        <PeriodButtons value={mode} onChange={handleModeChange} />
+        <div className="flex gap-1 bg-surface3 p-1 rounded-xl border border-[var(--border)]">
+          {[['month', 'Mes'], ['year', 'Año'], ['range', 'Rango']].map(([v, l]) => (
+            <button key={v} onClick={() => handleModeChange(v)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold transition-all ${mode === v ? 'bg-accent text-[var(--on-primary)]' : 'text-[var(--muted)] hover:text-[var(--text)]'}`}>
+              {l}
+            </button>
+          ))}
+        </div>
 
         {mode === 'month' && (
           <select className="input max-w-xs text-xs py-2"
@@ -229,7 +209,7 @@ export default function AnalysisPage() {
         )}
 
         <div className="w-48"><AccountMultiSelect accounts={accountOptions} selected={selectedAccounts} onChange={setSelectedAccounts} /></div>
-        <div className="w-56"><CategoryMultiSelect categories={categoryOptions} selected={selectedCats} onChange={setSelectedCats} /></div>
+        <div className="w-56"><CategoryMultiSelect categories={categoryOptions} selected={selectedCats} onChange={setSelectedCats} showOwner={stype === 'both'} partnerName={activePartnerName} /></div>
         <select className="input text-xs w-auto" value={currency} onChange={e => setCurrency(e.target.value)}>
           <option value="">Todas las monedas</option>
           <option value="ARS">$ ARS</option>
@@ -249,95 +229,70 @@ export default function AnalysisPage() {
         )}
       </div>
 
-      {kpis && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <section className="section-summary col-span-full grid grid-cols-2 gap-3 p-4" aria-label="Balance por moneda">
-            <div className="min-w-0" role="region" aria-label="Balance Total ARS">
-              <p className="text-xs">Balance Total ARS</p>
-              <strong className="text-lg font-semibold tabular-nums [overflow-wrap:anywhere] sm:text-2xl">{formatCurrency(balanceARS)}</strong>
+      {loading && <p role="status" className="text-sm text-[var(--muted)]">Cargando análisis…</p>}
+      {kpis && currencies.map(code => {
+        const usd = code === 'USD';
+        const get = key => kpis[key + (usd ? 'USD' : '')];
+        const fmt = key => formatCurrency(get(key), code);
+        const categories = usd ? view.categoryBreakdownUSD : view.categoryBreakdown;
+        return <section key={code} className="space-y-4">
+          <h2 className="font-semibold">{code}</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <KpiCard label={'Saldo actual ' + code} value={fmt('balance')} color={get('balance') >= 0 ? 'income' : 'expense'} icon="◈" />
+            <KpiCard label={'Ingresos ' + code} value={fmt('income')} color="income" icon="↑" trend={kpis.variation?.[usd ? 'incomeUSD' : 'income']} />
+            <KpiCard label={'Gastos ' + code} value={fmt('expense')} color="expense" icon="↓" trend={kpis.variation?.[usd ? 'expenseUSD' : 'expense']} />
+            <KpiCard label={'Ahorro neto ' + code} value={fmt('net')} color={get('net') >= 0 ? 'income' : 'expense'} />
+            <KpiCard label={'Reembolsos ' + code} value={fmt('reimbursement')} color="income" />
+            <KpiCard label={'Deuda actual de tarjetas ' + code} value={fmt('creditDebt')} color={get('creditDebt') > 0 ? 'expense' : 'neutral'} />
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <MonthlyChartSelector data={view.monthlySeries} currency={code} />
+            <div className="card p-4 sm:p-5">
+              <h3 className="text-sm font-bold mb-4">Gastos por categoría en {code}</h3>
+              {categories?.length ? categories.slice(0, 8).map(c => (
+                <button key={c.categoryId} onClick={() => addCategoryFilter(c.categoryId)}
+                  className="flex w-full flex-wrap items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-surface3 text-left text-xs">
+                  <span className="min-w-0 flex flex-wrap items-center gap-2"><span className="w-2 h-2 rounded-full" style={{ backgroundColor: c.color }} />{c.name}
+                    {c.owner && (c.owner === 'mine' ? ' · Yo' : ' · ' + activePartnerName)}</span>
+                  <span className="font-mono">{formatCurrency(c.amount, code)} · {c.percentage}%</span>
+                </button>
+              )) : <p className="text-xs text-center">Sin gastos en {code}</p>}
             </div>
-            <div className="min-w-0 border-l border-[var(--summary-line)] pl-3" role="region" aria-label="Balance Total USD">
-              <p className="text-xs">Balance Total USD</p>
-              <strong className="text-lg font-semibold tabular-nums [overflow-wrap:anywhere] sm:text-2xl">{formatCurrency(balanceUSD, 'USD')}</strong>
-            </div>
-            {balanceScope && <p className="col-span-full text-xs">{balanceScope}</p>}
-          </section>
-          <KpiCard label="Balance operativo ARS" value={formatCurrency(kpis.net)} color={kpis.net >= 0 ? 'income' : 'expense'} icon="◈" />
-          <KpiCard label="Balance operativo USD" value={formatCurrency(kpis.netUSD, 'USD')} color={kpis.netUSD >= 0 ? 'income' : 'expense'} icon="◈" />
-          <KpiCard label="Ingresos" value={formatCurrency(kpis.income)} color="income" icon="↑" trend={kpis.variation?.income} />
-          <KpiCard label="Ingresos USD" value={formatCurrency(kpis.incomeUSD, 'USD')} color="income" icon="↑" trend={kpis.variation?.incomeUSD} />
-          <KpiCard label="Gastos ARS" value={formatCurrency(kpis.expense)} color="expense" icon="↓" trend={kpis.variation?.expense} />
-          <KpiCard label="Gastos USD" value={formatCurrency(kpis.expenseUSD, 'USD')} color="expense" icon="↓" trend={kpis.variation?.expenseUSD} />
-          <KpiCard label="Gastos netos ARS" value={formatCurrency(kpis.netExpense)} color={kpis.net >= 0 ? 'income' : 'expense'} icon="" />
-          <KpiCard label="Deuda Tarjetas" value={formatCurrency(kpis.creditDebt)} color={kpis.creditDebt > 0 ? 'expense' : 'neutral'} icon="" />
-        </div>
-      )}
+            {view.accountBalanceSeries?.length > 0 && <div className="card p-4 sm:p-5 lg:col-span-2">
+              <h3 className="text-sm font-bold mb-4">Saldo mensual por cuenta en {code}</h3>
+              <AccountBalanceLineChart data={view.accountBalanceSeries} currency={code} />
+            </div>}
+          </div>
+        </section>;
+      })}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {view?.monthlySeries?.length > 0 && (
-          <MonthlyChartSelector data={view.monthlySeries} />
-        )}
-        {view && (
-          <div className="card p-4 sm:p-5">
-            <h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Gastos por Categoría</h2>
-            {catData?.length > 0 ? (
-              <div className="flex flex-col gap-1">
-                {catData.slice(0, 8).map(c => (
-                  <button key={c.categoryId} onClick={() => addCategoryFilter(categoryOptions.find(option => option.name === c.name)?.id ?? c.categoryId)}
-                    className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-surface3 text-left text-xs">
-                    <span className="min-w-0 flex flex-wrap items-center gap-2"><span className="w-2 h-2 rounded-full" style={{ backgroundColor: c.color }} />{c.name}</span>
-                    <span className="font-mono">{formatCurrency(c.amount, showingUSD ? 'USD' : 'ARS')} · {c.percentage}%</span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="text-xs text-[var(--subtle)] py-6 text-center">Sin datos</div>
-            )}
-          </div>
-        )}
-        {view?.accountBalanceSeries?.length > 0 && (
-          <div className="card p-4 sm:p-5">
-            <h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Historial de saldos de cuentas personales</h2>
-            <AccountBalanceLineChart data={view.accountBalanceSeries} />
-          </div>
-        )}
-        {view?.currencyComparison?.length > 0 && (
-          <div className="card p-4 sm:p-5">
-            <h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Gastos ARS vs USD</h2>
-            <CurrencyComparisonChart data={view.currencyComparison} />
-          </div>
-        )}
-      </div>
-
-      {balanceAccounts.length > 0 && (
+      {view?.accounts?.length > 0 && (
         <div className="card p-4 sm:p-5">
           <h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Detalle de Cuentas</h2>
-          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,30%)_minmax(0,30%)] gap-2 border-y border-[var(--border)] bg-surface3 px-2 py-2 text-xs text-[var(--muted)]">
-            <span>Cuenta</span><span className="text-right">Saldo ARS</span><span className="text-right">Saldo USD</span>
-          </div>
           <div className="divide-y divide-[var(--border)]">
-            {balanceAccounts.map(a => (
+            {view.accounts.map(a => (
               <button key={a.id} onClick={() => addAccountFilter(a.id)}
-                className="grid w-full grid-cols-[minmax(0,1fr)_minmax(0,30%)_minmax(0,30%)] items-center gap-2 px-2 py-2.5 text-left hover:bg-surface3/40">
+                className="w-full flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 py-2.5 text-left hover:bg-surface3/40 px-2 rounded-lg transition-colors">
                 <span className="min-w-0 flex flex-wrap items-center gap-2 text-sm">
                   <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: a.color }} />
                   {a.name}
-                  {a.owner === 'shared' && <span className="text-xs text-[var(--muted)]">Compartida</span>}
-                  {stype === 'both' && a.owner !== 'shared' && (
+                  {stype === 'both' && (
                     <span className={`text-xs px-1.5 py-0.5 rounded-full ${a.owner === 'partner' ? 'bg-blue-500/20 text-accent-light' : 'bg-emerald-500/20 text-emerald-400'}`}>
                       {a.owner === 'partner' ? 'Partner' : 'Yo'}
                     </span>
                   )}
                 </span>
-                <span className="text-right text-xs tabular-nums [overflow-wrap:anywhere] sm:text-sm">
-                  {formatCurrency(a.balance)}
-                  {a.variationPct != null && (
-                    <small className={`block ${a.variationPct >= 0 ? 'text-income' : 'text-expense'}`}>
-                      {a.variationPct >= 0 ? '+' : '−'}{Math.abs(a.variationPct)}%
-                    </small>
+                <span className="min-w-0 max-w-full sm:text-right font-mono text-sm">
+                  {currency !== 'USD' && formatCurrency(a.balance)}
+                  {currency !== 'ARS' && (
+                    <span className="ml-2 text-[var(--subtle)]">{formatCurrency(a.balanceUSD, 'USD')}</span>
+                  )}
+                  {currency !== 'USD' && a.variationPct !== null && a.variationPct !== undefined && (
+                    <span className={`ml-2 text-xs ${a.variationPct >= 0 ? 'text-income' : 'text-expense'}`}>
+                      {a.variationPct >= 0 ? '▲' : '▼'} {Math.abs(a.variationPct)}% ARS
+                    </span>
                   )}
                 </span>
-                <span className="text-right text-xs tabular-nums [overflow-wrap:anywhere] sm:text-sm">{formatCurrency(a.balanceUSD, 'USD')}</span>
               </button>
             ))}
           </div>
@@ -351,8 +306,8 @@ export default function AnalysisPage() {
             {view.recentActivity.map(item => (
               <div key={item.id} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 py-2.5 text-sm">
                 <span className="min-w-0 flex flex-wrap items-center gap-2">
-                  <span>{item.kind === 'transfer' ? '↔' : item.type === 'INCOME' ? '↑' : '↓'}</span>
-                  <span className="text-[var(--muted)]">{new Date(item.date).toLocaleDateString('es-AR')}</span>
+                  <span>{item.kind === 'transfer' ? '↔' : item.isReimbursement ? 'Reembolso' : item.type === 'INCOME' ? '↑' : '↓'}</span>
+                  <span className="text-[var(--muted)]">{formatDate(item.date)}</span>
                   <span>{item.kind === 'transfer' ? `${item.fromName} → ${item.toName}` : (item.categoryName || item.comment || 'Sin categoría')}</span>
                 </span>
                 <span className="font-mono">{item.currency === 'USD' ? 'U$D' : '$'} {item.amount.toLocaleString('es-AR', { minimumFractionDigits: 2 })}</span>

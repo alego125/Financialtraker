@@ -68,7 +68,7 @@
   body {
     background-color: var(--surface);
     color: var(--text);
-    font-family: var(--font-ui);
+    font-family: 'Inter', sans-serif;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -94,14 +94,14 @@
   .btn-primary {
     background-color: var(--primary);
     color: var(--on-primary);
-    font-family: var(--font-ui);
+    font-family: 'Inter', sans-serif;
     font-weight: 700;
     font-size: 0.875rem;
     padding: 0.625rem 1.25rem;
     border-radius: 8px;
     border: none;
     transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease, color .18s ease;
-    box-shadow: 0 2px 8px rgb(var(--accent-rgb) / .12);
+    box-shadow: 0 2px 8px rgba(30,79,202,0.12);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
@@ -109,7 +109,7 @@
   }
   .btn-primary:hover {
     background-color: var(--primary-hover);
-    box-shadow: 0 4px 16px rgb(var(--accent-rgb) / .18);
+    box-shadow: 0 4px 16px rgba(30,79,202,0.18);
 
   }
   .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
@@ -117,7 +117,7 @@
   .btn-secondary {
     background-color: var(--surface);
     color: var(--text2);
-    font-family: var(--font-ui);
+    font-family: 'Inter', sans-serif;
     font-weight: 600;
     font-size: 0.875rem;
     padding: 0.625rem 1.25rem;
@@ -139,7 +139,7 @@
   .btn-danger {
     background-color: transparent;
     color: var(--expense);
-    font-family: var(--font-ui);
+    font-family: 'Inter', sans-serif;
     font-weight: 600;
     font-size: 0.875rem;
     padding: 0.5rem 1rem;
@@ -162,19 +162,19 @@
     padding: 0.625rem 1rem;
     font-size: 0.875rem;
     width: 100%;
-    font-family: var(--font-ui);
+    font-family: 'Inter', sans-serif;
     transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease, color .18s ease;
     outline: none;
   }
   .input::placeholder { color: var(--subtle); }
   .input:focus {
     border-color: var(--gold);
-    box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / .14);
+    box-shadow: 0 0 0 3px rgba(30,79,202,0.14);
   }
   select.input { cursor: pointer; }
 
   .label {
-    font-family: var(--font-ui);
+    font-family: 'Inter', sans-serif;
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--muted);
@@ -189,7 +189,7 @@
     background-color: rgba(22,163,74,0.12);
     color: var(--income);
     border: 1px solid rgba(22,163,74,0.25);
-    font-family: ui-monospace, monospace;
+    font-family: 'JetBrains Mono', monospace;
     font-size: 0.7rem;
     font-weight: 500;
     padding: 0.2rem 0.65rem;
@@ -201,7 +201,7 @@
     background-color: rgba(220,38,38,0.10);
     color: var(--expense);
     border: 1px solid rgba(220,38,38,0.22);
-    font-family: ui-monospace, monospace;
+    font-family: 'JetBrains Mono', monospace;
     font-size: 0.7rem;
     font-weight: 500;
     padding: 0.2rem 0.65rem;
@@ -225,7 +225,7 @@
     background-color: var(--primary);
     color: var(--on-primary) !important;
     font-weight: 700;
-    box-shadow: 0 2px 12px rgb(var(--accent-rgb) / .12);
+    box-shadow: 0 2px 12px rgba(30,79,202,0.12);
   }
   .nav-inactive {
     color: var(--muted);

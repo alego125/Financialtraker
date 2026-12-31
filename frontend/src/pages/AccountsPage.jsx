@@ -1,26 +1,25 @@
-import LoadingIndicator from '../components/ui/LoadingIndicator';
+import { reportingDay as localToday } from '../utils/reporting';
+import { Link } from 'react-router-dom';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
 import { getCompleteResponse } from '../utils/pagination';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
-import { formatDate, formatCurrency } from '../utils/format';
+import { formatDate } from '../utils/format';
 import Modal from '../components/ui/Modal';
 import TransactionModal from '../components/ui/TransactionModal';
 import { downloadCsv } from '../utils/csv';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { pdfPalette } from '../utils/pdfPalette';
-import { sumAccountBalances } from '../utils/accountTotals';
 
 const PRESET_COLORS = ['#3b82f6','#10b981','#8b5cf6','#f59e0b','#ef4444','#06b6d4','#ec4899','#14b8a6','#f97316','#84cc16','#7c3aed','#6b7280'];
-const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+
 
 const ACCOUNT_TYPES = [
   { value:'REGULAR',    label:' Cuenta Bancaria', desc:'Ingresos, gastos y transferencias' },
   { value:'INVESTMENT', label:' Inversión',        desc:'Ingresos, compras y transferencias' },
-  { value:'CREDIT',     label:' Tarjeta Crédito',  desc:'Ingresos y gastos. Pagos por transferencia' },
+  { value:'CREDIT',     label:' Tarjeta Crédito',  desc:'Solo gastos, se paga con transferencia' },
 ];
 const fmtARS = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS'}).format(v||0);
 const fmtUSD = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'USD'}).format(v||0);
@@ -30,7 +29,7 @@ function AccountModal({ open, onClose, onSaved, account, isSharedAccount, partne
   const defaultForm = {
     name:'', initialBalance:'0', initialBalanceUSD:'0',
     color:'#3b82f6', accountType:'REGULAR',
-    shared: false, partnerId:'',
+    shared: isSharedAccount, partnerId:'',
   };
   const [form, setForm]       = useState(defaultForm);
   const [loading, setLoading] = useState(false);
@@ -90,11 +89,11 @@ function AccountModal({ open, onClose, onSaved, account, isSharedAccount, partne
   const title = account
     ? (isSharedAccount ? 'Editar Cuenta Compartida' : 'Editar Cuenta')
     : 'Nueva Cuenta';
-  const showUSD = form.accountType === 'REGULAR' || form.accountType === 'INVESTMENT';
+
 
   return (
-    <Modal open={open} onClose={onClose} title={title} size="sm">
-      {error && <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-2.5 text-sm mb-4">{error}</div>}
+    <Modal open={open} busy={loading} onClose={onClose} title={title} size="sm">
+      {error && <div role="alert" className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-2.5 text-sm mb-4">{error}</div>}
       <form onSubmit={handleSubmit} className="space-y-4">
 
         {/* Personal / Shared toggle (only when creating) */}
@@ -119,7 +118,7 @@ function AccountModal({ open, onClose, onSaved, account, isSharedAccount, partne
         {form.shared && !account && partners.length > 0 && (
           <div>
             <label className="label">Compartir con</label>
-            <select className="input" value={form.partnerId}
+            <select aria-label="Compartir con" className="input" value={form.partnerId}
               onChange={e => setForm(p => ({ ...p, partnerId: e.target.value }))}>
               {partners.map(p => (
                 <option key={p.partner.id} value={p.partner.id}>
@@ -132,7 +131,7 @@ function AccountModal({ open, onClose, onSaved, account, isSharedAccount, partne
 
         <div>
           <label className="label">Nombre</label>
-          <input type="text" className="input" placeholder="Ej: Santander..."
+          <input aria-label="Nombre" type="text" className="input" placeholder="Ej: Santander..."
             value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} required />
         </div>
 
@@ -160,21 +159,20 @@ function AccountModal({ open, onClose, onSaved, account, isSharedAccount, partne
         </div>
 
         {/* Balances */}
-        <div className={`grid gap-3 ${showUSD ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'}`}>
+        {form.accountType === 'CREDIT' && <p className="text-xs text-[var(--muted)]">Para registrar una deuda inicial, ingresá un saldo negativo.</p>}
+        <div className="grid gap-3 grid-cols-1 sm:grid-cols-2">
           <div>
             <label className="label">Saldo Inicial ARS</label>
-            <input type="number" step="0.01" className="input" placeholder="0"
+            <input aria-label="Saldo Inicial ARS" type="number" step="0.01" className="input" placeholder="0"
               value={form.initialBalance}
               onChange={e => setForm(p => ({ ...p, initialBalance: e.target.value }))} />
           </div>
-          {showUSD && (
             <div>
               <label className="label">Saldo Inicial USD</label>
-              <input type="number" step="0.01" className="input" placeholder="0"
+              <input aria-label="Saldo Inicial USD" type="number" step="0.01" className="input" placeholder="0"
                 value={form.initialBalanceUSD}
                 onChange={e => setForm(p => ({ ...p, initialBalanceUSD: e.target.value }))} />
             </div>
-          )}
         </div>
 
         {/* Color */}
@@ -182,7 +180,7 @@ function AccountModal({ open, onClose, onSaved, account, isSharedAccount, partne
           <label className="label">Color</label>
           <div className="flex flex-wrap gap-2">
             {PRESET_COLORS.map(c => (
-              <button key={c} type="button" onClick={() => setForm(p => ({ ...p, color: c }))}
+              <button key={c} type="button" aria-label={`Color ${c}`} aria-pressed={form.color === c} onClick={() => setForm(p => ({ ...p, color: c }))}
                 className={`w-8 h-8 rounded-lg border-2 transition-all ${form.color === c ? 'border-white scale-110' : 'border-transparent hover:scale-105'}`}
                 style={{ backgroundColor: c }} />
             ))}
@@ -190,7 +188,7 @@ function AccountModal({ open, onClose, onSaved, account, isSharedAccount, partne
         </div>
 
         <div className="flex gap-3 pt-2">
-          <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
+          <button type="button" disabled={loading} onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
           <button type="submit" disabled={loading} className="btn-primary flex-1">
             {loading ? 'Guardando...' : account ? 'Actualizar' : 'Crear'}
           </button>
@@ -202,7 +200,7 @@ function AccountModal({ open, onClose, onSaved, account, isSharedAccount, partne
 
 // ── Exchange Modal (personal + shared) ───────────────────────────────────────
 function ExchangeModal({ open, onClose, onSaved, account, isShared }) {
-  const df = { direction:'buy',usdAmount:'', rate:'', date:localToday(), comment:'' };
+  const df = { usdAmount:'', rate:'', date:localToday(), comment:'' };
   const [form, setForm]       = useState(df);
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState('');
@@ -220,7 +218,7 @@ function ExchangeModal({ open, onClose, onSaved, account, isShared }) {
       const endpoint = isShared
         ? `/shared-accounts/${account.id}/exchange`
         : `/accounts/${account.id}/exchange`;
-      await api.post(endpoint, { usdAmount: form.direction==='sell'?-usd:usd, rate, date: form.date, comment: form.comment || undefined });
+      await api.post(endpoint, { usdAmount: usd, rate, date: form.date, comment: form.comment || undefined });
       onSaved(); onClose();
     } catch(err) { setError(err.response?.data?.error || 'Error'); }
     finally { setLoading(false); }
@@ -228,42 +226,41 @@ function ExchangeModal({ open, onClose, onSaved, account, isShared }) {
   if (!account) return null;
 
   return (
-    <Modal open={open} onClose={onClose} title={`Comprar o vender USD — ${account.name}`} size="sm">
-      {error && <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-2.5 text-sm mb-4">{error}</div>}
+    <Modal open={open} busy={loading} onClose={onClose} title={`Comprar USD — ${account.name}`} size="sm">
+      {error && <div role="alert" className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-2.5 text-sm mb-4">{error}</div>}
       <form onSubmit={handleSubmit} className="space-y-4">
-        <label>Operación<select className="input" value={form.direction} onChange={e=>setForm({...form,direction:e.target.value})}><option value="buy">Comprar USD</option><option value="sell">Vender USD</option></select></label>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="label">USD</label>
-            <input type="number" step="0.01" min="0.01" className="input" placeholder="100"
+            <label className="label">USD a comprar</label>
+            <input aria-label="USD a comprar" type="number" step="0.01" min="0.01" className="input" placeholder="100"
               value={form.usdAmount} onChange={e => setForm(p => ({ ...p, usdAmount: e.target.value }))} required />
           </div>
           <div>
             <label className="label">Precio ARS/USD</label>
-            <input type="number" step="0.01" min="0.01" className="input" placeholder="1200"
+            <input aria-label="Precio ARS/USD" type="number" step="0.01" min="0.01" className="input" placeholder="1200"
               value={form.rate} onChange={e => setForm(p => ({ ...p, rate: e.target.value }))} required />
           </div>
         </div>
         {arsTotal > 0 && (
           <div className="bg-surface3 rounded-xl p-3 text-center">
-            <div className="text-xs text-[var(--subtle)] mb-1">{form.direction==='sell'?'ARS a acreditar':'ARS a debitar'}</div>
+            <div className="text-xs text-[var(--subtle)] mb-1">Total ARS a debitar</div>
             <div className="text-lg font-mono font-bold text-expense">{fmtARS(arsTotal)}</div>
           </div>
         )}
         <div>
           <label className="label">Fecha</label>
-          <input type="date" className="input" value={form.date}
+          <input aria-label="Fecha" type="date" className="input" value={form.date}
             onChange={e => setForm(p => ({ ...p, date: e.target.value }))} required />
         </div>
         <div>
           <label className="label">Comentario (opcional)</label>
-          <input type="text" className="input" value={form.comment}
+          <input aria-label="Comentario (opcional)" type="text" className="input" value={form.comment}
             onChange={e => setForm(p => ({ ...p, comment: e.target.value }))} />
         </div>
         <div className="flex gap-3 pt-2">
-          <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
+          <button type="button" disabled={loading} onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
           <button type="submit" disabled={loading} className="btn-primary flex-1">
-            {loading ? 'Convirtiendo...' : 'Confirmar'}
+            {loading ? 'Comprando...' : 'Confirmar'}
           </button>
         </div>
       </form>
@@ -327,30 +324,32 @@ function TransferModal({ open, onClose, onSaved, accounts, sharedAccounts, partn
   // Build option groups
   // FROM: my personal + my shared
   // TO:   my personal + my shared + partner's personal accounts
-  const accountGroups = (allowCredit) => [
+  const fromOptions = [
     { group: 'Mis cuentas', items: accounts
-        .filter(account => allowCredit || account.accountType !== 'CREDIT')
-        .map(account => ({
-          val: `personal::${account.id}`,
-          label: account.name + (account.accountType === 'CREDIT' ? ' (tarjeta de crédito)' : ''),
-        })) },
+        .filter(a => a.accountType !== 'CREDIT')  // crédito no puede enviar
+        .map(a => ({
+          val: `personal::${a.id}`,
+          label: `${a.name}${a.accountType==='INVESTMENT'?' ':''}`,
+        }))},
     { group: 'Compartidas', items: sharedAccounts
-        .filter(account => allowCredit || account.accountType !== 'CREDIT')
-        .map(account => ({
-          val: `shared::${account.id}`,
-          label: account.name + (account.accountType === 'CREDIT' ? ' (tarjeta de crédito)' : '') +
-            (account.partner?.name ? ` (con ${account.partner.name})` : ''),
-        })) },
-  ].filter(group => group.items.length > 0);
+        .filter(a => a.accountType !== 'CREDIT')
+        .map(a => ({
+          val: `shared::${a.id}`,
+          label: `${a.name}  (con ${a.partner?.name})`,
+        }))},
+  ].filter(g => g.items.length > 0);
 
-  const fromOptions = accountGroups(false);
   const toOptions = [
-    ...accountGroups(true),
-    ...(partnerAccounts.length ? [{ group: 'Cuentas del partner', items: partnerAccounts.map(account => ({
-      val: `personal::${account.id}`,
-      label: `${account.name} (${account.ownerName})` + (account.accountType === 'CREDIT' ? ' (tarjeta de crédito)' : ''),
-    })) }] : []),
-  ];
+    ...fromOptions,
+    { group: 'Tarjetas', items: [
+      ...accounts.filter(a => a.accountType === 'CREDIT').map(a => ({ val: `personal::${a.id}`, label: a.name })),
+      ...sharedAccounts.filter(a => a.accountType === 'CREDIT').map(a => ({ val: `shared::${a.id}`, label: a.name + ' (compartida)' })),
+    ] },
+    partnerAccounts.length > 0 ? { group: 'Cuentas del partner', items: partnerAccounts.map(a => ({
+        val: `personal::${a.id}`,
+        label: `${a.name} (${a.ownerName})${a.accountType==='INVESTMENT'?' ':a.accountType==='CREDIT'?' ':''}`,
+    }))} : null,
+  ].filter(group => group?.items.length);
 
   const renderGroups = (groups) => groups.map(g => (
     <optgroup key={g.group} label={g.group}>
@@ -359,9 +358,9 @@ function TransferModal({ open, onClose, onSaved, accounts, sharedAccounts, partn
   ));
 
   return (
-    <Modal open={open} onClose={onClose} title={transfer ? 'Editar Transferencia' : 'Nueva Transferencia'}>
+    <Modal open={open} busy={loading} onClose={onClose} title={transfer ? 'Editar Transferencia' : 'Nueva Transferencia'}>
       {error && (
-        <div className={`rounded-xl px-4 py-2.5 text-sm mb-4 border ${isBalErr ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300' : 'bg-rose-500/10 border-rose-500/30 text-rose-400'}`}>
+        <div role="alert" className={`rounded-xl px-4 py-2.5 text-sm mb-4 border ${isBalErr ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300' : 'bg-rose-500/10 border-rose-500/30 text-rose-400'}`}>
           {isBalErr && <span className="mr-1.5">⚠️</span>}{error}
         </div>
       )}
@@ -369,26 +368,26 @@ function TransferModal({ open, onClose, onSaved, accounts, sharedAccounts, partn
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="col-span-1">
             <label className="label">Moneda</label>
-            <select className="input" value={form.currency}
+            <select aria-label="Moneda" className="input" value={form.currency}
               onChange={e => setForm(p => ({ ...p, currency: e.target.value }))}>
               <option value="ARS">$ ARS</option>
               <option value="USD">U$D USD</option>
             </select>
           </div>
-          <div className="col-span-2">
+          <div className="sm:col-span-2">
             <label className="label">Monto</label>
-            <input type="number" step="0.01" min="0.01" className="input" placeholder="0.00"
+            <input aria-label="Monto" type="number" step="0.01" min="0.01" className="input" placeholder="0.00"
               value={form.amount} onChange={e => setForm(p => ({ ...p, amount: e.target.value }))} required />
           </div>
         </div>
         <div>
           <label className="label">Fecha</label>
-          <input type="date" className="input" value={form.date}
+          <input aria-label="Fecha" type="date" className="input" value={form.date}
             onChange={e => setForm(p => ({ ...p, date: e.target.value }))} required />
         </div>
         <div>
           <label className="label">Cuenta origen</label>
-          <select className="input" value={form.fromId}
+          <select aria-label="Cuenta origen" className="input" value={form.fromId}
             onChange={e => setForm(p => ({ ...p, fromId: e.target.value }))} required>
             <option value="">Seleccionar...</option>
             {renderGroups(fromOptions)}
@@ -397,7 +396,7 @@ function TransferModal({ open, onClose, onSaved, accounts, sharedAccounts, partn
         <div className="flex items-center justify-center text-[var(--subtle)] text-2xl">↓</div>
         <div>
           <label className="label">Cuenta destino</label>
-          <select className="input" value={form.toId}
+          <select aria-label="Cuenta destino" className="input" value={form.toId}
             onChange={e => setForm(p => ({ ...p, toId: e.target.value }))} required>
             <option value="">Seleccionar...</option>
             {renderGroups(toOptions)}
@@ -408,11 +407,11 @@ function TransferModal({ open, onClose, onSaved, accounts, sharedAccounts, partn
         </div>
         <div>
           <label className="label">Comentario (opcional)</label>
-          <input type="text" className="input" value={form.comment}
+          <input aria-label="Comentario (opcional)" type="text" className="input" value={form.comment}
             onChange={e => setForm(p => ({ ...p, comment: e.target.value }))} />
         </div>
         <div className="flex gap-3 pt-2">
-          <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
+          <button type="button" disabled={loading} onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
           <button type="submit" disabled={loading} className="btn-primary flex-1">
             {loading ? 'Guardando...' : transfer ? 'Actualizar' : 'Transferir'}
           </button>
@@ -433,20 +432,21 @@ function PayCreditModal({ open, onClose, onSaved, creditAccount, creditIsShared,
 
   useEffect(() => { if (open) { setForm(getDF()); setError(''); setIsBalErr(false); } }, [open]);
 
+  const sourceBalance = a => form.currency === 'USD' ? fmtUSD(a.currentBalanceUSD) : fmtARS(a.currentBalance);
   const sourceAccounts = [
     ...myAccounts.filter(a => a.accountType !== 'CREDIT').map(a => ({
       val: `personal::${a.id}`,
-      label: `${a.name} — ${form.currency === 'USD' ? fmtUSD(a.currentBalanceUSD) : fmtARS(a.currentBalance)}`,
+      label: `${a.name}${a.accountType==='INVESTMENT'?' ':''} — ${sourceBalance(a)}`,
     })),
     ...sharedAccounts.filter(a => a.accountType !== 'CREDIT').map(a => ({
       val: `shared::${a.id}`,
-      label: `${a.name} — ${form.currency === 'USD' ? fmtUSD(a.currentBalanceUSD) : fmtARS(a.currentBalance)}`,
+      label: `${a.name}  — ${sourceBalance(a)}`,
     })),
   ];
 
   const handleSubmit = async (e) => {
     e.preventDefault(); setError(''); setIsBalErr(false);
-    if (!form.sourceId) return setError('Seleccioná una cuenta para débitar');
+    if (!form.sourceId) return setError('Seleccioná una cuenta para debitar');
     const amt = parseFloat(form.amount);
     if (!amt || amt <= 0) return setError('Monto debe ser mayor a 0');
     setLoading(true);
@@ -462,7 +462,7 @@ function PayCreditModal({ open, onClose, onSaved, creditAccount, creditIsShared,
         currency: form.currency,
         comment: form.comment || undefined,
       });
-      onSaved();
+      onSaved(); onClose();
     } catch(err) {
       setIsBalErr(err.response?.data?.code === 'INSUFFICIENT_BALANCE');
       setError(err.response?.data?.error || 'Error al procesar el pago');
@@ -472,17 +472,17 @@ function PayCreditModal({ open, onClose, onSaved, creditAccount, creditIsShared,
   if (!creditAccount) return null;
 
   return (
-    <Modal open={open} onClose={onClose} title={`Pagar — ${creditAccount.name}`} size="sm">
+    <Modal open={open} busy={loading} onClose={onClose} title={`Pagar — ${creditAccount.name}`} size="sm">
       {error && (
-        <div className={`rounded-xl px-4 py-2.5 text-sm mb-4 border ${isBalErr ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300' : 'bg-rose-500/10 border-rose-500/30 text-rose-400'}`}>
+        <div role="alert" className={`rounded-xl px-4 py-2.5 text-sm mb-4 border ${isBalErr ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300' : 'bg-rose-500/10 border-rose-500/30 text-rose-400'}`}>
           {isBalErr && <span className="mr-1.5">⚠️</span>}{error}
         </div>
       )}
       {/* Current credit balance */}
       <div className="bg-surface3 rounded-xl p-3 mb-4 flex items-center justify-between">
         <div>
-          <div className="text-xs text-[var(--subtle)]">Saldo actual de la tarjeta</div>
-          <div className="text-xs text-[var(--muted)] mt-0.5">Monto adeudado</div>
+          <div className="text-xs text-[var(--subtle)]">Saldo de la tarjeta a hoy</div>
+          <div className="text-xs text-[var(--muted)] mt-0.5">Un saldo positivo indica crédito a favor.</div>
         </div>
         <div className="text-right">
           <div className={`font-mono font-bold text-lg ${(creditAccount.currentBalance||0) < 0 ? 'text-expense' : 'text-income'}`}>
@@ -495,8 +495,8 @@ function PayCreditModal({ open, onClose, onSaved, creditAccount, creditIsShared,
       </div>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="label">Cuenta a débitar</label>
-          <select className="input" value={form.sourceId}
+          <label className="label">Cuenta a debitar</label>
+          <select aria-label="Cuenta a debitar" className="input" value={form.sourceId}
             onChange={e => setForm(p => ({ ...p, sourceId: e.target.value }))} required>
             <option value="">Seleccioná una cuenta...</option>
             {sourceAccounts.map(a => <option key={a.val} value={a.val}>{a.label}</option>)}
@@ -506,30 +506,30 @@ function PayCreditModal({ open, onClose, onSaved, creditAccount, creditIsShared,
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="col-span-1">
             <label className="label">Moneda</label>
-            <select className="input" value={form.currency}
+            <select aria-label="Moneda" className="input" value={form.currency}
               onChange={e => setForm(p => ({ ...p, currency: e.target.value }))}>
               <option value="ARS">$ ARS</option>
               <option value="USD">U$D USD</option>
             </select>
           </div>
-          <div className="col-span-2">
+          <div className="sm:col-span-2">
             <label className="label">Monto a pagar</label>
-            <input type="number" step="0.01" min="0.01" className="input" placeholder="0.00"
+            <input aria-label="Monto a pagar" type="number" step="0.01" min="0.01" className="input" placeholder="0.00"
               value={form.amount} onChange={e => setForm(p => ({ ...p, amount: e.target.value }))} required />
           </div>
         </div>
         <div>
           <label className="label">Fecha</label>
-          <input type="date" className="input" value={form.date}
+          <input aria-label="Fecha" type="date" className="input" value={form.date}
             onChange={e => setForm(p => ({ ...p, date: e.target.value }))} required />
         </div>
         <div>
           <label className="label">Comentario (opcional)</label>
-          <input type="text" className="input" placeholder="Ej: Pago mínimo mayo..."
+          <input aria-label="Comentario (opcional)" type="text" className="input" placeholder="Ej: Pago mínimo mayo..."
             value={form.comment} onChange={e => setForm(p => ({ ...p, comment: e.target.value }))} />
         </div>
         <div className="flex gap-3 pt-2">
-          <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
+          <button type="button" disabled={loading} onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
           <button type="submit" disabled={loading} className="btn-primary flex-1">
             {loading ? 'Procesando...' : ' Confirmar Pago'}
           </button>
@@ -568,7 +568,7 @@ function AccountTransfersList({ accountId, isShared, onEdit, refreshKey }) {
 
   if (loadError) return <p role="alert" className="p-4 text-red-500">{loadError}</p>;
 
-  if (loading) return <LoadingIndicator label="Cargando transferencias…" />;
+  if (loading) return <div className="flex items-center justify-center h-32 text-[var(--subtle)] text-sm">Cargando...</div>;
 
   if (transfers.length === 0) {
     return (
@@ -630,7 +630,7 @@ function AccountTransfersList({ accountId, isShared, onEdit, refreshKey }) {
   );
 }
 
-function AccountDetail({ account, isShared, onClose, onEdit, onDelete, onExchange, onPayCredit, onNewTransfer, onRefreshAccount, accounts, sharedAccounts, partnerAccounts }) {
+function AccountDetail({ actionError, account, isShared, onClose, onEdit, onDelete, onExchange, onPayCredit, onNewTransfer, onRefreshAccount, accounts, sharedAccounts, partnerAccounts }) {
   const requestScope = useRequestScope();
   const [loadError, setLoadError] = useState('');
   const [innerTab, setInnerTab]         = useState('movements'); // 'movements' | 'transfers'
@@ -639,18 +639,17 @@ function AccountDetail({ account, isShared, onClose, onEdit, onDelete, onExchang
   const [page, setPage]                 = useState(1);
   const [pages, setPages]               = useState(1);
   const [total, setTotal]               = useState(0);
-  const [newTransactionOpen, setNewTransactionOpen] = useState(false);
   const [txEdit, setTxEdit]             = useState(null); // transacción en edición
   const [transferEdit, setTransferEdit] = useState(null); // transferencia en edición
   const [refreshKey, setRefreshKey]     = useState(0);
-  const PT = { EFECTIVO: 'Efectivo', DEBITO: 'Débito', CREDITO: 'Crédito', TRANSFERENCIA: 'Transferencia' };
+  const PT = { EFECTIVO:'', DEBITO:' D', CREDITO:' C', TRANSFERENCIA:'' };
 
   const fetchTx = useCallback(async (pg = 1) => {
     const request = requestScope.start();
     setLoadError(''); setLoading(true);
     try {
       const param = isShared ? `sharedAccountId=${account.id}` : `accountId=${account.id}`;
-      const { data } = await api.get(`/transactions?${param}&includeTransfers=true&page=${pg}&limit=15&sortBy=date&sortOrder=desc`, { signal: request.signal });
+      const { data } = await api.get(`/transactions?${param}&page=${pg}&limit=15&sortBy=date&sortOrder=desc`, { signal: request.signal });
       request.check();
       setTransactions(data.data); setPages(data.pagination.pages);
       setTotal(data.pagination.total); setPage(pg);
@@ -668,12 +667,6 @@ function AccountDetail({ account, isShared, onClose, onEdit, onDelete, onExchang
     if (onRefreshAccount) onRefreshAccount();
   };
 
-  const handleTransactionCreated = () => {
-    setInnerTab('movements');
-    fetchTx(1);
-    onRefreshAccount?.();
-  };
-
   // Una fila de Movimientos de tipo transferencia solo tiene el transferId — hay que
   // traer el registro completo antes de poder abrir el editor de transferencias.
   const openTransferEdit = async (transferId) => {
@@ -683,103 +676,117 @@ function AccountDetail({ account, isShared, onClose, onEdit, onDelete, onExchang
     } catch (e) { setLoadError(e.response?.data?.error || 'No se pudo abrir la transferencia'); }
   };
 
-  const typeLabel = ACCOUNT_TYPES.find(type => type.value === (account.accountType || 'REGULAR'))?.label.trim();
-  const isCredit = account.accountType === 'CREDIT';
-  const balances = [
-    ['Saldo ARS', account.currentBalance, fmtARS],
-    ['Saldo USD', account.currentBalanceUSD, fmtUSD],
-  ];
+  const typeBadge = { INVESTMENT:' Inversión', CREDIT:' Crédito', REGULAR:'' };
+  const hasUSD = (account.currentBalanceUSD || 0) !== 0 || (account.initialBalanceUSD || 0) !== 0;
 
   return (
-    <Modal open={true} onClose={onClose} title={account.name} size="xl" flush
-      footer={<div className="flex flex-wrap justify-between gap-2 px-3 py-2 sm:px-5">
-        <button type="button" onClick={onEdit} className="btn-secondary gap-2 px-3 text-xs">
-          <Icon name="edit" size={16} /> Editar cuenta
-        </button>
-        <button type="button" onClick={onDelete} className="btn-danger inline-flex items-center gap-2 px-3 text-xs">
-          <Icon name="trash" size={16} /> Eliminar cuenta
-        </button>
-      </div>}>
-      <div className="min-w-0 font-body">
-        <div className="space-y-3 border-b border-[var(--summary-line)] bg-[var(--summary-bg)] px-3 py-4 text-[var(--summary-ink)] sm:px-5">
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--summary-muted)]">
-            <span>{typeLabel}</span>
-            {isShared && <span>{account.partner ? `Compartida con ${account.partner.name}` : 'Compartida'}</span>}
+    <Modal open={true} onClose={onClose} title={account.name} size="lg">
+    {(actionError || loadError) && <p role="alert" className="text-red-500">{actionError || loadError}</p>}
+    <div className="flex justify-center [overflow-wrap:anywhere]">
+      <div className="relative w-full max-w-lg bg-surface2 border-l border-[var(--border)] flex flex-col shadow-2xl">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] flex-shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-base flex-shrink-0"
+              style={{ backgroundColor: account.color + '33', border: `1px solid ${account.color}88`, color: account.color }}>
+              {account.name.charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <div className="font-display font-bold text-[var(--text)] truncate">{account.name}</div>
+              {account.accountType && account.accountType !== 'REGULAR' && (
+                <div className="text-xs text-accent-light">{typeBadge[account.accountType]}</div>
+              )}
+              {isShared && account.partner && <div className="text-xs text-violet-400">con {account.partner.name}</div>}
+            </div>
           </div>
-          <dl className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-3">
-            {balances.map(([label, amount, format], index) => (
-              <div key={label} className={`min-w-0 ${index ? 'border-l border-[var(--summary-line)] pl-3' : ''}`}>
-                <dt className="text-xs text-[var(--summary-muted)]">{label}</dt>
-                <dd className="mt-1 text-lg font-semibold tabular-nums [overflow-wrap:anywhere] sm:text-2xl">{format(amount)}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-        {loadError && <p role="alert" className="px-3 pt-3 text-sm text-expense sm:px-5">{loadError}</p>}
 
-        <div className="flex flex-wrap justify-between gap-3 border-b border-[var(--border)] px-3 py-3 sm:items-center sm:px-5">
-          <div role="group" aria-label="Historial de la cuenta" className="inline-flex border border-[var(--field-border)]">
-            {[['movements', 'Movimientos'], ['transfers', 'Transferencias']].map(([tab, label]) => (
-              <button key={tab} type="button" aria-pressed={innerTab === tab} onClick={() => setInnerTab(tab)}
-                className={`min-h-11 px-3 text-xs font-semibold ${innerTab === tab ? 'bg-[var(--rail-active)] text-[var(--rail-accent)]' : 'text-[var(--muted)] hover:bg-surface3'}`}>
-                {label}
+        </div>
+
+        <div className="px-5 py-4 border-b border-[var(--border)] flex-shrink-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+            <div className="bg-surface3 rounded-xl p-3">
+              <div className="text-xs text-[var(--subtle)] mb-1">Saldo ARS</div>
+              <div className={`font-mono font-bold text-sm ${(account.currentBalance||0)>=0?'text-income':'text-expense'}`}>{fmtARS(account.currentBalance)}</div>
+            </div>
+            <div className="bg-surface3 rounded-xl p-3">
+              <div className="text-xs text-[var(--subtle)] mb-1">Saldo USD</div>
+              <div className={`font-mono font-bold text-sm ${(account.currentBalanceUSD||0)>=0?'text-accent-light':'text-expense'}`}>{fmtUSD(account.currentBalanceUSD || 0)}</div>
+            </div>
+          </div>
+          <div className="bg-surface3 rounded-xl p-3 flex items-center justify-between">
+            <div>
+              <div className="text-xs text-[var(--subtle)]">Movimientos</div>
+              <div className="font-mono font-semibold text-[var(--text2)] text-sm">{total}</div>
+            </div>
+            {account.accountType !== 'CREDIT' && (
+              <button onClick={onExchange}
+                className="text-xs bg-accent/10 text-accent-light border border-accent/30 px-3 py-1.5 rounded-lg hover:bg-accent/20 transition-colors font-semibold">
+                💱 Comprar USD
               </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {isCredit ? (
-              <button type="button" onClick={onPayCredit} className="btn-secondary gap-2 px-3 text-xs"><Icon name="wallet" size={16} /> Pagar tarjeta</button>
-            ) : (
-              <>
-                <button type="button" onClick={onExchange} className="btn-secondary gap-2 px-3 text-xs"><Icon name="transactions" size={16} /> Comprar USD</button>
-                <button type="button" onClick={onNewTransfer} className="btn-secondary gap-2 px-3 text-xs"><Icon name="plus" size={16} /> Nueva transferencia</button>
-              </>
             )}
-            <button type="button" onClick={() => setNewTransactionOpen(true)} className="btn-primary gap-2 px-3 text-xs">
-              <Icon name="plus" size={16} /> Nueva transacción
-            </button>
+            {account.accountType === 'CREDIT' && (
+              <button onClick={onPayCredit}
+                className="text-xs bg-accent/20 text-accent-light border border-accent/30 px-3 py-1.5 rounded-lg hover:bg-accent/30 transition-colors font-semibold">
+                 Pagar Tarjeta
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="min-w-0">
-          {innerTab === 'movements' && !loading && total > 0 && (
-            <p className="border-b border-[var(--border)] px-3 py-2 text-xs text-[var(--muted)] sm:px-5">{total} {total === 1 ? 'movimiento' : 'movimientos'}</p>
-          )}
+        <div className="px-5 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
+          <div className="flex flex-wrap gap-1 bg-surface3 p-1 rounded-xl border border-[var(--border)]">
+            {[['movements','Movimientos'],['transfers','Transferencias']].map(([v,l]) => (
+              <button key={v} onClick={() => setInnerTab(v)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold transition-all ${
+                  innerTab===v?'bg-accent text-[var(--on-primary)]':'text-[var(--muted)] hover:text-[var(--text)]'}`}>{l}</button>
+            ))}
+          </div>
+          {account.accountType !== 'CREDIT' && <button onClick={onNewTransfer} className="btn-primary text-xs py-1.5 px-3 whitespace-nowrap">+ Nueva Transferencia</button>}
+        </div>
+
+        <div className="flex-1 overflow-y-auto">
           {innerTab === 'transfers' ? (
             <AccountTransfersList accountId={account.id} isShared={isShared} refreshKey={refreshKey} onEdit={setTransferEdit} />
           ) : loading ? (
-            <LoadingIndicator label="Cargando movimientos de la cuenta…" />
+            <div className="flex items-center justify-center h-32 text-[var(--subtle)] text-sm">Cargando...</div>
           ) : transactions.length === 0 ? (
-            <p className="px-3 py-12 text-center text-sm text-[var(--muted)]">Sin transacciones</p>
+            <div className="flex flex-col items-center justify-center h-40 text-center px-6">
+              <div className="text-3xl mb-2">📭</div>
+              <div className="text-[var(--muted)] text-sm">Sin transacciones</div>
+            </div>
           ) : (
             <div className="divide-y divide-[var(--border)]">
               {transactions.map(tx => {
                 const isTransfer = !!tx.transferId;
                 const isUSD = tx.currency === 'USD';
                 return (
-                  <div key={tx.id} className="grid grid-cols-[minmax(0,1fr)_minmax(0,40%)_auto] items-center gap-2 px-3 py-3 hover:bg-surface3/40 sm:gap-4 sm:px-5">
-                    <div className="min-w-0">
-                      <div className="flex items-baseline gap-2">
-                        <span aria-hidden="true" className={isTransfer ? 'text-[var(--rail-accent)]' : tx.type === 'INCOME' ? 'text-income' : 'text-expense'}>
-                          {isTransfer ? '↔' : tx.type === 'INCOME' ? '↑' : '↓'}
-                        </span>
-                        <span className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">
-                          {isTransfer ? 'Transferencia' : tx.category?.name || 'Sin categoría'}
-                        </span>
-                      </div>
-                      <div className="mt-1 flex flex-wrap gap-x-2 text-xs text-[var(--muted)]">
-                        <time dateTime={tx.date?.slice(0, 10)}>{formatDate(tx.date)}</time>
-                        {tx.paymentType && PT[tx.paymentType] && <span>{PT[tx.paymentType]}</span>}
-                      </div>
-                      {tx.comment && !isTransfer && <p className="mt-1 text-xs text-[var(--muted)] [overflow-wrap:anywhere]">{tx.comment}</p>}
+                  <div key={tx.id} className="group px-5 py-3 flex flex-wrap items-center gap-3 hover:bg-surface3/40 transition-colors">
+                    <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm flex-shrink-0 ${
+                      isTransfer ? 'bg-accent/20 text-accent-light' :
+                      tx.type==='INCOME' ? 'bg-income/20 text-income' : 'bg-expense/20 text-expense'}`}>
+                      {isTransfer ? '↔' : tx.type==='INCOME' ? '↑' : '↓'}
                     </div>
-                    <div className={`text-right text-sm font-semibold tabular-nums [overflow-wrap:anywhere] ${isTransfer ? 'text-[var(--rail-accent)]' : tx.type === 'INCOME' ? 'text-income' : 'text-expense'}`}>
-                      {tx.type === 'INCOME' ? '+' : '-'}{isUSD ? fmtUSD(tx.amount) : fmtARS(tx.amount)}
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-semibold text-[var(--text2)] truncate">
+                          {isTransfer ? 'Transferencia' : tx.category?.name || '—'}
+                        </span>
+                        {isTransfer && <span className="text-xs bg-accent/20 text-accent-light border border-accent/30 px-1.5 py-0.5 rounded-full">transf.</span>}
+                        {isUSD && <span className="text-xs bg-accent/10 text-accent-light border border-accent/30 px-1.5 py-0.5 rounded-full">USD</span>}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                        <span className="text-xs text-[var(--subtle)] font-mono">{formatDate(tx.date)}</span>
+                        {tx.paymentType && <span className="text-xs text-[var(--subtle)]">{PT[tx.paymentType]}</span>}
+                        {tx.comment && !isTransfer && <span className="text-xs text-[var(--subtle)] break-words">{tx.comment}</span>}
+                      </div>
                     </div>
-                    <button type="button" onClick={() => isTransfer ? openTransferEdit(tx.transferId) : setTxEdit(tx)}
-                      className="btn-secondary grid h-11 w-11 place-items-center p-0"
-                      aria-label={isTransfer ? 'Editar transferencia' : 'Editar transacción'}
-                      title={isTransfer ? 'Editar transferencia' : 'Editar transacción'}><Icon name="edit" size={17} /></button>
+                    <div className={`font-mono font-bold text-sm min-w-0 max-w-full ${
+                      isTransfer ? 'text-accent-light' :
+                      tx.type==='INCOME' ? 'text-income' : 'text-expense'}`}>
+                      {tx.type==='INCOME'?'+':'-'}{isUSD ? fmtUSD(tx.amount) : fmtARS(tx.amount)}
+                    </div>
+                    <button onClick={() => isTransfer ? openTransferEdit(tx.transferId) : setTxEdit(tx)}
+                      className="opacity-100 w-7 h-7 rounded-lg bg-surface3 hover:bg-accent/20 text-[var(--muted)] hover:text-accent-light flex items-center justify-center text-xs flex-shrink-0 transition-opacity"
+                      title={isTransfer ? 'Editar transferencia' : 'Editar transacción'}><Icon name="wallet" size={16} /></button>
                   </div>
                 );
               })}
@@ -797,15 +804,17 @@ function AccountDetail({ account, isShared, onClose, onEdit, onDelete, onExchang
           </div>
         )}
 
+        <div className="px-5 py-3 border-t border-[var(--border)] flex gap-2 flex-shrink-0">
+          <button onClick={onEdit} className="flex-1 btn-secondary text-xs py-2"> Editar</button>
+          <button onClick={onDelete} className="btn-danger text-xs py-2 px-4"> Eliminar</button>
+        </div>
       </div>
 
       <TransactionModal
-        ledgerLayout
-        open={newTransactionOpen || !!txEdit}
+        open={!!txEdit}
         transaction={txEdit}
-        fixedAccount={newTransactionOpen ? { account, isShared } : undefined}
-        onClose={() => { setTxEdit(null); setNewTransactionOpen(false); }}
-        onSaved={newTransactionOpen ? handleTransactionCreated : handleSaved}
+        onClose={() => setTxEdit(null)}
+        onSaved={handleSaved}
       />
       <TransferModal
         open={!!transferEdit}
@@ -816,79 +825,53 @@ function AccountDetail({ account, isShared, onClose, onEdit, onDelete, onExchang
         onClose={() => setTransferEdit(null)}
         onSaved={handleSaved}
       />
+    </div>
     </Modal>
   );
 }
 
-function AccountsBalancesTable({ accounts, sharedAccounts, onOpen }) {
-  const rows = [
-    ...accounts.map(account => ({ account, isShared: false })),
-    ...sharedAccounts.map(account => ({ account, isShared: true })),
-  ];
-  const totals = sumAccountBalances(rows.map(row => row.account));
-  const tableAmount = formatted => formatted.replace(/\s/g, ' ');
-  const accountTypes = { REGULAR: 'Cuenta bancaria', INVESTMENT: 'Inversión', CREDIT: 'Tarjeta de crédito' };
-  const totalItems = [
-    ['Saldo neto en ARS', fmtARS(totals.ars)],
-    ['Saldo neto en USD', fmtUSD(totals.usd)],
-    ['Cuentas compartidas', `${sharedAccounts.length} de ${rows.length}`],
-  ];
-
-  if (!rows.length) return <p className="card p-8 text-center text-[var(--muted)]">Todavía no hay cuentas.</p>;
-
-  return <div className="space-y-5">
-    <dl className="grid grid-cols-2 sm:grid-cols-3 bg-[var(--summary-bg)] text-[var(--summary-ink)] border border-[var(--summary-line)]">
-      {totalItems.map(([label, value], index) => (
-        <div key={label} className={`min-w-0 p-3 sm:p-4 ${index === 2 ? 'col-span-2 sm:col-span-1 border-t sm:border-t-0 sm:border-l' : index === 1 ? 'border-l' : ''} border-[var(--summary-line)]`}>
-          <dt className="text-xs sm:text-sm text-[var(--summary-muted)]">{label}</dt>
-          <dd className="mt-1 text-base sm:text-xl lg:text-2xl font-semibold [overflow-wrap:anywhere]">{value}</dd>
+// ── Account Card ──────────────────────────────────────────────────────────────
+function AccountCard({ account, isShared, onClick }) {
+  const typeBadge = { INVESTMENT:'Inversión', CREDIT:'Crédito' };
+  const hasUSD = (account.currentBalanceUSD || 0) !== 0 || (account.initialBalanceUSD || 0) !== 0;
+  return (
+    <button type="button" onClick={onClick} className="text-left w-full card p-4 border-[var(--border)] hover:border-accent/40 hover:bg-surface3/50 transition-all cursor-pointer group">
+      <div className="flex items-start justify-between mb-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm flex-shrink-0"
+            style={{ backgroundColor: account.color+'33', border: `1px solid ${account.color}88`, color: account.color }}>
+            {account.name.charAt(0).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-display font-semibold text-[var(--text)] group-hover:text-accent-light transition-colors truncate">{account.name}</div>
+            {isShared && account.partner && <div className="text-xs text-violet-400 truncate">con {account.partner.name}</div>}
+            <div className="text-xs text-[var(--subtle)] font-mono">{account.transactionCount} transacciones</div>
+          </div>
         </div>
-      ))}
-    </dl>
-
-    <section className="card" aria-labelledby="account-balances-title">
-      <div className="flex items-baseline justify-between gap-3 px-3 sm:px-5 py-4">
-        <h2 id="account-balances-title" className="text-lg sm:text-xl">Todas las cuentas</h2>
-        <span className="text-xs text-[var(--muted)]">{rows.length} {rows.length === 1 ? 'cuenta' : 'cuentas'}</span>
+        <div className="flex flex-col items-end gap-1 flex-shrink-0">
+          {isShared && <span className="text-xs bg-violet-500/20 text-violet-400 border border-violet-500/30 px-2 py-0.5 rounded-full"><Icon name="users" size={30} /></span>}
+          {account.accountType && account.accountType !== 'REGULAR' && (
+            <span className="text-xs bg-surface3 text-[var(--muted)] border border-[var(--border2)] px-2 py-0.5 rounded-full">{typeBadge[account.accountType]}</span>
+          )}
+        </div>
       </div>
-      <table aria-labelledby="account-balances-title" className="w-full table-fixed text-xs sm:text-sm">
-        <thead>
-          <tr>
-            <th scope="col" className="w-[38%] sm:w-[40%] p-2 sm:px-5 text-left">Cuenta</th>
-            <th scope="col" className="hidden sm:table-cell w-[20%] p-2 sm:px-5 text-left">Titularidad</th>
-            <th scope="col" className="p-2 sm:px-5 text-right">Saldo ARS</th>
-            <th scope="col" className="p-2 sm:px-5 text-right">Saldo USD</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ account, isShared }) => {
-            const owner = isShared ? 'Compartida' : 'Propia';
-            const accountType = accountTypes[account.accountType] ?? accountTypes.REGULAR;
-            return <tr key={account.id}>
-              <th scope="row" className="p-2 sm:px-5 text-left font-normal border-b border-[var(--border)]">
-                <button type="button" className="flex w-full min-h-11 items-center gap-3 text-left hover:underline" onClick={() => onOpen({ account, isShared })}>
-                  <span className="hidden sm:grid size-8 shrink-0 place-items-center bg-[var(--surface3)] text-[var(--muted)]" aria-hidden="true">
-                    <Icon name={account.accountType === 'INVESTMENT' ? 'trend' : 'wallet'} size={17} />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block font-semibold">{account.name}</span>
-                    <span className="block text-xs text-[var(--muted)]">
-                      {accountType}<span className="sm:hidden"> / {owner}</span>
-                    </span>
-                  </span>
-                </button>
-              </th>
-              <td className="hidden sm:table-cell p-2 sm:px-5 text-[var(--muted)]">
-                {owner}{isShared && account.partner && <span className="block text-xs">Con {account.partner.name}</span>}
-              </td>
-              <td className={`p-2 sm:px-5 text-right font-semibold [overflow-wrap:break-word] ${account.currentBalance < 0 ? 'text-expense' : ''}`}>{tableAmount(fmtARS(account.currentBalance))}</td>
-              <td className={`p-2 sm:px-5 text-right font-semibold [overflow-wrap:break-word] ${account.currentBalanceUSD < 0 ? 'text-expense' : ''}`}>{tableAmount(fmtUSD(account.currentBalanceUSD))}</td>
-            </tr>;
-          })}
-        </tbody>
-      </table>
-    </section>
-  </div>;
+      <div className="space-y-1">
+        <div className="flex flex-wrap justify-between gap-2 text-sm">
+          <span className="text-[var(--muted)]">ARS</span>
+          <span className={`font-mono font-bold ${(account.currentBalance||0)>=0?'text-income':'text-expense'}`}>{fmtARS(account.currentBalance)}</span>
+        </div>
+        {hasUSD && (
+          <div className="flex flex-wrap justify-between gap-2 text-sm">
+            <span className="text-[var(--muted)]">USD</span>
+            <span className={`font-mono font-bold ${(account.currentBalanceUSD||0)>=0?'text-accent-light':'text-expense'}`}>{fmtUSD(account.currentBalanceUSD||0)}</span>
+          </div>
+        )}
+      </div>
+      <div className="mt-3 pt-2 border-t border-[var(--border)] text-xs text-[var(--subtle)] group-hover:text-[var(--muted)] transition-colors flex items-center gap-1">
+        <span>Ver detalle</span><span>→</span>
+      </div>
+    </button>
+  );
 }
 
 // ── Edit Transfer Date Modal ──────────────────────────────────────────────────
@@ -899,10 +882,7 @@ function EditTransferDateModal({ open, onClose, onSaved, transfer }) {
 
   useEffect(() => {
     if (open && transfer) {
-      // Get local date from transfer date
-      const d = new Date(transfer.date);
-      const local = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-      setDate(local);
+      setDate(transfer.date.slice(0, 10));
       setError('');
     }
   }, [open, transfer]);
@@ -922,8 +902,8 @@ function EditTransferDateModal({ open, onClose, onSaved, transfer }) {
   if (!transfer) return null;
 
   return (
-    <Modal open={open} onClose={onClose} title="Editar fecha de transferencia" size="sm">
-      {error && <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-2.5 text-sm mb-4">{error}</div>}
+    <Modal open={open} busy={loading} onClose={onClose} title="Editar fecha de transferencia" size="sm">
+      {error && <div role="alert" className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-2.5 text-sm mb-4">{error}</div>}
       <div className="mb-4 text-sm text-[var(--muted)]">
         <div className="flex items-center gap-2 mb-1">
           <span className="text-[var(--subtle)]">Transferencia:</span>
@@ -937,11 +917,11 @@ function EditTransferDateModal({ open, onClose, onSaved, transfer }) {
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="label">Nueva fecha</label>
-          <input type="date" className="input" value={date}
+          <input aria-label="Nueva fecha" type="date" className="input" value={date}
             onChange={e => setDate(e.target.value)} required />
         </div>
         <div className="flex gap-3 pt-2">
-          <button type="button" onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
+          <button type="button" disabled={loading} onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
           <button type="submit" disabled={loading} className="btn-primary flex-1">
             {loading ? 'Guardando...' : '✓ Actualizar fecha'}
           </button>
@@ -953,90 +933,7 @@ function EditTransferDateModal({ open, onClose, onSaved, transfer }) {
 
 
 // ── Transfers Tab ─────────────────────────────────────────────────────────────
-function TransferTimeline({ transfers, total, onEditDate, onCancel, onDelete }) {
-  const [openId, setOpenId] = useState(null);
-  const actionGroup = useRef(null);
-  const actionTrigger = useRef(null);
-  const days = new Map();
-  for (const transfer of transfers) {
-    const date = formatDate(transfer.date);
-    if (!days.has(date)) days.set(date, []);
-    days.get(date).push(transfer);
-  }
-
-  useEffect(() => {
-    if (openId === null) return;
-    const closeOutside = event => {
-      if (!actionGroup.current?.contains(event.target)) setOpenId(null);
-    };
-    document.addEventListener('pointerdown', closeOutside);
-    return () => document.removeEventListener('pointerdown', closeOutside);
-  }, [openId]);
-
-  const closeActions = () => {
-    setOpenId(null);
-    actionTrigger.current?.focus();
-  };
-
-  return <section aria-labelledby="transfer-timeline-heading" className="min-w-0 space-y-4">
-    <div className="flex items-baseline justify-between gap-2 border-b-2 border-[var(--text)] pb-2">
-      <h2 id="transfer-timeline-heading" className="text-xl">Transferencias</h2>
-      <span className="text-xs text-[var(--muted)]">{total} {total === 1 ? 'transferencia' : 'transferencias'}</span>
-    </div>
-    {[...days].map(([date, entries]) => (
-      <section key={date} aria-label={date} className="space-y-2">
-        <h3 className="text-sm font-semibold">{date}</h3>
-        <ul className="space-y-2">
-          {entries.map(transfer => {
-            const isOpen = openId === transfer.id;
-            const actionId = `transfer-actions-${transfer.id}`;
-            const currency = transfer.currency || 'ARS';
-            return <li key={transfer.id} className="card relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-3 md:grid-cols-[minmax(0,1fr)_auto_auto] md:px-4">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium [overflow-wrap:anywhere]">
-                  <span className="min-w-0">{transfer.fromName}</span>
-                  <Icon name="arrow" size={15} className="shrink-0 text-[var(--rail-accent)]" />
-                  <span className="sr-only">a</span>
-                  <span className="min-w-0">{transfer.toName}</span>
-                </div>
-                {transfer.comment && <p className="mt-1 text-xs text-[var(--muted)] [overflow-wrap:anywhere]">{transfer.comment}</p>}
-              </div>
-              <div className="text-right">
-                <span className="block text-sm font-semibold tabular-nums sm:text-base">{currency === 'USD' ? fmtUSD(transfer.amount) : fmtARS(transfer.amount)}</span>
-                <span className="text-xs text-[var(--muted)]">{currency}</span>
-              </div>
-              <div className="relative col-span-2 md:col-span-1" ref={isOpen ? actionGroup : null} onKeyDown={event => {
-                if (event.key !== 'Escape' || !isOpen) return;
-                event.preventDefault();
-                closeActions();
-              }}>
-                <button type="button" ref={isOpen ? actionTrigger : null} className="btn-secondary ml-auto flex min-h-11 gap-2 px-3 py-2 text-xs"
-                  aria-expanded={isOpen} aria-controls={actionId}
-                  aria-label={`Acciones de ${transfer.fromName} a ${transfer.toName}`}
-                  onClick={() => setOpenId(isOpen ? null : transfer.id)}>
-                  <Icon name="more" size={16} /> Acciones
-                </button>
-                <div id={actionId} hidden={!isOpen} className="mt-2 border border-[var(--text)] bg-[var(--surface2)] md:absolute md:right-0 md:top-full md:z-20 md:min-w-48 md:shadow-[var(--card-shadow2)]">
-                  <button type="button" onClick={() => { closeActions(); onEditDate(transfer); }} className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-xs hover:bg-[var(--surface3)]">
-                    <Icon name="calendar" size={17} /> Editar fecha
-                  </button>
-                  <button type="button" onClick={() => { closeActions(); onCancel(transfer.id); }} className="flex min-h-11 w-full items-center gap-2 border-t border-[var(--border)] px-3 text-left text-xs text-income hover:bg-[var(--surface3)]">
-                    <Icon name="undo" size={17} /> Devolver fondos
-                  </button>
-                  <button type="button" onClick={() => { closeActions(); onDelete(transfer.id); }} className="flex min-h-11 w-full items-center gap-2 border-t border-[var(--border)] px-3 text-left text-xs text-expense hover:bg-[var(--surface3)]">
-                    <Icon name="trash" size={17} /> Eliminar registro
-                  </button>
-                </div>
-              </div>
-            </li>;
-          })}
-        </ul>
-      </section>
-    ))}
-  </section>;
-}
-
-function TransfersTab({ accounts, sharedAccounts, onNew }) {
+function TransfersTab({ accounts, sharedAccounts, onNew, onChanged, revision }) {
   const requestScope = useRequestScope();
   const [loadError, setLoadError] = useState('');
   const [transfers, setTransfers]   = useState([]);
@@ -1070,18 +967,15 @@ function TransfersTab({ accounts, sharedAccounts, onNew }) {
     finally { if (request.current()) setLoading(false); }
   }, [dateFrom, dateTo, accountFilter]);
 
-  useEffect(() => { fetchTransfers(1); }, [dateFrom, dateTo, accountFilter]);
+  useEffect(() => { fetchTransfers(1); }, [fetchTransfers, revision]);
 
-  const handleDelete = async (id) => {
-    if (!confirm('¿Eliminar transferencia? Esto NO devuelve los fondos a la cuenta origen.')) return;
-    try { await api.delete(`/transfers/${id}`); fetchTransfers(page); }
-    catch(e) { alert(e.response?.data?.error || 'Error'); }
-  };
-
-  const handleCancel = async (id) => {
-    if (!confirm('¿Cancelar transferencia? Los fondos volverán automáticamente a la cuenta origen.')) return;
-    try { await api.post(`/transfers/${id}/cancel`); fetchTransfers(page); }
-    catch(e) { alert(e.response?.data?.error || 'Error al cancelar'); }
+  const handleCancel = async transfer => {
+    const amount = transfer.currency === 'USD' ? fmtUSD(transfer.amount) : fmtARS(transfer.amount);
+    if (!confirm(`¿Cancelar la transferencia de ${amount} de ${transfer.fromName} a ${transfer.toName}? Los fondos volverán a la cuenta de origen.`)) return;
+    try {
+      await api.post(`/transfers/${transfer.id}/cancel`);
+      onChanged();
+    } catch (e) { alert(e.response?.data?.error || 'Error al cancelar'); }
   };
 
   const getAllTransfers = async () => {
@@ -1113,27 +1007,27 @@ function TransfersTab({ accounts, sharedAccounts, onNew }) {
       const all = await getAllTransfers();
       const doc = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4' });
       const W = doc.internal.pageSize.getWidth();
-      doc.setFillColor(...pdfPalette.paper); doc.rect(0,0,W,297,'F');
-      doc.setFillColor(...pdfPalette.accent); doc.rect(0,0,8,297,'F');
-      doc.setTextColor(...pdfPalette.accent); doc.setFont('helvetica','bold'); doc.setFontSize(22);
+      doc.setFillColor(10,12,20); doc.rect(0,0,W,297,'F');
+      doc.setFillColor(26,127,212); doc.rect(0,0,8,297,'F');
+      doc.setTextColor(26,127,212); doc.setFont('helvetica','bold'); doc.setFontSize(22);
       doc.text('FinancialTracker', 20, 30);
-      doc.setTextColor(...pdfPalette.text); doc.setFontSize(14); doc.setFont('helvetica','normal');
+      doc.setTextColor(226,232,240); doc.setFontSize(14); doc.setFont('helvetica','normal');
       doc.text('Informe de Transferencias', 20, 42);
-      doc.setTextColor(...pdfPalette.muted); doc.setFontSize(9);
+      doc.setTextColor(100,116,139); doc.setFontSize(9);
       doc.text(`Generado: ${new Date().toLocaleDateString('es-AR',{dateStyle:'full'})}`, 20, 52);
       if (dateFrom||dateTo) doc.text(`Período: ${dateFrom||'—'} — ${dateTo||'—'}`, 20, 60);
       autoTable(doc, {
         startY: 70,
         head: [['Fecha','Desde','Hacia','Monto','Comentario']],
         body: all.map(t => [formatDate(t.date), t.fromName, t.toName, formatCurrency(t.amount, t.currency || 'ARS'), t.comment||'—']),
-        styles: { fontSize:8, cellPadding:2.5, textColor:pdfPalette.text, fillColor:pdfPalette.card, lineColor:pdfPalette.border, lineWidth:0.2 },
-        headStyles: { fillColor:pdfPalette.accent, textColor:pdfPalette.card, fontStyle:'bold' },
-        alternateRowStyles: { fillColor:pdfPalette.paper },
+        styles: { fontSize:8, cellPadding:2.5, textColor:[226,232,240], fillColor:[17,18,24], lineColor:[46,46,62], lineWidth:0.2 },
+        headStyles: { fillColor:[26,127,212], textColor:[255,255,255], fontStyle:'bold' },
+        alternateRowStyles: { fillColor:[10,12,20] },
         margin: { left:15, right:15 },
       });
       const totalPgs = doc.internal.getNumberOfPages();
       for (let i=1;i<=totalPgs;i++) {
-        doc.setPage(i); doc.setTextColor(...pdfPalette.muted); doc.setFontSize(8);
+        doc.setPage(i); doc.setTextColor(100,116,139); doc.setFontSize(8);
         doc.text(`Pág ${i}/${totalPgs}`, W-15, 289, {align:'right'});
         doc.text('FinancialTracker — Transferencias', 15, 289);
       }
@@ -1152,16 +1046,16 @@ function TransfersTab({ accounts, sharedAccounts, onNew }) {
       {loadError && <p role="alert" className="text-red-500">{loadError}</p>}
       <div className="card p-3 flex flex-wrap gap-3 items-end">
         <div>
-          <label htmlFor="movements-from" className="label text-xs">Desde</label>
-          <input id="movements-from" type="date" className="input text-xs py-2 w-36" value={dateFrom} onChange={e=>setDateFrom(e.target.value)} />
+          <label className="label text-xs">Desde</label>
+          <input aria-label="Desde" type="date" className="input text-xs py-2 w-36" value={dateFrom} onChange={e=>setDateFrom(e.target.value)} />
         </div>
         <div>
-          <label htmlFor="movements-to" className="label text-xs">Hasta</label>
-          <input id="movements-to" type="date" className="input text-xs py-2 w-36" value={dateTo} onChange={e=>setDateTo(e.target.value)} />
+          <label className="label text-xs">Hasta</label>
+          <input aria-label="Hasta" type="date" className="input text-xs py-2 w-36" value={dateTo} onChange={e=>setDateTo(e.target.value)} />
         </div>
         <div>
-          <label htmlFor="movements-account" className="label text-xs">Cuenta</label>
-          <select id="movements-account" className="input text-xs py-2 w-44" value={accountFilter} onChange={e=>setAccFil(e.target.value)}>
+          <label className="label text-xs">Cuenta</label>
+          <select aria-label="Cuenta" className="input text-xs py-2 w-44" value={accountFilter} onChange={e=>setAccFil(e.target.value)}>
             <option value="">Todas</option>
             {allOptions.map(o => <option key={o.val} value={o.val}>{o.label}</option>)}
           </select>
@@ -1169,24 +1063,81 @@ function TransfersTab({ accounts, sharedAccounts, onNew }) {
         {(dateFrom||dateTo||accountFilter) && (
           <button onClick={()=>{setDateFrom('');setDateTo('');setAccFil('');}} className="btn-secondary text-xs py-2 px-3 self-end">✕ Limpiar</button>
         )}
-        <div className="flex flex-wrap gap-2 ml-auto self-end">
-          <button onClick={exportExcel} disabled={!!generating} className="btn-secondary text-xs py-2 px-3"><Icon name="download" size={15} />{generating==='excel'?'Generando…':'Excel'}</button>
-          <button onClick={exportPDF}   disabled={!!generating} className="btn-secondary text-xs py-2 px-3"><Icon name="download" size={15} />{generating==='pdf'?'Generando…':'PDF'}</button>
-          <button onClick={onNew} className="btn-primary text-xs py-2 px-3"><Icon name="plus" size={16} /> Nueva transferencia</button>
+        <div className="flex gap-2 ml-auto self-end">
+          <button onClick={exportExcel} disabled={!!generating} className="btn-secondary text-xs py-2 px-3">{generating==='excel'?'...':' Excel'}</button>
+          <button onClick={exportPDF}   disabled={!!generating} className="btn-secondary text-xs py-2 px-3">{generating==='pdf'?'...':' PDF'}</button>
+          <button onClick={onNew} className="btn-primary text-xs py-2 px-3">+ Nueva</button>
         </div>
       </div>
 
-      {loading ? <LoadingIndicator variant="page" label="Cargando transferencias…" />
+      {loading ? <div className="text-center py-20 text-[var(--subtle)]">Cargando...</div>
+      : loadError ? <button className="btn-secondary" onClick={() => fetchTransfers(1)}>Reintentar</button>
       : transfers.length === 0 ? (
         <div className="card p-10 text-center">
           <div className="text-4xl mb-3">↔️</div>
           <div className="text-[var(--text)] font-display font-bold mb-1">Sin transferencias</div>
-          <div className="text-[var(--muted)] text-sm mb-4">{total===0?'Todavía no realizaste ninguna':'Sin resultados para los filtros aplicados'}</div>
+          <div className="text-[var(--muted)] text-sm mb-4">{dateFrom || dateTo || accountFilter ? 'Sin resultados para los filtros aplicados' : 'Todavía no realizaste ninguna'}</div>
           <button onClick={onNew} className="btn-primary text-sm">Nueva Transferencia</button>
         </div>
       ) : (
-        <div className="space-y-3">
-          <TransferTimeline transfers={transfers} total={total} onEditDate={setEditDate} onCancel={handleCancel} onDelete={handleDelete} />
+        <div className="card overflow-hidden">
+          <div className="px-4 py-2 border-b border-[var(--border)]">
+            <span className="text-xs text-[var(--subtle)] font-mono">{total} transferencias</span>
+          </div>
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b border-[var(--border)]">
+                {['Fecha','Desde','','Hacia','Monto','Comentario',''].map((h,i)=>(
+                  <th key={i} className={`px-3 py-3 text-xs font-display font-semibold text-[var(--subtle)] uppercase ${i===4?'text-right':'text-left'}`}>{h}</th>
+                ))}
+              </tr></thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {transfers.map(t=>(
+                  <tr key={t.id} className="hover:bg-surface3/50 group">
+                    <td className="px-3 py-3 font-mono text-[var(--muted)] text-xs whitespace-nowrap">{formatDate(t.date)}</td>
+                    <td className="px-3 py-3"><div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{backgroundColor:t.fromColor}}/><span className="text-[var(--text2)] text-xs truncate max-w-28">{t.fromName}</span></div></td>
+                    <td className="px-2 py-3 text-[var(--subtle)] text-base">→</td>
+                    <td className="px-3 py-3"><div className="flex items-center gap-1.5"><div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{backgroundColor:t.toColor}}/><span className="text-[var(--text2)] text-xs truncate max-w-28">{t.toName}</span></div></td>
+                    <td className="px-3 py-3 text-right font-mono font-bold text-accent-light whitespace-nowrap">
+                      {t.currency==='USD' ? (
+                        <span className="flex items-center justify-end gap-1.5">
+                          <span className="text-xs bg-accent/10 text-accent-light border border-accent/30 px-1.5 py-0.5 rounded-full">USD</span>
+                          {fmtUSD(t.amount)}
+                        </span>
+                      ) : fmtARS(t.amount)}
+                    </td>
+                    <td className="px-3 py-3 text-[var(--subtle)] text-xs whitespace-normal break-words">{t.comment||'—'}</td>
+                    <td className="px-3 py-3 text-center">
+                      <button onClick={()=>setEditDate(t)} className="opacity-100 w-7 h-7 rounded-lg bg-surface3 hover:bg-accent/20 text-[var(--muted)] hover:text-accent-light flex items-center justify-center text-xs mx-auto" title="Editar fecha"><Icon name="wallet" size={16} /></button>
+                      <button onClick={()=>handleCancel(t)} className="opacity-100 w-7 h-7 rounded-lg bg-surface3 hover:bg-accent/10 text-[var(--muted)] hover:text-accent-light flex items-center justify-center text-xs mx-auto" title="Cancelar y devolver fondos" aria-label="Cancelar y devolver fondos">↩</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="md:hidden divide-y divide-[var(--border)]">
+            {transfers.map(t=>(
+              <div key={t.id} className="p-4">
+                <div className="flex flex-col sm:flex-row items-start justify-between gap-2 mb-1">
+                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                    <div className="flex items-center gap-1.5 min-w-0"><div className="w-2 h-2 rounded-full flex-shrink-0" style={{backgroundColor:t.fromColor}}/><span className="text-[var(--text2)] text-xs truncate">{t.fromName}</span></div>
+                    <span className="text-[var(--subtle)] text-xs">→</span>
+                    <div className="flex items-center gap-1.5 min-w-0"><div className="w-2 h-2 rounded-full flex-shrink-0" style={{backgroundColor:t.toColor}}/><span className="text-[var(--text2)] text-xs truncate">{t.toName}</span></div>
+                  </div>
+                  <span className="font-mono font-bold text-sm text-accent-light min-w-0 max-w-full [overflow-wrap:anywhere]">
+                    {t.currency==='USD' ? fmtUSD(t.amount) : fmtARS(t.amount)}
+                    {t.currency==='USD' && <span className="ml-1 text-xs bg-accent/10 text-accent-light border border-accent/30 px-1.5 py-0.5 rounded-full">USD</span>}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1 text-xs text-[var(--subtle)] font-mono">{formatDate(t.date)}{t.comment&&<span className="ml-2 not-italic">{t.comment}</span>}</div>
+                  <button onClick={()=>setEditDate(t)} className="w-8 h-8 rounded-lg bg-surface3 hover:bg-accent/20 text-[var(--muted)] hover:text-accent-light flex items-center justify-center text-xs" title="Editar fecha"><Icon name="wallet" size={16} /></button>
+                  <button onClick={()=>handleCancel(t)} className="w-8 h-8 rounded-lg bg-surface3 hover:bg-accent/10 text-[var(--muted)] hover:text-accent-light flex items-center justify-center text-xs" title="Cancelar y devolver fondos" aria-label="Cancelar y devolver fondos">↩</button>
+                </div>
+              </div>
+            ))}
+          </div>
           {pages > 1 && (
             <div className="flex items-center justify-between px-4 py-3 border-t border-[var(--border)] gap-2">
               <span className="text-xs text-[var(--subtle)] font-mono">Pág {page}/{pages}</span>
@@ -1216,6 +1167,7 @@ export default function AccountsPage() {
   const [partners, setPartners]           = useState([]);
   const [partnerAccounts, setPartnerAccs] = useState([]);
   const [loading, setLoading]             = useState(true);
+  const [transferRevision, setTransferRevision] = useState(0);
   const [activeTab, setActiveTab]         = useState('accounts');
   const [modal, setModal]                 = useState({ open:false, account:null, isShared:false });
   const [transferModal, setTransferModal] = useState({ open:false, initialFromId:'', reopenAccount:null });
@@ -1237,13 +1189,13 @@ export default function AccountsPage() {
       request.check();
       setAccounts(a.data);
       setShared(s.data);
-      const accepted = p.data.filter(x => x.status === 'ACCEPTED');
+      const accepted = p.data.filter(x => x.status === 'ACCEPTED' && x.partner);
       setPartners(accepted);
       // Fetch accounts of each partner
       const pAccs = await Promise.all(
         accepted.map(async pp => {
           try {
-            const r = await api.get(`/partnerships/partner/${pp.partner.id}/accounts`);
+            const r = await api.get(`/partnerships/partner/${pp.partner.id}/accounts`, { signal: request.signal });
             return (r.data || []).map(acc => ({ ...acc, ownerName: pp.partner.name }));
           } catch { return []; }
         })
@@ -1274,27 +1226,53 @@ export default function AccountsPage() {
           <p className="text-[var(--muted)] text-sm mt-0.5">Administrá tus cuentas y transferencias</p>
         </div>
         {activeTab === 'accounts' && (
-          <button onClick={() => setModal({open:true, account:null, isShared:false})} className="btn-primary text-xs py-2 px-3">+ Nueva Cuenta</button>
+          <button disabled={loading} onClick={() => setModal({open:true, account:null, isShared:false})} className="btn-primary text-xs py-2 px-3">+ Nueva Cuenta</button>
         )}
       </div>
 
-      <div className="account-view-switch" role="group" aria-label="Vista de cuentas">
-        {[
-          ['accounts', 'Cuentas', 'wallet'],
-          ['transfers', 'Movimientos', 'transactions'],
-        ].map(([value, label, icon]) => (
-          <button key={value} type="button" aria-pressed={activeTab === value} onClick={() => setActiveTab(value)}>
-            <Icon name={icon} size={17} />
-            {label}
-          </button>
+      <div className="flex gap-1 bg-surface3 p-1 rounded-xl border border-[var(--border)] max-w-xs">
+        {[['accounts',' Cuentas'],['transfers','↔️ Movimientos']].map(([v,l]) => (
+          <button key={v} onClick={() => setActiveTab(v)}
+            className={`flex-1 py-2 rounded-lg text-xs font-display font-semibold transition-all ${activeTab===v?'bg-accent text-[var(--on-primary)]':'text-[var(--muted)] hover:text-[var(--text)]'}`}>{l}</button>
         ))}
       </div>
 
-      {deleteError && <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-3 text-sm">{deleteError}</div>}
+      {!detail && deleteError && <div role="alert" className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-3 text-sm">{deleteError} <button type="button" className="underline" onClick={fetchAll}>Volver a cargar</button></div>}
 
       {activeTab === 'accounts' && (
-        loading ? <LoadingIndicator variant="page" label="Cargando cuentas…" /> : (
-          <AccountsBalancesTable accounts={accounts} sharedAccounts={sharedAccounts} onOpen={setDetail} />
+        loading ? <div className="text-center py-20 text-[var(--subtle)]">Cargando...</div> : deleteError && !detail ? null : (
+          <div className="space-y-6">
+            {[
+              { title:'Mis Cuentas', list:accounts, isShared:false },
+              { title:'Cuentas Compartidas', list:sharedAccounts, isShared:true },
+            ].map(({ title, list, isShared }) => (
+              <div key={title}>
+                <h2 className="text-sm font-display font-bold text-[var(--text)] mb-3">{title}</h2>
+                {list.length === 0 ? (
+                  <div className="card p-8 text-center">
+                    <div className="text-3xl mb-3">{isShared?'':''}</div>
+                    <div className="text-[var(--muted)] text-sm mb-4">
+                      {isShared && partners.length===0
+                        ? 'Primero vinculá con alguien en Vínculos'
+                        : `Sin ${isShared?'cuentas compartidas':'cuentas'} todavía`}
+                    </div>
+                    {isShared && !partners.length
+                      ? <Link className="btn-primary text-sm" to="/partnerships">Ir a vínculos</Link>
+                      : <button onClick={() => setModal({open:true, account:null, isShared})} className="btn-primary text-sm">
+                          {isShared ? 'Crear cuenta compartida' : 'Crear cuenta'}
+                        </button>}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                    {list.map(a => (
+                      <AccountCard key={a.id} account={a} isShared={isShared}
+                        onClick={() => setDetail({ account:a, isShared })} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         )
       )}
 
@@ -1302,6 +1280,8 @@ export default function AccountsPage() {
         <TransfersTab
           accounts={accounts}
           sharedAccounts={sharedAccounts}
+          revision={transferRevision}
+          onChanged={() => { setTransferRevision(v => v + 1); fetchAll(); }}
           onNew={() => setTransferModal({ open:true, initialFromId:'', reopenAccount:null })}
         />
       )}
@@ -1309,12 +1289,13 @@ export default function AccountsPage() {
       {/* Detail drawer */}
       {detail && (
         <AccountDetail
+          actionError={deleteError}
           account={detail.account}
           isShared={detail.isShared}
           accounts={accounts}
           sharedAccounts={sharedAccounts}
           partnerAccounts={partnerAccounts}
-          onClose={() => setDetail(null)}
+          onClose={() => { setDetail(null); setDeleteError(''); }}
           onEdit={() => {
             setDetail(null);
             setModal({ open:true, account:detail.account, isShared:detail.isShared });
@@ -1371,12 +1352,17 @@ export default function AccountsPage() {
           setTransferModal({ open:false, initialFromId:'', reopenAccount:null });
           if (reopenTarget) {
             const fresh = await fetchAll();
+            if (!fresh) return;
             const list = reopenTarget.isShared ? fresh.sharedAccounts : fresh.accounts;
             const account = list.find(a => a.id === reopenTarget.id);
             if (account) setDetail({ account, isShared: reopenTarget.isShared });
           }
         }}
-        onSaved={fetchAll}
+        onSaved={() => {
+          // Closing a transfer started in the detail view already refreshes its account.
+          if (!transferModal.reopenAccount) fetchAll();
+          setTransferRevision(v => v + 1);
+        }}
       />
       <ExchangeModal
         open={!!exchangeTarget}
@@ -1392,14 +1378,7 @@ export default function AccountsPage() {
         myAccounts={accounts}
         sharedAccounts={sharedAccounts}
         onClose={() => setPayCreditTarget(null)}
-        onSaved={async () => {
-          const target = payCreditTarget;
-          setPayCreditTarget(null);
-          const fresh = await fetchAll();
-          const list = target?.isShared ? fresh?.sharedAccounts : fresh?.accounts;
-          const account = list?.find(item => item.id === target?.account.id);
-          if (account) setDetail({ account, isShared: target.isShared });
-        }}
+        onSaved={() => { fetchAll(); setPayCreditTarget(null); }}
       />
     </div>
   );

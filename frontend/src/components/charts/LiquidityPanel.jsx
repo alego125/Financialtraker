@@ -1,5 +1,4 @@
-import LoadingIndicator from '../ui/LoadingIndicator';
-import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatCurrency, formatDate } from '../../utils/format';
 
@@ -7,17 +6,16 @@ const compact = new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFra
 const dateLabel = day => formatDate(day).slice(0, 5);
 const formatSigned = (amount, currency) => (amount > 0 ? '+' : '') + formatCurrency(amount, currency);
 
-export default function LiquidityPanel({ liquidity }) {
-  const [currency, setCurrency] = useState('ARS');
+export default function LiquidityPanel({ liquidity, currency, setCurrency }) {
   const { data, error, retry } = liquidity;
 
   if (error) return <section className="card finance-panel">
     <h2>Flujo de caja</h2><p role="alert">No se pudo cargar la proyección.</p>
     <button type="button" className="btn-secondary" onClick={retry}>Reintentar</button>
   </section>;
-  if (!data) return <LoadingIndicator variant="panel" label="Cargando liquidez…" />;
+  if (!data) return <div className="overview-loading" role="status" aria-label="Cargando liquidez" />;
   if (!data.accountCount) return <section className="card finance-panel">
-    <h2>Flujo de caja</h2><p>Agregá una cuenta regular para consultar tu saldo y la proyección.</p>
+    <h2>Flujo de caja</h2><p>Agregá una cuenta regular para consultar tu saldo y la proyección.</p><Link className="btn-secondary" to="/accounts">Ir a cuentas</Link>
   </section>;
 
   const rows = data.series[currency];
@@ -29,7 +27,7 @@ export default function LiquidityPanel({ liquidity }) {
   const keyDates = [rows[0].day, rows[7].day, data.today, rows[21].day, data.end];
   return <section className="finance-feature" aria-label="Flujo de caja">
     <header className="finance-feature-head">
-      <div><p>Disponible en cuentas regulares</p><strong>{formatCurrency(today, currency)}</strong></div>
+      <div><p>Saldo de cuentas regulares</p><strong>{formatCurrency(today, currency)}</strong></div>
       <label className="plan-month">Moneda
         <select className="input" value={currency} onChange={event => setCurrency(event.target.value)}>
           <option value="ARS">ARS</option><option value="USD">USD</option>

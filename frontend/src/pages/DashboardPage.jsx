@@ -1,243 +1,200 @@
-import LoadingIndicator from '../components/ui/LoadingIndicator';
-import Indicators from '../components/ui/Indicators';
-import {reportSnapshot} from '../utils/reportSnapshot';
+import { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import DashboardPosition from '../components/charts/DashboardPosition';
 import useLiquidity from '../hooks/useLiquidity';
 import LiquidityPanel from '../components/charts/LiquidityPanel';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
-import { getCompleteResponse } from '../utils/pagination';
-import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../services/api';
-import { formatCurrency } from '../utils/format';
-import { sumAccountBalances } from '../utils/accountTotals';
-import { generatePDF } from '../utils/pdfExport';
 import { generateExcel } from '../utils/excelExport';
-import KpiCard from '../components/ui/KpiCard';
-import DashboardFilters from '../components/ui/DashboardFilters';
-import TransactionLedger from '../components/ui/TransactionLedger';
-import ConfirmDialog from '../components/ui/ConfirmDialog';
+import DashboardFilters, { currentMonth } from '../components/ui/DashboardFilters';
+import TransactionTable from '../components/ui/TransactionTable';
 import TransactionModal from '../components/ui/TransactionModal';
 import FinanceExportPanel from '../components/ui/FinanceExportPanel';
-import { OverviewCharts, OverviewSpending } from '../components/charts/OverviewCharts';
+import { OverviewCharts } from '../components/charts/OverviewCharts';
+import PeriodSummary from '../components/charts/PeriodSummary';
 import { CategoryChartSelector } from '../components/charts/Charts';
-import './overview-dashboard.css';
+import Modal from '../components/ui/Modal';
+import { formatCurrency } from '../utils/format';
 
-const defaultFilters = () => {
-  const now = new Date();
-  const m = String(now.getMonth()+1).padStart(2,'0');
-  return { month: `${now.getFullYear()}-${m}` };
-};
-
-const INFINITE_LIMIT = 20;
+const paramsFor = filters => new URLSearchParams(Object.entries(filters).filter(([,v]) => v));
 
 export default function DashboardPage() {
-  const [dashData, setDashData]     = useState(null);
-  const liquidity = useLiquidity(dashData);
-  const serverAccountTotals = liquidity.data?.accountTotals;
-  const [fallbackAccountTotals, setFallbackAccountTotals] = useState(null);
-  const needsAccountTotals = !serverAccountTotals && (Boolean(liquidity.data) || liquidity.error);
-  const accountTotals = serverAccountTotals ?? fallbackAccountTotals;
-  const [transactions, setTxs]      = useState([]);
-  const [page, setPage]             = useState(1);
-  const [hasMore, setHasMore]       = useState(true);
+  const [revision, setRevision] = useState(0);
+  const refresh = () => setRevision(value => value + 1);
+  const liquidity = useLiquidity(revision);
+  const [currency, setCurrency] = useState('ARS');
+  const [accounts, setAccounts] = useState(null);
+  const [filters, setFilters] = useState(() => ({ month: currentMonth() }));
+  const [sort, setSort] = useState({ sortBy: 'date', sortOrder: 'desc' });
+  const [result, setResult] = useState(null);
+  const [page, setPage] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [filters, setFilters]       = useState(defaultFilters());
-  const [sortBy, setSortBy]         = useState('date');
-  const [sortOrder, setSortOrder]   = useState('desc');
-  const [loading, setLoading]       = useState(true);
-  const [txModal, setTxModal]       = useState({ open:false, tx:null });
-  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [txModal, setTxModal] = useState({ open:false, tx:null });
+  const [deleting, setDeleting] = useState(null);
+  const [saving, setSaving] = useState(false);
   const [exportPanel, setExportPanel] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const requestScope = useRequestScope();
-  const requestRef = useRef(null);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const scope = useRequestScope();
+  const requestRef = useRef(null);
   const loaderRef = useRef(null);
 
   useEffect(() => {
-    if (!needsAccountTotals) return;
     const controller = new AbortController();
-    const config = { signal: controller.signal };
-    Promise.all([api.get('/accounts', config), api.get('/shared-accounts', config)])
-      .then(([{ data: own }, { data: shared }]) => {
-        if (controller.signal.aborted) return;
-        setFallbackAccountTotals(sumAccountBalances([...own, ...shared]));
-      }).catch(() => {
-        if (!controller.signal.aborted) setFallbackAccountTotals(null);
-      });
+    api.get('/accounts', { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setAccounts(data); })
+      .catch(() => { if (!controller.signal.aborted) setAccounts(false); });
     return () => controller.abort();
-  }, [dashData, needsAccountTotals]);
+  }, [revision]);
 
-  const buildParams = useCallback(() => {
-    const params = new URLSearchParams();
-    Object.entries(filters).forEach(([k,v]) => { if(v) params.set(k,v); });
-    if(!filters.month&&!filters.year&&!filters.dateFrom&&!filters.dateTo)params.set('month',defaultFilters().month);
-    return params;
-  }, [filters]);
+  const invalid = !filters.month && !filters.year && !filters.dateFrom && !filters.dateTo
+    ? 'Elegí al menos una fecha para consultar el rango.'
+    : filters.dateFrom && filters.dateTo && filters.dateFrom > filters.dateTo
+      ? 'La fecha inicial debe ser anterior o igual a la final.'
+      : filters.amountMin && filters.amountMax && Number(filters.amountMin) > Number(filters.amountMax)
+        ? 'El mínimo no puede superar al máximo.' : '';
 
-  const fetchDashboard = useCallback(async(request = requestRef.current) => {
-    try {
-      const { data } = await api.get(`/dashboard?${buildParams()}`, { signal: request?.signal });
-      request?.check();
-      setDashData(data);
-    } catch(err){ if ((!request || request.current()) && !isCanceled(err)) setError(err.response?.data?.error || err.message || 'Error al cargar'); }
-  }, [buildParams]);
-
-  const fetchTxPage = useCallback(async(pg, reset = false, request = requestRef.current) => {
-    try {
-      const params = buildParams();
-      params.set('page', pg);
-      params.set('limit', INFINITE_LIMIT);
-      params.set('sortBy', sortBy);
-      params.set('sortOrder', sortOrder);
-      const { data } = await api.get(`/transactions?${params}`, { signal: request?.signal });
-      request?.check();
-      const incoming = data.data || [];
-      setTxs(prev => reset ? incoming : [...prev, ...incoming]);
-      setHasMore(pg < data.pagination.pages);
-      setPage(pg);
-    } catch(err){ if ((!request || request.current()) && !isCanceled(err)) setError(err.response?.data?.error || err.message || 'Error al cargar'); }
-  }, [buildParams, sortBy, sortOrder]);
-
-  // Reset al cambiar filtros o sort
   useEffect(() => {
-    const request = requestScope.start();
+    const request = scope.start();
     requestRef.current = request;
     setError('');
     setGenerating(false);
-    setLoading(true);
     setLoadingMore(false);
-    setPage(1); setDashData(null); setTxs([]);
-    setHasMore(false);
-    Promise.all([fetchDashboard(request), fetchTxPage(1, true, request)]).finally(() => { if (request.current()) setLoading(false); });
-    return () => requestScope.cancel();
-  }, [filters, sortBy, sortOrder]);
-
-  // IntersectionObserver para scroll infinito
-  useEffect(() => {
-    if (!loaderRef.current) return;
-    const observer = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting && hasMore && !loadingMore && !loading) {
-        setLoadingMore(true);
-        const request = requestRef.current;
-        fetchTxPage(page + 1, false, request).finally(() => { if (request?.current()) setLoadingMore(false); });
+    setPage(null);
+    if (invalid) return;
+    const config = { signal: request.signal };
+    const params = paramsFor(filters);
+    const timer = setTimeout(async () => {
+      try {
+        const [report, movements] = await Promise.all([
+          api.get('/dashboard?' + params, config),
+          api.get('/transactions?' + new URLSearchParams({ ...Object.fromEntries(params), ...sort, limit: 20, page: 1 }), config),
+        ]);
+        request.check();
+        setResult({ filters, revision, report: report.data });
+        setPage(movements.data);
+      } catch (err) {
+        if (request.current() && !isCanceled(err)) setError(err.response?.data?.error || 'No se pudo cargar el resumen.');
       }
-    }, { threshold: 0.1 });
+    }, filters.comment || filters.amountMin || filters.amountMax ? 250 : 0);
+    return () => { clearTimeout(timer); scope.cancel(); };
+  }, [filters, revision, sort, invalid, scope]);
+
+  const dashData = result?.filters === filters && result.revision === revision && !invalid ? result.report : null;
+  const hasMore = page && page.pagination.page < page.pagination.pages;
+
+  useEffect(() => {
+    if (!loaderRef.current || !hasMore || loadingMore || error) return;
+    const request = requestRef.current;
+    const observer = new IntersectionObserver(async ([entry]) => {
+      if (!entry.isIntersecting || !request.current()) return;
+      observer.disconnect();
+      setLoadingMore(true);
+      try {
+        const params = new URLSearchParams({ ...Object.fromEntries(paramsFor(filters)), ...sort, page: page.pagination.page + 1, limit: 20 });
+        const { data } = await api.get('/transactions?' + params, { signal: request.signal });
+        request.check();
+        setPage({ ...data, data: [...page.data, ...data.data] });
+      } catch (err) {
+        if (request.current() && !isCanceled(err)) setError('No se pudieron cargar más movimientos.');
+      } finally { if (request.current()) setLoadingMore(false); }
+    });
     observer.observe(loaderRef.current);
     return () => observer.disconnect();
-  }, [hasMore, loadingMore, loading, page, fetchTxPage]);
+  }, [filters, sort, page, hasMore, loadingMore, error]);
 
-  const handleGeneratePDF = async() => {
+  const generate = async kind => {
     const request = requestRef.current;
-    if (!request?.current() || loading) return;
-    setGenerating('pdf');
+    if (!request?.current() || !dashData || generating) return;
+    setGenerating(kind);
+    setActionError('');
     try {
-      const snapshot=await reportSnapshot(filters,dashData.kpis,request.signal);
-              request.check();
-              generatePDF(snapshot);
-    } catch(err){ if (!isCanceled(err)) setError(err.response?.data?.error || err.message || 'Error al cargar'); }
-    finally { if (request.current()) setGenerating(false); }
+      const params = new URLSearchParams({ ...Object.fromEntries(paramsFor(filters)), ...sort, export: 'true' });
+      const exporter = kind === 'pdf' ? (await import('../utils/pdfExport')).generatePDF : generateExcel;
+      request.check();
+      const { data } = await api.get('/dashboard?' + params, { signal: request.signal });
+      request.check();
+      await exporter({ ...data, filters });
+      setExportPanel(false);
+    } catch (err) {
+      if (request.current() && !isCanceled(err)) setActionError('No se pudo exportar el período. Volvé a intentarlo.');
+    } finally { if (request.current()) setGenerating(false); }
   };
 
-  const handleGenerateExcel = async(legacy=false) => {
-    const request = requestRef.current;
-    if (!request?.current() || loading) return;
-    setGenerating('excel');
+  const deleteMovement = async () => {
+    setSaving(true);
     try {
-      const snapshot=await reportSnapshot(filters,dashData.kpis,request.signal);
-              request.check();
-              generateExcel({...snapshot,legacy});
-    } catch(err){ if (!isCanceled(err)) setError(err.response?.data?.error || err.message || 'Error al cargar'); }
-    finally { if (request.current()) setGenerating(false); }
+      await api.delete('/transactions/' + deleting.id);
+      setDeleting(null);
+      refresh();
+    } catch (err) { setActionError(err.response?.data?.error || 'No se pudo eliminar el movimiento.'); }
+    finally { setSaving(false); }
   };
 
-  if (loading && !dashData) return <LoadingIndicator variant="page" label="Cargando resumen…" />;
-  const kpis = dashData?.kpis;
   const charts = dashData?.charts;
-
-  return (
-    <div className="overview-page overview-dashboard p-4 sm:p-6 lg:p-8 space-y-6">
-      {error && <div role="alert" className="text-red-500">{error}</div>}
-      <div className="dashboard-heading">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-display font-bold text-[var(--text)]">Resumen</h1>
-          <p className="text-[var(--muted)] text-sm mt-0.5">Tus cuentas, ingresos y gastos en un solo lugar.</p>
-        </div>
-        <div className="flex gap-2 flex-wrap">
-          <button onClick={handleGeneratePDF} disabled={!!generating || loading} className="btn-secondary text-sm py-2 px-3">
-            <Icon name="download" size={16} />{generating==='pdf'?'Generando...':'PDF'}
-          </button>
-          <button onClick={()=>handleGenerateExcel()} disabled={!!generating || loading} className="btn-secondary text-sm py-2 px-3">
-            <Icon name="download" size={16} />{generating==='excel'?'Generando...':'CSV'}
-          </button>
-          <button disabled={loading||!!generating} className="btn-secondary text-sm" onClick={()=>handleGenerateExcel(true)}>CSV histórico</button>
-          <button onClick={()=>setExportPanel(true)} className="btn-secondary text-sm py-2 px-3 border-accent/40 text-accent-light hover:bg-accent/10"><Icon name="download" size={16} />Exportar datos</button>
-          <button onClick={()=>setTxModal({open:true,tx:null})} className="btn-primary text-sm py-2 px-4"><Icon name="plus" size={16} />Nuevo movimiento</button>
-        </div>
+  const secondary = currency === 'ARS' ? 'USD' : '';
+  const changeCurrency = code => {
+    setCurrency(code);
+    if (filters.currency) setFilters({ ...filters, currency: code });
+  };
+  return <div className="overview-page p-4 sm:p-6 lg:p-8">
+    <header className="summary-head">
+      <h1>Resumen</h1>
+      <div className="summary-actions">
+        <button disabled={!dashData} className="btn-secondary" onClick={() => { setActionError(''); setExportPanel('formats'); }}>
+          <Icon name="download" size={17} />Exportar
+        </button>
+        <button onClick={() => setTxModal({ open:true, tx:null })} className="btn-primary"><Icon name="plus" size={18} />Nuevo movimiento</button>
       </div>
-
-      <DashboardFilters filters={filters} onChange={setFilters} showAccountFilter={true} />
-      {loading && <LoadingIndicator variant="inline" label="Actualizando resumen…" />}
-
-      <div className="dashboard-brief">
-        <div className="overview-position">
-          <DashboardPosition liquidity={liquidity} refreshKey={dashData} />
-          {kpis && (
-            <section className="dashboard-stats" aria-label="Indicadores financieros">
-              <h2>Indicadores del período</h2>
-              <div className="dashboard-balance"><KpiCard label={accountTotals ? "Saldo de cuentas propias y compartidas" : "Flujo neto del período"} sub={formatCurrency(accountTotals?.usd ?? kpis.balanceUSD, 'USD')} value={formatCurrency(accountTotals?.ars ?? kpis.balance)} color="accent" icon="" /></div>
-              <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)} color="income" icon="trend" trend={kpis.incomeVariation} />
-              <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)} color="expense" icon="chart" trend={kpis.expenseVariation} />
-              <KpiCard label="Ahorro neto ARS" sub={formatCurrency(kpis.netSavingsUSD, 'USD')} value={formatCurrency(kpis.netSavings)} color="neutral" icon="target" />
-            </section>
-          )}
-        </div>
-        {kpis && <OverviewSpending categories={charts?.categoryExpense} />}
+    </header>
+    {accounts === false && <p role="alert">No se pudieron consultar tus cuentas. <button onClick={refresh} className="text-accent-light">Reintentar</button></p>}
+    {accounts && !accounts.length && <div className="first-account">
+      <div><h2>Agregá tu primera cuenta</h2><p>Registrá tu saldo inicial para empezar a seguir tus movimientos.</p></div>
+      <Link to="/accounts" className="btn-primary">Ir a cuentas<Icon name="arrow" size={16} /></Link>
+    </div>}
+    <DashboardPosition liquidity={liquidity} currency={currency} onChange={changeCurrency} />
+    <DashboardFilters filters={filters} onChange={next => {
+      if (next.currency) setCurrency(next.currency);
+      setFilters(next);
+    }} accounts={accounts || []} />
+    {(invalid || error) && <p className="text-expense" role="alert">{invalid || error} {!invalid && <button className="underline" onClick={refresh}>Reintentar</button>}</p>}
+    {!dashData && !invalid && !error && <div className="overview-loading" role="status" aria-label="Cargando resumen" />}
+    {dashData && <>
+      <PeriodSummary kpis={dashData.kpis} currency={filters.currency} preferred={currency} />
+      <OverviewCharts filters={filters} charts={charts} currency={filters.currency || currency} />
+      {!filters.currency && charts?.['pie' + secondary]?.length > 0 &&
+        <CategoryChartSelector data={charts['categoryExpense' + secondary]} dataPie={charts['pie' + secondary]} currency={secondary || 'ARS'} />}
+    </>}
+    <LiquidityPanel liquidity={liquidity} currency={currency} setCurrency={changeCurrency} />
+    {dashData &&
+      <section>
+        <h2 className="mb-3">Transacciones {page && <span className="text-sm text-[var(--muted)]">({page.pagination.total})</span>}</h2>
+        {page && <TransactionTable data={page.data} {...sort} onSort={(sortBy, sortOrder) => setSort({ sortBy, sortOrder })}
+          onEdit={tx => setTxModal({ open:true, tx })} onDelete={tx => { setActionError(''); setDeleting(tx); }} />}
+        <div ref={loaderRef} className="py-2 text-center text-sm" role="status">{loadingMore && 'Cargando más…'}</div>
+      </section>
+    }
+    <TransactionModal initialCurrency={currency || 'ARS'} open={txModal.open} transaction={txModal.tx} onClose={() => setTxModal({ open:false, tx:null })} onSaved={refresh} />
+    <Modal open={!!deleting} title="Eliminar movimiento" onClose={() => { if (!saving) setDeleting(null); }}>
+      {deleting && <p>¿Querés eliminar el movimiento de {formatCurrency(deleting.amount, deleting.currency)} en {deleting.category?.name}? Esta acción no se puede deshacer.</p>}
+      {actionError && <p className="text-expense" role="alert">{actionError}</p>}
+      <div className="summary-actions mt-5">
+        <button className="btn-secondary" disabled={saving} onClick={() => setDeleting(null)}>Cancelar</button>
+        <button className="btn-danger" disabled={saving} onClick={deleteMovement}>Eliminar</button>
       </div>
-
-      {kpis && <Indicators filters={filters} report={dashData}/>}
-      {kpis && <OverviewCharts filters={filters} charts={charts} kpis={kpis} />}
-
-      <LiquidityPanel liquidity={liquidity} />
-
-      {charts?.pieUSD?.length > 0 && (
-        <CategoryChartSelector
-          data={charts.categoryExpenseUSD}
-          dataPie={charts.pieUSD}
-          currency="USD"
-        />
-      )}
-
-      <div>
-        <TransactionLedger title="Transacciones" data={transactions}
-          onSort={(f,o) => { setSortBy(f); setSortOrder(o); }}
-          sortBy={sortBy} sortOrder={sortOrder}
-          onEdit={tx => setTxModal({open:true,tx})}
-          onDelete={setDeleteTarget}
-        />
-        {/* Sentinel scroll infinito */}
-        <div ref={loaderRef} className="py-4 text-center text-xs text-[var(--subtle)]">
-          {loadingMore && <LoadingIndicator variant="inline" label="Cargando más movimientos…" />}
-          {!hasMore && transactions.length > 0 && 'No hay más transacciones'}
-        </div>
+    </Modal>
+    <Modal open={exportPanel === 'formats'} title="Exportar período" onClose={() => { if (!generating) setExportPanel(false); }}>
+      <div className="grid gap-3">
+        {actionError && <p className="text-expense" role="alert">{actionError}</p>}
+        {['pdf','csv','text'].map((kind,i) => <button className="btn-secondary" disabled={!!generating} key={kind}
+          onClick={() => kind === 'text' ? setExportPanel('text') : generate(kind)}>
+          <Icon name="file" size={17} />{generating === kind ? 'Generando…' : ['Informe PDF','Movimientos CSV','Texto para copiar o descargar'][i]}
+        </button>)}
       </div>
-
-      {deleteTarget && <ConfirmDialog title="Eliminar movimiento" onClose={() => setDeleteTarget(null)} onConfirm={async () => {
-        await api.delete(`/transactions/${deleteTarget.id}`);
-        fetchDashboard();
-        setTxs([]);
-        fetchTxPage(1, true);
-      }}>¿Querés eliminar este movimiento?</ConfirmDialog>}
-      <TransactionModal ledgerLayout open={txModal.open} transaction={txModal.tx}
-        onClose={()=>setTxModal({open:false,tx:null})} onSaved={()=>{ fetchDashboard(); setTxs([]); fetchTxPage(1, true); }} />
-      <FinanceExportPanel
-        open={exportPanel}
-        onClose={()=>setExportPanel(false)}
-        dashData={dashData}
-        filters={filters}
-      />
-    </div>
-  );
+    </Modal>
+    <FinanceExportPanel open={exportPanel === 'text'} onClose={() => setExportPanel(false)} dashData={dashData} filters={filters} />
+  </div>;
 }

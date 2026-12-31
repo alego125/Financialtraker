@@ -45,7 +45,7 @@ test('PostgreSQL: two simultaneous expenses cannot both spend the same funds', a
     const a = await account(100);
     const results = await Promise.all([call(transactions.create, expense(a.id, 80)), call(transactions.create, expense(a.id, 80))]);
     assert.equal(results.filter(r => r.statusCode === 201).length, 1);
-    assert.equal(results.filter(r => r.statusCode === 400).length, 1, JSON.stringify(results.map(r => [r.statusCode,r.body.code,r.body.error])));
+    assert.equal(results.filter(r => r.statusCode === 400).length, 1);
     assert.equal((await balances(a.id)).currentBalance, 20);
   }
 });
@@ -288,261 +288,102 @@ test('PostgreSQL: analysis SQL series accepts shared report filters and keeps cu
   assert.equal(result.recentActivity.length,2);
 });
 
-test('PostgreSQL: payments credit the card and appear in its account movements', async () => {
-  const source = await account(300);
-  const card = await prisma.account.create({
-    data: { userId: user.id, name: randomUUID(), accountType: 'CREDIT', initialBalance: -200 },
+test('PostgreSQL: movement totals cover all filtered pages and separate refunds and currencies', async () => {
+  const a = await account(100);
+  const income = await prisma.category.create({ data: { userId: user.id, name: randomUUID(), type: 'INCOME' } });
+  const rows = [
+    ['ARS', 'INCOME', '3.10'], ['ARS', 'EXPENSE', '1.05'], ['ARS', 'INCOME', '0.10', true],
+    ['USD', 'INCOME', '12.90'], ['USD', 'EXPENSE', '2.91'],
+  ];
+  await prisma.transaction.createMany({ data: rows.map(([currency, type, amount, isReimbursement = false]) => ({
+    userId: user.id, categoryId: type === 'INCOME' ? income.id : category.id, accountId: a.id,
+    amount, type, currency, isReimbursement, date: new Date('2026-04-15'),
+  })) });
+  const query = { summary: 'true', limit: '1', month: '2026-04', accountId: a.id };
+  const res = response();
+  await transactions.list({ userId: user.id, query }, res, next);
+  assert.equal(res.body.data.length, 1);
+  assert.equal(res.body.pagination.pages, 5);
+  assert.deepEqual(res.body.summary, {
+    ARS: { income: 3.1, expense: 1.05, reimbursement: .1, balance: 2.15 },
+    USD: { income: 12.9, expense: 2.91, reimbursement: 0, balance: 9.99 },
   });
-  const payment = await call(transfers.create, transfer(source, card, 80));
-  assert.equal(payment.statusCode, 201);
-  assert.equal((await balances(source.id)).currentBalance, 220);
-  assert.equal((await balances(card.id)).currentBalance, -120);
-
-  const details = response();
-  await transactions.list({
-    userId: user.id, query: { accountId: card.id, includeTransfers: 'true' },
-  }, details, next);
-  assert.equal(details.body.data.length, 1);
-  assert.equal(details.body.data[0].type, 'INCOME');
-  assert.equal(details.body.data[0].transferId, payment.body.id);
-  const report = response();
-  await transactions.list({ userId: user.id, query: { accountId: card.id } }, report, next);
-  assert.equal(report.body.data.length, 0);
-
-  const rejected = await call(transfers.payCreditCard, {
-    sourceAccountId: source.id, creditAccountId: card.id, amount: 500, currency: 'ARS',
-  });
-  assert.equal(rejected.statusCode, 400);
-  assert.equal((await balances(source.id)).currentBalance, 220);
-  assert.equal((await balances(card.id)).currentBalance, -120);
+  await transactions.list({ userId: user.id, query: { ...query, currency: 'USD' } }, res, next);
+  assert.equal(res.body.summary.ARS.balance, 0);
+  await transactions.list({ userId: user.id, query: { ...query, page: '2' } }, res, next);
+  assert.equal(res.body.summary, undefined);
 });
 
-test('PostgreSQL: dedicated card payments credit a shared card in the selected currency', async () => {
-  const partner = await prisma.user.create({
-    data: { email: `${randomUUID()}@test.invalid`, name: 'Payment partner', passwordHash: 'not-a-real-login' },
-  });
+const { localDay, shift } = require('../src/utils/liquidity');
+const { getLiquidity } = require('../src/controllers/liquidity.controller');
+const day = offset => shift(localDay(), offset).toISOString().slice(0, 10);
+const snapshot = async () => (await call(getLiquidity, {})).body;
+
+test('PostgreSQL: a credit purchase and tomorrow’s card payment leave today’s bank cash intact', async () => {
+  const bank = await account(1000);
+  const card = await prisma.account.create({ data: { userId: user.id, name: randomUUID(), accountType: 'CREDIT' } });
+  const before = await snapshot();
+  const body = { ...expense(bank.id, 200), paymentType: 'CREDITO', date: day(0) };
+  assert.equal((await call(transactions.create, body)).statusCode, 400);
+  const purchase = await call(transactions.create, { ...body, accountId: card.id });
+  assert.equal(purchase.statusCode, 201);
+  assert.equal((await call(transactions.update, { accountId: bank.id }, purchase.body.id)).statusCode, 400);
+  assert.equal((await call(transactions.update, { paymentType: 'DEBITO' }, purchase.body.id)).statusCode, 400);
+  const paid = await call(transfers.payCreditCard, { sourceAccountId: bank.id, creditAccountId: card.id, amount: 200, date: day(1) });
+  assert.equal(paid.statusCode, 201);
+  const after = await snapshot();
+  assert.equal(after.breakdown.ARS.cash, before.breakdown.ARS.cash);
+  assert.equal(after.breakdown.ARS.registeredCardDebt, before.breakdown.ARS.registeredCardDebt + 200);
+  assert.equal(after.series.ARS[15].projected, before.series.ARS[15].projected - 200);
+  const listed = (await call(accounts.list, {})).body;
+  assert.equal(listed.find(a => a.id === bank.id).currentBalance, 1000);
+  assert.equal(listed.find(a => a.id === card.id).currentBalance, -200);
+});
+
+test('PostgreSQL: idle investment cash, current holdings and future purchases reconcile', async () => {
+  const previous = (await snapshot()).breakdown.ARS.portfolio;
+  const a = await prisma.account.create({ data: { userId: user.id, name: randomUUID(), accountType: 'INVESTMENT', initialBalance: 100000 } });
+  const idle = (await snapshot()).breakdown.ARS.portfolio;
+  assert.equal(idle.investmentCash, previous.investmentCash + 100000);
+  const asset = await call(investments.createAsset, { name: randomUUID(), currency: 'ARS', referencePrice: '35000' });
+  for (const offset of [0, 1]) {
+    const op = await call(investments.createOperation, { assetId: asset.body.id, accountId: a.id, type: 'BUY', quantity: '1', unitPrice: '30000', date: day(offset) });
+    assert.equal(op.statusCode, 201);
+  }
+  const detail = response();
+  await getLiquidity({ userId: user.id, query: { portfolio: 'true' } }, detail, next);
+  const current = detail.body.breakdown.ARS.portfolio;
+  assert.equal(detail.body.board.find(row => row.assetId === asset.body.id).quantity, 1);
+  assert.ok(detail.body.operations.every(op => op.date.toISOString().slice(0, 10) <= day(0)));
+  assert.equal(current.investmentCash, previous.investmentCash + 70000);
+  assert.equal(current.value, previous.value + 35000);
+});
+
+test('PostgreSQL: shared card debt respects the same cutoff in USD', async () => {
+  const other = await prisma.user.create({ data: { email: randomUUID() + '@test.invalid', name: 'Partner', passwordHash: 'not-a-login' } });
   try {
-    const card = await prisma.sharedAccount.create({
-      data: { name: randomUUID(), accountType: 'CREDIT', userAId: partner.id, userBId: user.id,
-        initialBalance: -120, initialBalanceUSD: -100 },
-    });
-    const source = await prisma.account.create({
-      data: { userId: user.id, name: randomUUID(), initialBalance: 300, initialBalanceUSD: 80 },
-    });
-    const payment = await call(transfers.payCreditCard, {
-      sourceAccountId: source.id, creditSharedAccountId: card.id, amount: 60, currency: 'USD',
-    });
-    assert.equal(payment.statusCode, 201);
-    assert.equal((await balances(source.id)).currentBalanceUSD, 20);
-    assert.deepEqual(calcBalances(await prisma.sharedAccount.findUnique({
-      where: { id: card.id }, include: { transactions: true, exchangesFrom: true },
-    })), { currentBalance: -120, currentBalanceUSD: -40 });
-    const movements = await prisma.transaction.findMany({ where: { transferId: payment.body.id } });
-    assert.equal(movements.length, 2);
-    assert.equal(movements.find(movement => movement.type === 'INCOME').sharedAccountId, card.id);
+    const card = await prisma.sharedAccount.create({ data: { name: randomUUID(), userAId: user.id, userBId: other.id, accountType: 'CREDIT' } });
+    const before = (await snapshot()).breakdown.USD;
+    for (const offset of [0, 1]) {
+      const purchase = await call(transactions.create, { ...expense(null, 15), sharedAccountId: card.id,
+        date: day(offset), currency: 'USD', paymentType: 'CREDITO' });
+      assert.equal(purchase.statusCode, 201);
+    }
+    const after = (await snapshot()).breakdown.USD;
+    assert.equal(after.registeredCardDebt, before.registeredCardDebt + 15);
+    assert.equal(after.cash, before.cash);
   } finally {
-    await prisma.user.delete({ where: { id: partner.id } });
+    await prisma.user.delete({ where: { id: other.id } });
   }
 });
 
-test('couple catalog preserves IDs, filters both ledgers and stops syncing on unlink', async () => {
-  const categories = require('../src/controllers/categories.controller');
-  const { getSharedDashboard } = require('../src/controllers/dashboard.controller');
-  const { getAnalysis } = require('../src/controllers/analysis.controller');
-  const people = [];
-  async function run(userId, action, body = {}, id, query = {}) {
-    const res = response();
-    await action({ userId, params: { id, partnerId: id }, query, body }, res, next);
-    return res;
-  }
-  try {
-    for (const name of ['Ana', 'Juan', 'Leo']) {
-      const person = await prisma.user.create({ data: { name, email: randomUUID() + '@test.invalid', passwordHash: 'test' } });
-      people.push(person.id);
-    }
-    const [a, b, c] = people;
-    const link = await prisma.partnership.create({ data: { senderId: a, receiverId: b, status: 'ACCEPTED' } });
-    await prisma.partnership.create({ data: { senderId: b, receiverId: c, status: 'PENDING' } });
-    const add = (userId, name, type = 'EXPENSE') => prisma.category.create({ data: { userId, name, type } });
-    const foodA = await add(a, 'Comida');
-    const foodB = await add(b, 'comida');
-    await add(a, 'Extra', 'INCOME');
-    await add(b, 'Extra');
-    const rent = await add(b, 'Alquiler');
-    await add(c, 'Privada');
-    await prisma.financialPlan.create({ data: { userId: b, budgets: [{ categoryId: rent.id, month: '2026-01', limit: '100' }] } });
-    for (const cat of [foodA, foodB, rent]) {
-      await prisma.transaction.create({ data: { userId: cat.userId, categoryId: cat.id, date: new Date('2026-01-10'), amount: 10, type: 'EXPENSE', currency: 'USD' } });
-    }
-    const list = async id => (await run(id, categories.list)).body;
-    const [left, right] = await Promise.all([list(a), list(b)]);
-    const labels = rows => rows.map(({ name, type, color }) => ({ name, type, color }));
-    assert.deepEqual(labels(left), labels(right));
-    assert.equal(left.length, 4);
-    assert.equal(left.find(x => x.id === foodA.id)._count.transactions, 2);
-    assert.ok(right.some(x => x.id === foodB.id));
-    assert.equal((await list(c)).length, 1);
-    assert.equal((await run(a, categories.remove, {}, foodA.id)).statusCode, 409);
-    const rentA = left.find(x => x.name === 'Alquiler');
-    assert.equal(rentA.hasBudget, true);
-    assert.equal(rentA._count.transactions, 1);
-    for (const [uid, id] of [[a, rentA.id], [b, rent.id]]) {
-      const blocked = await run(uid, categories.remove, {}, id);
-      assert.equal(blocked.statusCode, 409);
-      assert.match(blocked.body.error, /movimientos/);
-    }
-    const { calculatorCategories, calculatorTransactions } = await import('../../frontend/src/utils/calculatorCategories.js');
-    const { getPartnerData } = require('../src/controllers/partnership.controller');
-    const api = { get: async url => {
-      const [path, search] = url.split('?');
-      const action = path === '/transactions' ? transactions.list : getPartnerData;
-      return { data: (await run(a, action, {}, b, Object.fromEntries(new URLSearchParams(search)))).body };
-    } };
-    const options = calculatorCategories('both', left, right);
-    assert.equal(options.length, 4);
-    const params = { dateFrom: '2026-01-01', dateTo: '2026-01-31', type: 'EXPENSE' };
-    const calculate = async ids => [
-      ...await calculatorTransactions(api, params, undefined, options, ids),
-      ...await calculatorTransactions(api, params, undefined, options, ids, b),
-    ];
-    const food = await calculate([foodA.id]);
-    assert.deepEqual(food.map(tx => tx.categoryId), [foodA.id, foodB.id]);
-    assert.deepEqual((await calculate([rentA.id])).map(tx => tx.categoryId), [rent.id]);
-    assert.equal((await calculate([foodA.id, rentA.id])).length, 3);
-    assert.equal((await calculate([])).length, 3);
-    assert.equal((await calculate([left.find(c => c.type === 'INCOME').id])).length, 0);
-    const query = { categoryId: foodA.id, month: '2026-01', currency: 'USD', source: 'both', partnerId: b };
-    const dashboard = await run(a, getSharedDashboard, {}, b, query);
-    assert.equal(dashboard.body.recentTransactions.length, 2);
-    const analysis = await run(a, getAnalysis, {}, b, query);
-    assert.deepEqual(analysis.body.combined.categoryBreakdownUSD.map(x => [x.amount, x.percentage]), [[20, 100]]);
-    const created = await run(a, categories.create, { name: 'Nuevo', type: 'EXPENSE' });
-    assert.equal(created.statusCode, 201);
-    const copy = (await list(b)).find(x => x.name === 'Nuevo');
-    assert.equal((await run(b, categories.update, { name: 'Viajes', color: '#112233' }, copy.id)).statusCode, 200);
-    assert.equal((await list(a)).find(x => x.id === created.body.id).name, 'Viajes');
-    assert.equal((await run(a, categories.remove, {}, created.body.id)).statusCode, 200);
-    assert.equal((await list(b)).length, 4);
-    await prisma.transaction.deleteMany({ where: { categoryId: rent.id } });
-    for (const [uid, id] of [[a, rentA.id], [b, rent.id]]) {
-      const blocked = await run(uid, categories.remove, {}, id);
-      assert.equal(blocked.statusCode, 409);
-      assert.match(blocked.body.error, /presupuesto/);
-    }
-    assert.equal(await prisma.category.count({ where: { id: { in: [rentA.id, rent.id] } } }), 2);
-    await prisma.transaction.deleteMany({ where: { categoryId: foodB.id } });
-    assert.equal((await run(b, categories.remove, {}, foodB.id)).statusCode, 409);
-    const third = await prisma.partnership.create({ data: { senderId: a, receiverId: c, status: 'ACCEPTED' } });
-    assert.equal((await list(c)).length, 1);
-    assert.ok((await list(b)).every(x => !x.shared));
-    await prisma.partnership.delete({ where: { id: third.id } });
-    await prisma.partnership.delete({ where: { id: link.id } });
-    await run(a, categories.create, { name: 'Solo mía', type: 'EXPENSE' });
-    assert.equal((await list(b)).length, 4);
-  } finally {
-    await prisma.user.deleteMany({ where: { id: { in: people } } });
-  }
-});
-const {snapshot}=require('../src/utils/snapshot');
-const {health}=require('../src/utils/health');
-test('PostgreSQL: duplicate review rolls back, linked refunds cannot overrun or cross owners',async()=>{
- const a=await account(200),categoryIn=await prisma.category.create({data:{userId:user.id,name:randomUUID(),type:'INCOME'}});
- const body={...expense(a.id,100),date:'2023-01-20'};
- const original=await call(transactions.create,body);
- assert.equal(original.statusCode,201);
- assert.equal((await call(transactions.create,body)).body.code,'REVIEW');
- assert.equal((await balances(a.id)).currentBalance,100);
- const refund={...body,amount:60,categoryId:categoryIn.id,type:'INCOME',isReimbursement:true,originalId:original.body.id,date:'2023-02-01',confirm:true};
- const results=await Promise.all([call(transactions.create,refund),call(transactions.create,refund)]);
- assert.deepEqual(results.map(r=>r.statusCode).sort(),[201,400]);
- assert.equal((await call(transactions.create,{...refund,amount:40})).statusCode,201);
- assert.equal((await call(transactions.update,{amount:99},original.body.id)).statusCode,400);
- assert.equal((await call(transactions.remove,{},original.body.id)).statusCode,409);
- const snap=(month,basis)=>snapshot(prisma,user.id,{month,basis,accountId:a.id});
- assert.equal((await snap('2023-01')).kpis.balance,-100);
- assert.equal((await snap('2023-02')).kpis.balance,100);
- assert.equal((await snap('2023-01','economic')).kpis.balance,0);
- assert.equal((await snap('2023-02','economic')).transactions.length,0);
- const stranger=await prisma.user.create({data:{name:'Other',email:randomUUID()+'@test.invalid',passwordHash:'unused'}});
- try{
-   await assert.rejects(snapshot(prisma,stranger.id,{partnerId:user.id}),{status:403});
-   await assert.rejects(require('../src/utils/quality').metadata(prisma,stranger.id,{...refund,amount:1}),{status:400});
- }finally{await prisma.user.delete({where:{id:stranger.id}})}
- for(const r of await prisma.transaction.findMany({where:{originalId:original.body.id}}))assert.equal((await call(transactions.remove,{},r.id)).statusCode,200);
-});
-test('PostgreSQL: card installment is consumption once and payment only affects cash and debt',async()=>{
- const a=await account(150);
- const card=await prisma.account.create({data:{userId:user.id,name:randomUUID(),accountType:'CREDIT'}});
- const body={...expense(card.id,90),date:'2021-01-10',paymentType:'CREDITO',meta:{plan:{due:'2021-02-28',n:3}}};
- assert.equal((await call(transactions.create,body)).statusCode,201);
- assert.equal((await call(transfers.payCreditCard,{creditAccountId:card.id,sourceAccountId:a.id,amount:30,date:'2021-01-25',currency:'ARS'})).statusCode,201);
- assert.equal((await balances(a.id)).currentBalance,120);assert.equal((await balances(card.id)).currentBalance,-60);
- const q={month:'2021-01'};
- assert.equal((await snapshot(prisma,user.id,q)).kpis.totalExpense,90);
- assert.equal((await health(prisma,user.id,q)).position.ARS.effective,-30);
-});
-test('PostgreSQL: signed FX buy and sale leave operating income and expense unchanged',async()=>{
- const a=await account(300);
- for(const usdAmount of [2,-1]) assert.equal((await call(accounts.exchange,{date:'2021-04-30',usdAmount,rate:100},a.id)).statusCode,201);
- assert.deepEqual(await balances(a.id),{currentBalance:200,currentBalanceUSD:1});
- assert.equal((await call(accounts.exchange,{date:'2021-04-30',usdAmount:-2,rate:100},a.id)).statusCode,400);
- assert.equal((await snapshot(prisma,user.id,{accountId:a.id})).kpis.count,0);
-});
-test('PostgreSQL: single export snapshot and analysis agree past 500 movements',async()=>{
- const a=await account(60);
- await prisma.transaction.createMany({data:Array.from({length:511},()=>({...expense(a.id,0.01),userId:user.id,date:new Date('2022-03-25')}))});
- const q={accountIds:a.id,month:'2022-03'};
- const report=await prisma.$transaction(tx=>snapshot(tx,user.id,q),{isolationLevel:'RepeatableRead'});
- const analysis=await require('../src/controllers/analysis.controller').computeUserAnalysis(user.id,q,'mine');
- const d=response();await require('../src/controllers/dashboard.controller').getDashboard({userId:user.id,query:q},d,next);
- assert.equal(report.transactions.length,511);assert.equal(report.kpis.balance,-5.11);
- assert.equal(d.body.kpis.version,report.kpis.version);
- assert.equal(analysis.kpis.net,report.kpis.balance);
- assert.equal(analysis.kpis.balance,analysis.kpis.accountBalance);
- assert.notEqual(analysis.kpis.balance,analysis.kpis.net);
- assert.equal((await snapshot(prisma,user.id,{...q,group:1})).byCategory[0].ARS,5.11);
-});
-test('PostgreSQL: fund fees reduce linked realized gain once',async()=>{
- const f=await buy('1','100');
- await call(investments.updateOperation,{fee:'1.20',instrument:'FCI'},f.buy.id);
- const r=await call(investments.createOperation,{...sale(f,'1','110'),fee:'0.80',instrument:'FCI'});
- assert.equal(r.statusCode,201);
- assert.equal(r.body.realizedGain,8);
- const report=await snapshot(prisma,user.id,{month:'2026-10',accountId:f.account.id});
- assert.equal(report.kpis.totalIncome,8);
- assert.equal(report.kpis.count,1);
-});
-test('PostgreSQL: card refund requires same card, reduces debt and is not cash received',async()=>{
- const createCard=()=>prisma.account.create({data:{userId:user.id,name:randomUUID(),accountType:'CREDIT'}});
- const a=await createCard(),b=await createCard();
- const original=await call(transactions.create,{...expense(a.id,40),date:'2020-09-01',paymentType:'CREDITO'});
- const c=await prisma.category.create({data:{name:randomUUID(),type:'INCOME',userId:user.id}});
- const refund={type:'INCOME',originalId:original.body.id,amount:20,currency:'ARS',isReimbursement:true,date:'2020-09-02',categoryId:c.id};
- assert.equal((await call(transactions.create,{...refund,accountId:b.id})).statusCode,400);
- const result=await call(transactions.create,{...refund,accountId:a.id});
- assert.equal(result.statusCode,201);
- assert.equal((await balances(a.id)).currentBalance,-20);
- assert.equal((await health(prisma,user.id,{month:'2020-09'})).position.ARS.effective,0);
- await call(transactions.remove,{},result.body.id);
-});
-
-test('PostgreSQL: card income pays down debt or leaves credit without creating cash', async () => {
-  const card = await prisma.account.create({data:{userId:user.id,name:randomUUID(),accountType:'CREDIT'}});
-  const income = await prisma.category.create({data:{name:randomUUID(),type:'INCOME',userId:user.id}});
-  const purchase = await call(transactions.create,{...expense(card.id,40),date:'2021-06-01',paymentType:'CREDITO'});
-  assert.equal(purchase.statusCode,201);
-  const body = {accountId:card.id,type:'INCOME',categoryId:income.id,amount:25,date:'2021-06-02',currency:'ARS'};
-  assert.equal((await call(transactions.create,{...body,isReimbursement:true})).statusCode,400);
-  const credit = await call(transactions.create,body);
-  assert.equal(credit.statusCode,201);
-  assert.equal((await balances(card.id)).currentBalance,-15);
-  const query = {month:'2021-06',accountId:card.id};
-  const {kpis} = await snapshot(prisma,user.id,query);
-  assert.equal(kpis.totalIncome,25);
-  assert.equal(kpis.balance,-15);
-  assert.equal((await health(prisma,user.id,query)).position.ARS.effective,0);
-  assert.equal((await call(transactions.update,{amount:50},credit.body.id)).statusCode,200);
-  assert.equal((await balances(card.id)).currentBalance,10);
-  await call(transactions.remove,{},credit.body.id);
-  assert.equal((await balances(card.id)).currentBalance,-40);
+test('PostgreSQL: a positive card balance is an asset separate from cash and debt', async () => {
+  const before = (await snapshot()).breakdown;
+  await prisma.account.create({ data: { userId: user.id, name: randomUUID(), accountType: 'CREDIT',
+    initialBalance: '20.25', initialBalanceUSD: '-30.10' } });
+  const after = (await snapshot()).breakdown;
+  assert.equal(after.ARS.cash, before.ARS.cash);
+  assert.equal(after.ARS.registeredCardDebt, before.ARS.registeredCardDebt);
+  assert.equal(after.ARS.cardCredit, before.ARS.cardCredit + 20.25);
+  assert.equal(after.USD.registeredCardDebt, before.USD.registeredCardDebt + 30.1);
 });

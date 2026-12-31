@@ -7,7 +7,6 @@ const { validationError } = require('../middlewares/validate');
 function invalidLedgerInput(body = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Solicitud inválida' };
   const { date } = body;
-  if (body.isReimbursement !== undefined && typeof body.isReimbursement !== 'boolean') return { error: 'Indicador de reintegro inválido' };
   if (date !== undefined) {
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T.+)?$/.test(date) || !Number.isFinite(Date.parse(date))) {
       return { error: 'Fecha inválida' };

@@ -1,12 +1,10 @@
-const { financialMutation } = require('../utils/financialMutation');
-const { coupleFilters } = require('../utils/coupleCategories');
 const { getCurrentBalances } = require('../utils/accountBalances');
 const { buildTransactionWhere } = require('../utils/reportFilters');
 const { parsePagination } = require('../utils/query');
-const { computeKpis, combineKpis, combineMonthly } = require('../utils/financeReport');
+const { computeKpis, combineMonthly } = require('../utils/financeReport');
 const prisma = require('../utils/prisma');
 
-const toNum = d => parseFloat(d?.toString() || '0');
+const { financialMutation } = require('../utils/financialMutation');
 
 const verifyPartnership = async (userId, partnerId) =>
   prisma.partnership.findFirst({
@@ -70,7 +68,7 @@ const respondInvitation = async (req, res, next) => {
     if (partnership.receiverId !== req.userId) return res.status(403).json({ error: 'No tenés permiso' });
     if (partnership.status !== 'PENDING') return res.status(400).json({ error: 'Esta invitación ya fue respondida' });
     const updated = await prisma.partnership.update({
-      where: { id },
+      where: { id, receiverId: req.userId, status: 'PENDING' },
       data: { status: action === 'accept' ? 'ACCEPTED' : 'REJECTED' },
       include: { sender: { select:{id:true,name:true,email:true} }, receiver: { select:{id:true,name:true,email:true} } },
     });
@@ -85,7 +83,13 @@ const removePartnership = async (req, res, next) => {
     if (!partnership) return res.status(404).json({ error: 'Vínculo no encontrado' });
     if (partnership.senderId !== req.userId && partnership.receiverId !== req.userId)
       return res.status(403).json({ error: 'No tenés permiso' });
-    await prisma.partnership.delete({ where: { id } });
+    // A legacy reciprocal invitation must not keep an accepted link alive.
+    if (partnership.status === 'ACCEPTED') {
+      const { senderId, receiverId } = partnership;
+      await prisma.partnership.deleteMany({ where: { OR: [
+        { senderId, receiverId }, { senderId: receiverId, receiverId: senderId },
+      ] } });
+    } else await prisma.partnership.delete({ where: { id, status: partnership.status } });
     res.json({ message: 'Vínculo eliminado' });
   } catch (err) { next(err); }
 };
@@ -99,7 +103,7 @@ const getPartnerData = async (req, res, next) => {
 
     const {page, limit, skip, take} = parsePagination(req.query);
     const {sortBy = 'date', sortOrder = 'desc'} = req.query;
-    const where = buildTransactionWhere(partnerId, await coupleFilters(prisma, req.userId, partnerId, req.query), {excludeTransfers: req.query.includeTransfers!=='false'});
+    const where = buildTransactionWhere(partnerId, req.query, {excludeTransfers: req.query.includeTransfers !== 'true'});
 
     const validSort = ['date','amount','type','createdAt'];
     const orderField = validSort.includes(sortBy) ? sortBy : 'date';
@@ -155,7 +159,7 @@ const getPartnerSolo = async (req, res, next) => {
     const partner = await prisma.user.findUnique({ where:{id:partnerId}, select:{id:true,name:true,email:true} });
     if (!partner) return res.status(404).json({ error: 'Usuario no encontrado' });
 
-    const where = buildTransactionWhere(partnerId, await coupleFilters(prisma, req.userId, partnerId, req.query));
+    const where = buildTransactionWhere(partnerId, req.query);
 
     const transactions = await prisma.transaction.findMany({
       where,
@@ -163,7 +167,7 @@ const getPartnerSolo = async (req, res, next) => {
       orderBy: { date:'asc' },
     });
 
-    res.json({ partner, ...computeKpis(transactions,where.date) });
+    res.json({ partner, ...computeKpis(transactions, where.date) });
   } catch (err) { next(err); }
 };
 
@@ -175,11 +179,11 @@ const getPartnerDashboard = async (req, res, next) => {
     const ok = await verifyPartnership(req.userId, partnerId);
     if (!ok) return res.status(403).json({ error: 'No tenés un vínculo activo con este usuario' });
 
-    const query = await coupleFilters(prisma, req.userId, partnerId, req.query);
+    const buildWhere = (userId, query) => buildTransactionWhere(userId, query);
 
     const [myTx, partnerTx, me, partner, sharedAccounts] = await Promise.all([
-      prisma.transaction.findMany({ where: buildTransactionWhere(req.userId, query), include:{category:true,account:true,sharedAccount:true}, orderBy:{date:'asc'} }),
-      prisma.transaction.findMany({ where: buildTransactionWhere(partnerId, query), include:{category:true,account:true,sharedAccount:true}, orderBy:{date:'asc'} }),
+      prisma.transaction.findMany({ where: buildWhere(req.userId, req.query), include:{category:true,account:true,sharedAccount:true}, orderBy:{date:'asc'} }),
+      prisma.transaction.findMany({ where: buildWhere(partnerId, req.query), include:{category:true,account:true,sharedAccount:true}, orderBy:{date:'asc'} }),
       prisma.user.findUnique({ where:{id:req.userId}, select:{id:true,name:true,email:true} }),
       prisma.user.findUnique({ where:{id:partnerId}, select:{id:true,name:true,email:true} }),
       prisma.sharedAccount.findMany({
@@ -191,7 +195,8 @@ const getPartnerDashboard = async (req, res, next) => {
       }),
     ]);
 
-    const myCalc = computeKpis(myTx,buildTransactionWhere(req.userId,query).date), partCalc = computeKpis(partnerTx,buildTransactionWhere(partnerId,query).date);
+    const range = buildWhere(req.userId, req.query).date;
+    const myCalc = computeKpis(myTx, range), partCalc = computeKpis(partnerTx, range);
     const combinedMonthly = combineMonthly(myCalc.charts.monthly, partCalc.charts.monthly);
 
     const sharedBalances = await getCurrentBalances(prisma, sharedAccounts.map(account => account.id), true);
@@ -209,7 +214,7 @@ const getPartnerDashboard = async (req, res, next) => {
       me, partner,
       my: myCalc,
       partnerData: partCalc,
-      combined: computeKpis([...myTx,...partnerTx],buildTransactionWhere(req.userId,query).date).kpis,
+      combined: computeKpis([...myTx, ...partnerTx], range).kpis,
       combinedMonthly,
       sharedAccounts: enrichedShared,
     });

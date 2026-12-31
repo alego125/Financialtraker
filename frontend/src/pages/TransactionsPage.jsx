@@ -1,17 +1,11 @@
-import LoadingIndicator from '../components/ui/LoadingIndicator';
-import Quality from '../components/ui/Quality';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
-import { getCompleteResponse } from '../utils/pagination';
+import { formatCurrency } from '../utils/format';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import api from '../services/api';
-import Icon from '../components/ui/Icon';
-import Modal from '../components/ui/Modal';
-import TransactionLedger from '../components/ui/TransactionLedger';
+import TransactionTable from '../components/ui/TransactionTable';
 import TransactionModal from '../components/ui/TransactionModal';
 
-const fmtARS = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS'}).format(v||0);
-const fmtUSD = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'USD'}).format(v||0);
 const LIMIT = 20;
 
 export default function TransactionsPage() {
@@ -21,6 +15,8 @@ export default function TransactionsPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [sortBy, setSortBy]         = useState('date');
   const [sortOrder, setSortOrder]   = useState('desc');
+  const [revision, setRevision] = useState(0);
+  const [currency, setCurrency] = useState('');
   const [search, setSearch]         = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [paymentFilter, setPayFil]  = useState('');
@@ -29,9 +25,6 @@ export default function TransactionsPage() {
   const [dateFrom, setDateFrom]     = useState('');
   const [dateTo, setDateTo]         = useState('');
   const [modal, setModal]           = useState({ open:false, tx:null });
-  const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState('');
   const [loading, setLoading]       = useState(true);
   const [accounts, setAccounts]     = useState([]);
   const [sharedAccounts, setShared] = useState([]);
@@ -40,18 +33,30 @@ export default function TransactionsPage() {
   const requestScope = useRequestScope();
   const requestRef = useRef(null);
   const [error, setError] = useState('');
+  const [filterError, setFilterError] = useState(false);
+  const [filterRetry, setFilterRetry] = useState(0);
+  const invalidDates = dateFrom && dateTo && dateFrom > dateTo;
   const loaderRef = useRef(null);
 
   useEffect(() => {
-    api.get('/accounts').then(r => setAccounts(r.data)).catch(err => { if (!isCanceled(err)) setError('No se pudieron cargar los filtros'); });
-    api.get('/shared-accounts').then(r => setShared(r.data)).catch(err => { if (!isCanceled(err)) setError('No se pudieron cargar los filtros'); });
-    api.get('/categories').then(r => setCategories(r.data)).catch(err => { if (!isCanceled(err)) setError('No se pudieron cargar los filtros'); });
-  }, []);
+    const controller = new AbortController();
+    const config = { signal: controller.signal };
+    setFilterError(false);
+    Promise.all([api.get('/accounts', config), api.get('/shared-accounts', config), api.get('/categories', config)])
+      .then(([personal, shared, cats]) => {
+        if (controller.signal.aborted) return;
+        setAccounts(personal.data);
+        setShared(shared.data);
+        setCategories(cats.data);
+      }).catch(() => { if (!controller.signal.aborted) setFilterError(true); });
+    return () => controller.abort();
+  }, [filterRetry]);
 
-  const hasFilters = !!(search || typeFilter || paymentFilter || accountFilter || categoryFilter || dateFrom || dateTo);
+  const hasFilters = !!(currency || search || typeFilter || paymentFilter || accountFilter || categoryFilter || dateFrom || dateTo);
 
   const buildParams = useCallback((pg) => {
     const params = new URLSearchParams({ page: pg, limit: LIMIT, sortBy, sortOrder });
+    if (currency) params.set('currency', currency);
     if (search)         params.set('comment', search);
     if (typeFilter)     params.set('type', typeFilter);
     if (paymentFilter)  params.set('paymentType', paymentFilter);
@@ -64,11 +69,12 @@ export default function TransactionsPage() {
       else params.set('sharedAccountId', id);
     }
     return params;
-  }, [search, typeFilter, paymentFilter, categoryFilter, dateFrom, dateTo, accountFilter, sortBy, sortOrder]);
+  }, [currency, search, typeFilter, paymentFilter, categoryFilter, dateFrom, dateTo, accountFilter, sortBy, sortOrder]);
 
   const fetchTxPage = useCallback(async (pg, reset = false, request = requestRef.current) => {
     try {
       const params = buildParams(pg);
+      if (hasFilters && reset) params.set('summary', 'true');
       const { data } = await api.get(`/transactions?${params}`, { signal: request?.signal });
       request?.check();
       const incoming = data.data || [];
@@ -76,14 +82,7 @@ export default function TransactionsPage() {
       setHasMore(pg < data.pagination.pages);
       setPage(pg);
 
-      if (hasFilters && reset) {
-        params.set('scope','calculator');
-        const {data:{kpis:k}}=await api.get(`/dashboard/snapshot?${params}`,{signal:request?.signal});
-        request?.check();
-        setTotals({...k,count:k.count+k.countUSD});
-      } else if (reset) {
-        setTotals(null);
-      }
+      if (reset) setTotals(data.summary ? { ...data.summary, count: data.pagination.total } : null);
     } catch(err) { if ((!request || request.current()) && !isCanceled(err)) setError(err.response?.data?.error || err.message || 'Error al cargar'); }
   }, [buildParams, hasFilters]);
 
@@ -94,17 +93,26 @@ export default function TransactionsPage() {
     setError('');
     setLoading(true);
     setLoadingMore(false);
-    setPage(1);setTxs([]);setTotals(null);
+    setPage(1);
     setHasMore(false);
-    fetchTxPage(1, true, request).finally(() => { if (request.current()) setLoading(false); });
-    return () => requestScope.cancel();
-  }, [search, typeFilter, paymentFilter, accountFilter, categoryFilter, dateFrom, dateTo, sortBy, sortOrder]);
+    setTxs([]);
+    setTotals(null);
+    if (invalidDates) {
+      setLoading(false);
+      return () => requestScope.cancel();
+    }
+    const timer = setTimeout(() => {
+      fetchTxPage(1, true, request).finally(() => { if (request.current()) setLoading(false); });
+    }, search ? 250 : 0);
+    return () => { clearTimeout(timer); requestScope.cancel(); };
+  }, [revision, fetchTxPage, requestScope, search, invalidDates]);
 
   // IntersectionObserver scroll infinito
   useEffect(() => {
-    if (!loaderRef.current) return;
+    if (!loaderRef.current || error) return;
     const observer = new IntersectionObserver(entries => {
       if (entries[0].isIntersecting && hasMore && !loadingMore && !loading) {
+        observer.disconnect();
         setLoadingMore(true);
         const request = requestRef.current;
         fetchTxPage(page + 1, false, request).finally(() => { if (request?.current()) setLoadingMore(false); });
@@ -112,44 +120,28 @@ export default function TransactionsPage() {
     }, { threshold: 0.1 });
     observer.observe(loaderRef.current);
     return () => observer.disconnect();
-  }, [hasMore, loadingMore, loading, page, fetchTxPage]);
+  }, [hasMore, loadingMore, loading, page, fetchTxPage, error]);
 
   const clearAll = () => {
-    setSearch(''); setTypeFilter(''); setPayFil('');
+    setCurrency(''); setSearch(''); setTypeFilter(''); setPayFil('');
     setAccFil(''); setCatFil(''); setDateFrom(''); setDateTo('');
   };
 
-  const deleteMovement = async () => {
-    setDeleting(true);
-    setDeleteError('');
-    try {
-      await api.delete(`/transactions/${deleteTarget.id}`);
-      setDeleteTarget(null);
-      setTxs([]);
-      fetchTxPage(1, true);
-    } catch (err) {
-      setDeleteError(err.response?.data?.error || 'No se pudo eliminar el movimiento.');
-    } finally {
-      setDeleting(false);
-    }
-  };
-
   return (
-    <div className="min-w-0 space-y-4 p-4 sm:p-6">
-      {error && <div role="alert" className="text-red-500">{error}</div>}
+    <div className="p-4 sm:p-6 space-y-4">
+      {filterError && <div role="alert" className="text-red-500">No se pudieron cargar los filtros. <button className="underline" onClick={() => setFilterRetry(v => v + 1)}>Reintentar</button></div>}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-2xl sm:text-3xl font-display font-bold text-[var(--text)]">Transacciones</h1>
           <p className="text-[var(--muted)] text-sm mt-0.5">Historial completo de movimientos</p>
         </div>
-        <button onClick={() => setModal({ open:true, tx:null })} className="btn-primary gap-2 text-sm py-2 px-4"><Icon name="plus" size={17} /> Nueva transacción</button>
+        <button onClick={() => setModal({ open:true, tx:null })} className="btn-primary text-sm py-2 px-4">+ Nueva</button>
       </div>
 
-      <Quality edit={tx=>setModal({open:true,tx})} version={modal.open}/>
       {/* Filters */}
       <div className="card p-3 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2">
-          <input type="text" className="input flex-1" placeholder="Buscar por comentario" aria-label="Buscar por comentario"
+          <input type="text" className="input flex-1" aria-label="Comentario" placeholder="Buscar por comentario…"
             value={search} onChange={e => setSearch(e.target.value)} />
           <select className="input sm:w-36" aria-label="Tipo" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
             <option value="">Todo tipo</option>
@@ -165,6 +157,9 @@ export default function TransactionsPage() {
           </select>
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
+          <select className="input sm:w-44" value={currency} aria-label="Moneda" onChange={e => setCurrency(e.target.value)}>
+            <option value="">Ambas monedas</option><option>ARS</option><option>USD</option>
+          </select>
           <select className="input sm:w-52" aria-label="Categoría" value={categoryFilter} onChange={e => setCatFil(e.target.value)}>
             <option value="">Todas las categorías</option>
             {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -185,10 +180,10 @@ export default function TransactionsPage() {
         </div>
         <div className="flex flex-col sm:flex-row gap-2 items-center">
           <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:flex gap-2 items-center flex-1 min-w-0 w-full">
-            <input type="date" className="input flex-1 text-xs" aria-label="Fecha desde" value={dateFrom}
+            <input type="date" className="input flex-1 text-xs" aria-label="Desde" value={dateFrom}
               onChange={e => setDateFrom(e.target.value)} />
             <span className="hidden" aria-hidden="true">—</span>
-            <input type="date" className="input flex-1 text-xs" aria-label="Fecha hasta" value={dateTo}
+            <input type="date" className="input flex-1 text-xs" aria-label="Hasta" value={dateTo}
               onChange={e => setDateTo(e.target.value)} />
           </div>
           {hasFilters && (
@@ -199,59 +194,49 @@ export default function TransactionsPage() {
         </div>
       </div>
 
-      {/* Totales */}
-      {totals && (
-        <div className="card p-3 border-accent/20 bg-accent/5">
-          <div className="text-xs font-display font-bold text-accent-light uppercase tracking-widest mb-2">
-            Totales — {totals.count} transacciones
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-            {Object.entries({totalIncome:'Ingresos',totalExpense:'Gastos brutos',totalReimbursement:'Reembolsos',balance:'Balance'}).map(([k,label])=><div key={k} className="bg-surface3 rounded-xl p-2.5 text-center">
-              <div className="text-xs text-[var(--subtle)] mb-0.5">{label}</div>
-              <div className="font-mono font-bold text-sm">{fmtARS(totals[k])}</div>
-              <div className="font-mono text-xs">{fmtUSD(totals[k+'USD'])}</div>
-            </div>)}
-          </div>
-        </div>
-      )}
+      {totals && <section className="card p-4">
+        <h2 className="font-semibold text-sm">Totales de {totals.count} {totals.count === 1 ? 'movimiento' : 'movimientos'}</h2>
+        {(currency ? [currency] : ['ARS','USD']).map(code =>
+          <dl key={code} className="grid grid-cols-2 md:grid-cols-4 gap-3 border-t border-[var(--border)] mt-3 pt-3">
+            {[['income','Ingresos'],['expense','Gastos'],['reimbursement','Reembolsos'],['balance','Balance']].map(([field,label]) =>
+              <div key={field}>
+                <dt className="text-xs text-[var(--muted)]">{label} {code}</dt>
+                <dd className="font-semibold text-sm">{formatCurrency(totals[code][field], code)}</dd>
+              </div>)}
+          </dl>)}
+      </section>}
 
-      {loading ? (
-        <LoadingIndicator variant="page" label="Cargando transacciones…" />
+      {invalidDates && <p role="alert" className="text-expense">La fecha inicial debe ser anterior o igual a la final.</p>}
+      {error && <div role="alert" className="text-red-500">{error} <button className="underline" onClick={() => setRevision(v => v + 1)}>Volver a cargar</button></div>}
+      {invalidDates || (error && !transactions.length) ? null : loading ? (
+        <div className="text-center py-20 text-[var(--subtle)]">Cargando...</div>
       ) : (
         <>
-          <TransactionLedger
+          <TransactionTable
             data={transactions}
             onSort={(f,o) => { setSortBy(f); setSortOrder(o); }}
             sortBy={sortBy} sortOrder={sortOrder}
             onEdit={tx => setModal({ open:true, tx })}
-            onDelete={tx => { setDeleteError(''); setDeleteTarget(tx); }}
+            onDelete={async tx => {
+              if (confirm(`¿Eliminar el movimiento de ${formatCurrency(tx.amount, tx.currency)} en ${tx.category?.name || 'esta categoría'}? Esta acción no se puede deshacer.`)) {
+                try {
+                  await api.delete(`/transactions/${tx.id}`);
+                  setRevision(n => n + 1);
+                } catch (err) { setError(err.response?.data?.error || 'No se pudo eliminar el movimiento.'); }
+              }
+            }}
           />
           {/* Sentinel scroll infinito */}
           <div ref={loaderRef} className="py-4 text-center text-xs text-[var(--subtle)]">
-            {loadingMore && <LoadingIndicator variant="inline" label="Cargando más movimientos…" />}
+            {loadingMore && 'Cargando más...'}
             {!hasMore && transactions.length > 0 && 'No hay más transacciones'}
           </div>
         </>
       )}
 
-      <TransactionModal ledgerLayout open={modal.open} transaction={modal.tx}
+      <TransactionModal initialCurrency={currency || 'ARS'} open={modal.open} transaction={modal.tx}
         onClose={() => setModal({ open:false, tx:null })}
-        onSaved={() => { setTxs([]); fetchTxPage(1, true); }} />
-      <Modal open={Boolean(deleteTarget)} onClose={() => { if (!deleting) setDeleteTarget(null); }}
-        title="Eliminar movimiento" size="sm" flush footer={
-          <div className="flex flex-wrap justify-end gap-2 px-4 py-3">
-            <button type="button" className="btn-secondary" disabled={deleting} onClick={() => setDeleteTarget(null)}>Cancelar</button>
-            <button type="button" className="btn-danger inline-flex items-center gap-2" disabled={deleting} onClick={deleteMovement}>
-              <Icon name="trash" size={16} /> {deleting ? 'Eliminando…' : 'Eliminar movimiento'}
-            </button>
-          </div>
-        }>
-        <div className="space-y-2 p-4 text-sm">
-          <p>¿Querés eliminar este movimiento?</p>
-          {deleteTarget && <p className="font-semibold">{deleteTarget.category?.name || 'Sin categoría'} <span className="text-[var(--muted)]">({deleteTarget.currency === 'USD' ? fmtUSD(deleteTarget.amount) : fmtARS(deleteTarget.amount)})</span></p>}
-          {deleteError && <p role="alert" className="text-expense">{deleteError}</p>}
-        </div>
-      </Modal>
+        onSaved={() => setRevision(n => n + 1)} />
     </div>
   );
 }

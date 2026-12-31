@@ -1,20 +1,20 @@
-const { coupleFilters } = require('../utils/coupleCategories');
 const { Prisma } = require('@prisma/client');
 const { decimal, money } = require('../utils/decimal');
+const { localDay, shift } = require('../utils/liquidity');
 const prisma = require('../utils/prisma');
 const { getAccountBalances } = require('../utils/accountBalances');
 const { accountBalanceSeries } = require('../utils/accountHistory');
 
 const toNum = d => parseFloat(d?.toString() || '0');
-const pctChange = (curr, prev) => prev > 0 ? decimal(curr).minus(prev).div(prev).mul(100).toDecimalPlaces(1).toNumber() : null;
+const pctChange = (curr, prev) => prev > 0 ? parseFloat((((curr - prev) / prev) * 100).toFixed(1)) : null;
 
 const { resolveDateRange: resolveRange, resolvePriorRange, parseListParam, buildAccountFilter, buildTransactionWhere } = require('../utils/reportFilters');
 const resolveDateRange = query => {
   const range = resolveRange(query);
-  return {from: range.from || new Date('1970-01-01T00:00:00Z'), to: range.to || new Date()};
+  return {from: range.from || new Date('1970-01-01T00:00:00Z'), to: range.to || new Date(shift(localDay(), 1).getTime() - 1)};
 };
-const rollingMonths = (n = 12) => {
-  const now = new Date(), months = [];
+const rollingMonths = (n = 12, now = localDay()) => {
+  const months = [];
   for (let i = n - 1; i >= 0; i--) {
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
     months.push(d.toISOString().slice(0, 7));
@@ -22,23 +22,118 @@ const rollingMonths = (n = 12) => {
   return months;
 };
 
-const {computeKpis,monthsFor,sum} = require('../utils/financeReport');
-async function report(userId,query,from,to,prior){
-  const read = date => prisma.transaction.findMany({where:{...buildTransactionWhere(userId,query),date},include:{category:true}});
-  const date={gte:from,lte:to}, before={gte:prior.from,lte:prior.to};
-  const [rows,prev]=await Promise.all([read(date),read(before)]);
-  const {kpis,charts}=computeKpis(rows,date), old=computeKpis(prev,before).kpis;
-  kpis.variation={};
-  for(const s of ['','USD']){
-    kpis['net'+s]=kpis['balance'+s];
-    for(const key of ['Income','Expense']){
-      const alias=key.toLowerCase()+s, field='total'+key+s;
-      kpis[alias]=kpis[field];
-      kpis.variation[alias]=pctChange(kpis[field],old[field]);
+// ── KPIs (Prisma aggregate — DB-level sums) ──────────────────────────────────
+async function computeKpis(userId, query, from, to, prior) {
+  const baseWhere = buildTransactionWhere(userId, query);
+  async function totals(period) {
+    const rows = await prisma.transaction.groupBy({
+      by: ['type', 'currency', 'isReimbursement'],
+      where: { ...baseWhere, date: { gte: period.from, lte: period.to } },
+      _sum: { amount: true },
+    });
+    const result = { income: 0, incomeUSD: 0, expense: 0, expenseUSD: 0, reimbursement: 0, reimbursementUSD: 0 };
+    for (const row of rows) {
+      const kind = row.type === 'EXPENSE' ? 'expense' : row.isReimbursement ? 'reimbursement' : 'income';
+      const key = kind + (row.currency === 'USD' ? 'USD' : '');
+      result[key] = money(decimal(result[key]).plus(row._sum.amount || 0));
+    }
+    return result;
+  }
+  const [current, previous] = await Promise.all([totals({from, to}), totals(prior)]);
+  const result = { ...current, variation: {} };
+  for (const suffix of ['', 'USD']) {
+    const net = decimal(current['income' + suffix]).minus(current['expense' + suffix]);
+    result['net' + suffix] = money(net);
+    result['cashFlow' + suffix] = money(net.plus(current['reimbursement' + suffix]));
+    for (const key of ['income' + suffix, 'expense' + suffix]) {
+      result.variation[key] = pctChange(current[key], previous[key]);
     }
   }
-  return {kpis,charts,rows};
+  return result;
 }
+
+// ── Category breakdown (Prisma groupBy — DB-level grouping) ──────────────────
+async function categoryBreakdown(userId, query, from, to) {
+  if (query.type === 'INCOME') return {ARS: [], USD: []};
+  const where = {...buildTransactionWhere(userId, query), type: 'EXPENSE', date: {gte: from, lte: to}};
+  const grouped = await prisma.transaction.groupBy({ by: ['categoryId', 'currency'], where, _sum: { amount: true } });
+  const categories = await prisma.category.findMany({ where: { id: { in: [...new Set(grouped.map(g => g.categoryId))] } } });
+  const catMap = Object.fromEntries(categories.map(c => [c.id, c]));
+
+  const byCurrency = { ARS: {}, USD: {} };
+  for (const g of grouped) {
+    byCurrency[g.currency][g.categoryId] = decimal(byCurrency[g.currency][g.categoryId] || 0).plus(g._sum.amount || 0);
+  }
+  const build = (map) => {
+    const total = Object.values(map).reduce((sum, value) => sum.plus(value), decimal(0));
+    return Object.entries(map).map(([categoryId, amount]) => {
+      const cat = catMap[categoryId];
+      return {
+        categoryId, name: cat?.name || 'Sin categoría', color: cat?.color || '#8A8478',
+        amount: money(amount),
+        percentage: total.gt(0) ? amount.div(total).mul(100).toDecimalPlaces(1).toNumber() : 0,
+      };
+    }).sort((a, b) => b.amount - a.amount);
+  };
+  return { ARS: build(byCurrency.ARS), USD: build(byCurrency.USD) };
+}
+
+// A single month gets trailing context. For explicit ranges include only
+// movements inside the selected dates, even in partial calendar months.
+async function monthlySeries(userId, query, from, to) {
+  const exact = !query.month && (query.dateFrom || query.dateTo);
+  const count = exact ? (to.getUTCFullYear() - from.getUTCFullYear()) * 12
+    + to.getUTCMonth() - from.getUTCMonth() + 1 : 12;
+  const months = count > 240 ? [] : rollingMonths(count, to);
+  const windowStart = exact ? from : new Date(`${months[0]}-01T00:00:00.000Z`);
+  const accountIds = parseListParam(query.accountIds || query.accountId || query.sharedAccountId);
+  const categoryIds = parseListParam(query.categoryIds || query.categoryId);
+
+  const accountFilterSql = accountIds.length
+    ? Prisma.sql`AND ("accountId" = ANY(${accountIds}) OR "sharedAccountId" = ANY(${accountIds}))`
+    : Prisma.empty;
+  const categoryFilterSql = categoryIds.length
+    ? Prisma.sql`AND "categoryId" = ANY(${categoryIds})`
+    : Prisma.empty;
+  const currencyFilterSql = (query.currency === 'ARS' || query.currency === 'USD')
+    ? Prisma.sql`AND currency = ${query.currency}::"Currency"`
+    : Prisma.empty;
+
+  const typeSql = query.type ? Prisma.sql`AND type = ${query.type}::"TransactionType"` : Prisma.empty;
+  const paymentSql = query.paymentType ? Prisma.sql`AND "paymentType" = ${query.paymentType}::"PaymentType"` : Prisma.empty;
+  const commentSql = query.comment ? Prisma.sql`AND comment ILIKE ${'%' + query.comment.replace(/[\\%_]/g, '\\$&') + '%'}` : Prisma.empty;
+  const minSql = query.amountMin !== undefined && query.amountMin !== '' ? Prisma.sql`AND amount >= ${Number(query.amountMin)}` : Prisma.empty;
+  const maxSql = query.amountMax !== undefined && query.amountMax !== '' ? Prisma.sql`AND amount <= ${Number(query.amountMax)}` : Prisma.empty;
+
+  const rows = await prisma.$queryRaw`
+    SELECT to_char(date_trunc('month', date), 'YYYY-MM') as month,
+           type, currency, SUM(amount) as total
+    FROM "Transaction"
+    WHERE "userId" = ${userId} AND "transferId" IS NULL AND (type = 'EXPENSE' OR "isReimbursement" = false)
+      AND date >= ${windowStart} AND date <= ${to}
+      ${accountFilterSql} ${categoryFilterSql} ${currencyFilterSql} ${typeSql} ${paymentSql} ${commentSql} ${minSql} ${maxSql}
+    GROUP BY month, type, currency
+  `;
+
+  if (count > 240) months.push(...new Set(rows.map(row => row.month).sort()));
+  const map = Object.fromEntries(months.map(m => [m, { month: m, income: 0, incomeUSD: 0, expense: 0, expenseUSD: 0 }]));
+  for (const r of rows) {
+    if (!map[r.month]) continue;
+    if (r.type === 'INCOME') {
+      if (r.currency === 'ARS') map[r.month].income += toNum(r.total);
+      else map[r.month].incomeUSD += toNum(r.total);
+    } else if (r.currency === 'ARS') map[r.month].expense += toNum(r.total);
+    else map[r.month].expenseUSD += toNum(r.total);
+  }
+  return months.map(m => ({
+    month: m,
+    income: parseFloat(map[m].income.toFixed(2)),
+    incomeUSD: parseFloat(map[m].incomeUSD.toFixed(2)),
+    expense: parseFloat(map[m].expense.toFixed(2)),
+    expenseUSD: parseFloat(map[m].expenseUSD.toFixed(2)),
+  }));
+}
+
 // ── Balance at an arbitrary cutoff date, computed from an already-fetched account ──
 // (mirrors accounts.controller.js's calcBalances, but stops accumulating at cutoffDate)
 async function accountsAnalysis(userId, query, from, to) {
@@ -46,8 +141,8 @@ async function accountsAnalysis(userId, query, from, to) {
   const accounts = await prisma.account.findMany({where: {userId, ...(accountIds.length && {id: {in: accountIds}})}});
   const ids = accounts.map(account => account.id);
   const [current, atStart, balanceSeries] = await Promise.all([
-    getAccountBalances(prisma, ids), getAccountBalances(prisma, ids, false, {at: from}),
-    accountBalanceSeries(prisma, accounts, monthsFor({gte:from,lte:to}).map(m=>m.month)),
+    getAccountBalances(prisma, ids, false, {at: shift(localDay(), 1)}), getAccountBalances(prisma, ids, false, {at: from}),
+    accountBalanceSeries(prisma, accounts, rollingMonths(12, to)),
   ]);
   let creditDebt = 0, creditDebtUSD = 0;
   const accountsDetail = accounts.map(account => {
@@ -57,26 +152,24 @@ async function accountsAnalysis(userId, query, from, to) {
     }
     return {id: account.id, name: account.name, accountType: account.accountType, color: account.color,
       balance: balance.currentBalance, balanceUSD: balance.currentBalanceUSD,
-      variationPct: pctChange(balance.currentBalance, opening.currentBalance)};
+      variationPct: pctChange(balance.currentBalance, opening.currentBalance),
+      variationPctUSD: pctChange(balance.currentBalanceUSD, opening.currentBalanceUSD)};
   });
-  return {accountsDetail, balanceSeries, creditDebt, creditDebtUSD,
+  return {accountsDetail, balanceSeries, creditDebt: money(creditDebt), creditDebtUSD: money(creditDebtUSD),
     totalBalance: money(accountsDetail.reduce((sum, account) => sum.plus(account.balance), decimal(0))),
     totalBalanceUSD: money(accountsDetail.reduce((sum, account) => sum.plus(account.balanceUSD), decimal(0)))};
 }
 
-async function sharedAccountsAnalysis(userId, from, to, query = {}, partnerId) {
+async function sharedAccountsAnalysis(userId, from, to, query = {}) {
   const ids = parseListParam(query.accountIds || query.sharedAccountId || query.accountId);
-  const members = partnerId
-    ? [{ userAId: userId, userBId: partnerId }, { userAId: partnerId, userBId: userId }]
-    : [{ userAId: userId }, { userBId: userId }];
   const sharedAccounts = await prisma.sharedAccount.findMany({
-    where: {OR: members, ...(ids.length && {id: {in: ids}})},
+    where: {OR: [{userAId: userId}, {userBId: userId}], ...(ids.length && {id: {in: ids}})},
   });
   const sharedIds = sharedAccounts.map(account => account.id);
   const sharedExpenseWhere = buildTransactionWhere(userId, query);
   delete sharedExpenseWhere.userId;
   const [balances, expenses] = await Promise.all([
-    getAccountBalances(prisma, sharedIds, true),
+    getAccountBalances(prisma, sharedIds, true, {at: shift(localDay(), 1)}),
     sharedIds.length && query.type !== 'INCOME' ? prisma.transaction.groupBy({by: ['currency'], where: {
       ...sharedExpenseWhere,
       sharedAccountId: {in: sharedIds}, transferId: null, type: 'EXPENSE', date: {gte: from, lte: to},
@@ -118,7 +211,7 @@ async function recentActivity(userId, query, from, to) {
   const merged = [
     ...transactions.map(tx => ({
       id: tx.id, kind: 'transaction', date: tx.date, amount: toNum(tx.amount), currency: tx.currency,
-      type: tx.type, comment: tx.comment, categoryName: tx.category?.name || null,
+      type: tx.type, isReimbursement: tx.isReimbursement, comment: tx.comment, categoryName: tx.category?.name || null,
     })),
     ...transfers.map(t => ({
       id: t.id, kind: 'transfer', date: t.date, amount: toNum(t.amount), currency: t.currency,
@@ -162,14 +255,12 @@ async function usdTransactionsList(userId, from, to, query) {
 }
 
 // ── Top 10 gastos individuales del período, ordenados por monto ─────────────
-async function topExpenses(userId, query, from, to) {
-  const accountIds = parseListParam(query.accountIds || query.accountId || query.sharedAccountId);
-  const categoryIds = parseListParam(query.categoryIds || query.categoryId);
+async function topExpenses(userId, query, from, to, currency) {
   if (query.type === 'INCOME') return [];
   const where = {...buildTransactionWhere(userId, query), type: 'EXPENSE', date: {gte: from, lte: to}};
   const txs = await prisma.transaction.findMany({
-    where, include: { category: true },
-    orderBy: { amount: 'desc' }, take: 10,
+    where: { ...where, currency }, include: { category: true },
+    orderBy: [{amount: 'desc'}, {id: 'desc'}], take: 10,
   });
   return txs.map(tx => ({
     id: tx.id, date: tx.date, amount: toNum(tx.amount), currency: tx.currency,
@@ -181,67 +272,83 @@ async function computeUserAnalysis(userId, query, owner) {
   const { from, to } = resolveDateRange(query);
   const priorQuery = query.month || query.year || query.dateFrom || query.dateTo ? query : {month: from.toISOString().slice(0,7)};
   const prior = resolvePriorRange({ from, to }, priorQuery);
-  const [engine, accountsInfo, activity, topExp, exchanges, usdTxs] = await Promise.all([
-    report(userId,query,from,to,prior),
+  const [kpis, catBreakdown, monthly, accountsInfo, activity, topARS, topUSD, exchanges, usdTxs] = await Promise.all([
+    computeKpis(userId, query, from, to, prior),
+    categoryBreakdown(userId, query, from, to),
+    monthlySeries(userId, query, from, to),
     accountsAnalysis(userId, query, from, to),
     recentActivity(userId, query, from, to),
-    topExpenses(userId, query, from, to),
+    query.currency === 'USD' ? [] : topExpenses(userId, query, from, to, 'ARS'),
+    query.currency === 'ARS' ? [] : topExpenses(userId, query, from, to, 'USD'),
     query.currency === 'ARS' || parseListParam(query.categoryIds || query.categoryId).length ? [] : usdExchangesList(userId, from, to, query),
     query.currency === 'ARS' ? [] : usdTransactionsList(userId, from, to, query),
   ]);
-  const {kpis,charts:{monthly,categoryExpense:ARS,categoryExpenseUSD:USD}}=engine;
-  const catBreakdown={ARS,USD};
   const currencyComparison = monthly.map(m => ({ month: m.month, expenseARS: m.expense, expenseUSD: m.expenseUSD }));
   return {
-    [detail]:engine.rows, owner, range: { from, to },
+    owner, range: { from, to },
     kpis: {
       ...kpis,
       creditDebt: accountsInfo.creditDebt, creditDebtUSD: accountsInfo.creditDebtUSD,
       balance: accountsInfo.totalBalance, balanceUSD: accountsInfo.totalBalanceUSD,
-      accountBalance: accountsInfo.totalBalance, accountBalanceUSD: accountsInfo.totalBalanceUSD,
     },
     categoryBreakdown: catBreakdown.ARS, categoryBreakdownUSD: catBreakdown.USD,
     topCategories: catBreakdown.ARS.slice(0, 5),
     monthlySeries: monthly, currencyComparison,
     accounts: accountsInfo.accountsDetail, accountBalanceSeries: accountsInfo.balanceSeries,
     recentActivity: activity,
-    topExpenses: topExp,
-    exchangeSummary: {
-      purchased:money(sum(exchanges.filter(e=>e.usdAmount>0).map(e=>e.usdAmount))),
-      sold:money(sum(exchanges.filter(e=>e.usdAmount<0).map(e=>-e.usdAmount))),
-      netARS:money(sum(exchanges.map(e=>-e.arsAmount))),
-    },
+    topExpenses: [...topARS, ...topUSD],
     usdExchanges: exchanges,
     usdTransactions: usdTxs,
   };
 }
 
-const detail=Symbol('rows');
-function combine(mine,partner){
-  const {from,to}=mine.range;
-  const result=computeKpis([...mine[detail],...partner[detail]],{gte:from,lte:to});
-  const k=result.kpis;
-  for(const s of ['', 'USD']){
-    k['income'+s]=k['totalIncome'+s]; k['expense'+s]=k['totalExpense'+s]; k['net'+s]=k['balance'+s];
-    for(const key of ['creditDebt','accountBalance']) k[key+s]=money(decimal(mine.kpis[key+s]).plus(partner.kpis[key+s]));
-    k['balance'+s]=k['accountBalance'+s];
+function mergeCombinedKpis(mine, partner) {
+  const sum = (a, b) => money(decimal(a || 0).plus(b || 0));
+  return {
+    income: sum(mine.kpis.income, partner.kpis.income),
+    incomeUSD: sum(mine.kpis.incomeUSD, partner.kpis.incomeUSD),
+    expense: sum(mine.kpis.expense, partner.kpis.expense),
+    expenseUSD: sum(mine.kpis.expenseUSD, partner.kpis.expenseUSD),
+    net: sum(mine.kpis.net, partner.kpis.net),
+    netUSD: sum(mine.kpis.netUSD, partner.kpis.netUSD),
+    reimbursement: sum(mine.kpis.reimbursement, partner.kpis.reimbursement),
+    reimbursementUSD: sum(mine.kpis.reimbursementUSD, partner.kpis.reimbursementUSD),
+    cashFlow: sum(mine.kpis.cashFlow, partner.kpis.cashFlow),
+    cashFlowUSD: sum(mine.kpis.cashFlowUSD, partner.kpis.cashFlowUSD),
+    creditDebt: sum(mine.kpis.creditDebt, partner.kpis.creditDebt),
+    creditDebtUSD: sum(mine.kpis.creditDebtUSD, partner.kpis.creditDebtUSD),
+    balance: sum(mine.kpis.balance, partner.kpis.balance),
+    balanceUSD: sum(mine.kpis.balanceUSD, partner.kpis.balanceUSD),
+  };
+}
+
+function mergeMonthly(mine, partner) {
+  const map = {};
+  for (const m of mine.monthlySeries) map[m.month] = { month: m.month, income: m.income, incomeUSD: m.incomeUSD, expense: m.expense, expenseUSD: m.expenseUSD };
+  for (const m of partner.monthlySeries) {
+    if (!map[m.month]) map[m.month] = { month: m.month, income: 0, incomeUSD: 0, expense: 0, expenseUSD: 0 };
+    map[m.month].income += m.income;
+    map[m.month].incomeUSD += m.incomeUSD;
+    map[m.month].expense += m.expense;
+    map[m.month].expenseUSD += m.expenseUSD;
   }
-  return result;
+  return Object.values(map)
+    .map(m => ({
+      month: m.month,
+      income: parseFloat(m.income.toFixed(2)),
+      incomeUSD: parseFloat(m.incomeUSD.toFixed(2)),
+      expense: parseFloat(m.expense.toFixed(2)),
+      expenseUSD: parseFloat(m.expenseUSD.toFixed(2)),
+    }))
+    .sort((a, b) => a.month.localeCompare(b.month));
 }
 
 function mergeCategories(mine, partner) {
-  const groups = new Map();
-  let total = decimal(0);
-  for (const row of [...mine, ...partner]) {
-    const group = groups.get(row.name) || { ...row, amount: decimal(0) };
-    group.amount = group.amount.plus(row.amount);
-    total = total.plus(row.amount);
-    groups.set(row.name, group);
-  }
-  return [...groups.values()].map(row => ({
-    ...row, amount: money(row.amount),
-    percentage: total.gt(0) ? row.amount.div(total).mul(100).toDecimalPlaces(1).toNumber() : 0,
-  })).sort((a, b) => b.amount - a.amount);
+  const rows = [...mine.map(c => ({ ...c, owner: 'mine' })), ...partner.map(c => ({ ...c, owner: 'partner' }))];
+  const total = rows.reduce((sum, row) => sum.plus(row.amount), decimal(0));
+  return rows.map(row => ({ ...row, percentage: total.gt(0)
+    ? decimal(row.amount).mul(100).div(total).toDecimalPlaces(1).toNumber() : 0 }))
+    .sort((a, b) => b.amount - a.amount);
 }
 
 const getAnalysis = async (req, res, next) => {
@@ -249,17 +356,17 @@ const getAnalysis = async (req, res, next) => {
     const source = req.query.source || 'mine';
     const partnerId = req.query.partnerId;
     if (!['mine', 'partner', 'both'].includes(source)) return res.status(400).json({error: 'source invalido'});
+    if (source !== 'mine' && (typeof partnerId !== 'string' || !partnerId.trim())) {
+      return res.status(400).json({ error: 'Se requiere un identificador de socio válido' });
+    }
     const { from, to } = resolveDateRange(req.query);
+    const shared = await sharedAccountsAnalysis(req.userId, from, to, req.query);
+
     if (source === 'mine') {
-      const [mine, shared] = await Promise.all([
-        computeUserAnalysis(req.userId, req.query, 'mine'),
-        sharedAccountsAnalysis(req.userId, from, to, req.query),
-      ]);
-      mine.kpis.withSharedUSD=money(decimal(mine.kpis.accountBalanceUSD).plus(shared.totalBalanceUSD));
+      const mine = await computeUserAnalysis(req.userId, req.query, 'mine');
       return res.json({ mine, shared });
     }
 
-    if (!partnerId) return res.status(400).json({ error: 'partnerId es requerido para source=partner|both' });
     const partnership = await prisma.partnership.findFirst({
       where: { status: 'ACCEPTED', OR: [
         { senderId: req.userId, receiverId: partnerId },
@@ -268,26 +375,21 @@ const getAnalysis = async (req, res, next) => {
     });
     if (!partnership) return res.status(403).json({ error: 'No tenés un vínculo activo con este usuario' });
 
-    const query = await coupleFilters(prisma, req.userId, partnerId, req.query);
     if (source === 'partner') {
-      const [partner, shared] = await Promise.all([
-        computeUserAnalysis(partnerId, query, 'partner'),
-        sharedAccountsAnalysis(req.userId, from, to, query),
-      ]);
+      const partner = await computeUserAnalysis(partnerId, req.query, 'partner');
       return res.json({ partner, shared });
     }
 
     // source === 'both'
-    const [mine, partner, shared] = await Promise.all([
-      computeUserAnalysis(req.userId, query, 'mine'),
-      computeUserAnalysis(partnerId, query, 'partner'),
-      sharedAccountsAnalysis(req.userId, from, to, query, partnerId),
+    const [mine, partner] = await Promise.all([
+      computeUserAnalysis(req.userId, req.query, 'mine'),
+      computeUserAnalysis(partnerId, req.query, 'partner'),
     ]);
-    const {kpis,charts:{monthly:mergedMonthly}}=combine(mine,partner);
+    const mergedMonthly = mergeMonthly(mine, partner);
     res.json({
       mine, partner, shared,
       combined: {
-        kpis,
+        kpis: mergeCombinedKpis(mine, partner),
         monthlySeries: mergedMonthly,
         currencyComparison: mergedMonthly.map(m => ({ month: m.month, expenseARS: m.expense, expenseUSD: m.expenseUSD })),
         categoryBreakdown: mergeCategories(mine.categoryBreakdown, partner.categoryBreakdown),
@@ -304,10 +406,10 @@ const getAnalysis = async (req, res, next) => {
           ...mine.recentActivity.map(a => ({ ...a, owner: 'mine' })),
           ...partner.recentActivity.map(a => ({ ...a, owner: 'partner' })),
         ].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 10),
-        topExpenses: [
+        topExpenses: ['ARS', 'USD'].flatMap(currency => [
           ...(mine.topExpenses || []).map(a => ({ ...a, owner: 'mine' })),
           ...(partner.topExpenses || []).map(a => ({ ...a, owner: 'partner' })),
-        ].sort((a, b) => b.amount - a.amount).slice(0, 10),
+        ].filter(row => row.currency === currency).sort((a, b) => b.amount - a.amount).slice(0, 10)),
       },
     });
   } catch (err) { next(err); }

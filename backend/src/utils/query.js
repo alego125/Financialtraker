@@ -13,7 +13,8 @@ function normalizeQuery(req, res, next) {
   try {
     const q = req.query;
     for (const [key, value] of Object.entries(q)) {
-      if (['accountIds','categoryIds','paymentTypes','currencies','types'].includes(key) && Array.isArray(value) && value.every(v => typeof v === 'string')) continue;
+      const list = key === 'accountIds' || key === 'categoryIds';
+      if (list && Array.isArray(value) && value.every(v => typeof v === 'string')) continue;
       if (typeof value !== 'string') throw invalid('Parámetro de consulta inválido');
     }
     if (q.page !== undefined || q.limit !== undefined) parsePagination(q);
@@ -31,7 +32,7 @@ function normalizeQuery(req, res, next) {
     next();
   } catch (error) { next(error); }
 }
-// Validate scalar fields without rejecting nested metadata in new financial operations.
+// Only the planning endpoint accepts structured JSON fields.
 function validateBody(req, res, next) {
   const body = req.body;
   if (body == null) return next();
@@ -40,7 +41,7 @@ function validateBody(req, res, next) {
   for (const [field, value] of Object.entries(body)) {
     const text = /Id$/.test(field) || ['name', 'type', 'email', 'password', 'currentPassword', 'newPassword',
       'accountType', 'currency', 'paymentType', 'color', 'date', 'comment', 'notes', 'assetName'].includes(field);
-    if (value !== null && (text && typeof value !== 'string')
+    if (value !== null && (typeof value === 'object' || (text && typeof value !== 'string'))
       || (field === 'isReimbursement' && typeof value !== 'boolean')) {
       return res.status(400).json({ error: 'Tipo de dato inválido' });
     }

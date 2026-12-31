@@ -1,158 +1,96 @@
-import PeriodButtons from './PeriodButtons';
-import AccountMultiSelect from './AccountMultiSelect';
-import CategoryMultiSelect from './CategoryMultiSelect';
-import useYears from '../../hooks/useYears';
-import { useState, useEffect } from 'react';
+import { reportingDay } from '../../utils/reporting';
+import { useEffect, useState } from 'react';
 import api from '../../services/api';
+import Icon from './Icon';
 
-const currentMonth = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
-};
-const currentYear = () => String(new Date().getFullYear());
+export const currentMonth = (date = new Date()) => reportingDay(date).slice(0, 7);
 
-export default function DashboardFilters({ filters, onChange, showAccountFilter = false }) {
-  const yearOptions = useYears();
+const extraKeys = ['type','categoryId','currency','accountId','sharedAccountId','amountMin','amountMax','comment'];
+
+export default function DashboardFilters({ filters, onChange, accounts }) {
   const [categories, setCategories] = useState([]);
-  const [accounts, setAccounts]     = useState([]);
   const [sharedAccounts, setShared] = useState([]);
-  const [open, setOpen]             = useState(false);
-  const mode = filters.year ? 'year' : filters.month ? 'month' : 'range';
+  const [failed, setFailed] = useState(false);
+  const [open, setOpen] = useState(false);
+  const mode = filters.month ? 'month' : filters.year ? 'year' : 'range';
+  const [year, month] = currentMonth().split('-').map(Number);
+  const count = extraKeys.filter(key => filters[key]).length;
 
   useEffect(() => {
-    api.get('/categories').then(r => setCategories(r.data)).catch(() => {});
-    if (showAccountFilter) {
-      api.get('/accounts').then(r => setAccounts(r.data)).catch(() => {});
-      api.get('/shared-accounts').then(r => setShared(r.data)).catch(() => {});
+    if (!open) return;
+    const controller = new AbortController();
+    const config = { signal: controller.signal };
+    setFailed(false);
+    Promise.all([api.get('/categories', config), api.get('/shared-accounts', config)])
+      .then(([personal, shared]) => {
+        if (!controller.signal.aborted) { setCategories(personal.data); setShared(shared.data); }
+      }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [open]);
+
+  const set = key => event => onChange({ ...filters, [key]: event.target.value });
+  const switchMode = value => {
+    if (value === mode) return;
+    const next = { ...filters, month: undefined, year: undefined, dateFrom: undefined, dateTo: undefined };
+    if (value === 'month') next.month = currentMonth();
+    if (value === 'year') next.year = String(year);
+    if (value === 'range') {
+      next.dateFrom = filters.year ? filters.year + '-01-01' : filters.month + '-01';
+      const end = new Date(next.dateFrom + 'T00:00:00Z');
+      end.setUTCMonth(filters.year ? 12 : end.getUTCMonth() + 1, 0);
+      next.dateTo = end.toISOString().slice(0,10);
     }
-  }, [showAccountFilter]);
-
-  const set = (key, val) => onChange({ ...filters, [key]: val });
-
-  const setMonthFilter = (m) => {
-    onChange({ ...filters, month: m, year: undefined, dateFrom: undefined, dateTo: undefined });
-  };
-  const setYearFilter = (y) => {
-    onChange({ ...filters, year: y, month: undefined, dateFrom: undefined, dateTo: undefined });
-  };
-  const setRangeFilter = (key, val) => {
-    onChange({ ...filters, [key]: val, month: undefined, year: undefined });
+    onChange(next);
   };
 
-  // Al cambiar de tab a 'year', aplicar filtro anual de inmediato
-  const handleModeChange = (v) => {
-    if (v === 'year') {
-      const y = filters.year || currentYear();
-      onChange({ ...filters, year: y, month: undefined, dateFrom: undefined, dateTo: undefined });
-    } else if (v === 'month') {
-      const m = filters.month || currentMonth();
-      onChange({ ...filters, month: m, year: undefined, dateFrom: undefined, dateTo: undefined });
-    } else if (v === 'range') {
-      onChange({ ...filters, month: undefined, year: undefined });
-    }
-  };
-
-  const clearFilters = () => {
-    onChange({ month: currentMonth() });
-    setOpen(false);
-  };
-
-  const activeCount = Object.values(filters).filter(Boolean).length;
-
-  const monthOptions = [];
-  const now = new Date();
-  for (let i = 0; i < Math.max(24,(now.getFullYear()-Number(yearOptions.at(-1))+1)*12); i++) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const val = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
-    const label = d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
-    monthOptions.push({ val, label });
-  }
-
-
-  return (
-    <div className="dashboard-filter-panel space-y-2">
-      <div className="flex items-center gap-2 flex-wrap">
-        <PeriodButtons value={mode} onChange={handleModeChange} />
-
-        {mode === 'month' && (
-          <select className="input max-w-xs text-xs py-2"
-            value={filters.month || currentMonth()}
-            onChange={e => setMonthFilter(e.target.value)}>
-            {monthOptions.map(o => <option key={o.val} value={o.val}>{o.label}</option>)}
-          </select>
-        )}
-
-        {mode === 'year' && (
-          <select className="input w-28 text-xs py-2"
-            value={filters.year || currentYear()}
-            onChange={e => setYearFilter(e.target.value)}>
-            {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
-          </select>
-        )}
-
-        {mode === 'range' && (
-          <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2 items-center w-full sm:w-auto">
-            <input type="date" className="input text-xs py-2 w-full sm:w-36"
-              value={filters.dateFrom || ''}
-              onChange={e => setRangeFilter('dateFrom', e.target.value)} />
-            <span className="hidden" aria-hidden="true">—</span>
-            <input type="date" className="input text-xs py-2 w-full sm:w-36"
-              value={filters.dateTo || ''}
-              onChange={e => setRangeFilter('dateTo', e.target.value)} />
-          </div>
-        )}
-
-        <button onClick={() => setOpen(o => !o)}
-          className={`btn-secondary text-xs py-2 px-3 ${open ? 'border-accent/40 text-accent-light' : ''}`}>
-           {open ? 'Ocultar' : 'Más filtros'} {activeCount > 1 ? `(${activeCount})` : ''}
-        </button>
-        {activeCount > 0 && (
-          <button onClick={clearFilters} className="text-xs text-[var(--subtle)] hover:text-[var(--text2)] transition-colors">
-            ✕ Limpiar
-          </button>
-        )}
+  return <div className="dashboard-filter-panel space-y-3">
+    <div className="flex gap-2 flex-wrap items-center">
+      <div className="period-tabs">
+        {[['month','Mes'],['year','Año'],['range','Rango']].map(([value,label]) =>
+          <button type="button" key={value} onClick={() => switchMode(value)} aria-pressed={mode === value}>{label}</button>)}
       </div>
-
-      {open && (
-        <div className="card p-4 border-accent/20 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-          <div>
-            <label className="label">Tipo</label>
-            <select className="input text-xs" value={filters.type||''} onChange={e => set('type', e.target.value)}>
-              <option value="">Todos</option>
-              <option value="INCOME">Ingresos</option>
-              <option value="EXPENSE">Gastos</option>
-            </select>
-          </div>
-          <div>
-            <label className="label">Categoría</label>
-            <CategoryMultiSelect categories={categories} selected={filters.categoryIds?.split(',')||[]} onChange={ids=>set('categoryIds',ids.join(','))}/>
-          </div>
-          <div>
-            <label className="label">Moneda</label>
-            <select className="input text-xs" value={filters.currency||''} onChange={e => set('currency', e.target.value)}>
-              <option value="">Todas</option>
-              <option value="ARS">ARS $</option>
-              <option value="USD">USD $</option>
-            </select>
-          </div>
-          <div><label className="label">Medio de pago</label><select className="input text-xs" value={filters.paymentType||''} onChange={e=>set('paymentType',e.target.value)}>
-            <option value="">Todos</option>{['EFECTIVO','DEBITO','CREDITO','TRANSFERENCIA'].map(v=><option key={v}>{v}</option>)}</select></div>
-          {showAccountFilter && (
-            <div>
-              <label className="label">Cuenta</label>
-              <AccountMultiSelect accounts={[...accounts,...sharedAccounts.map(a=>({...a,name:a.name+' · Compartida'}))]} selected={filters.accountIds?.split(',')||[]} onChange={ids=>set('accountIds',ids.join(','))}/>
-            </div>
-          )}
-          <div>
-            <label className="label">Monto mín.</label>
-            <input type="number" className="input text-xs" placeholder="0" value={filters.amountMin||''} onChange={e => set('amountMin', e.target.value)} />
-          </div>
-          <div>
-            <label className="label">Monto máx.</label>
-            <input type="number" className="input text-xs" placeholder="∞" value={filters.amountMax||''} onChange={e => set('amountMax', e.target.value)} />
-          </div>
-        </div>
-      )}
+      {mode === 'month' && <select className="input" aria-label="Mes" value={filters.month} onChange={set('month')}>
+        {Array.from({ length: 36 }, (_, i) => {
+          const date = new Date(Date.UTC(year, month - 1 - i, 1, 12));
+          return <option key={i} value={currentMonth(date)}>{date.toLocaleDateString('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</option>;
+        })}
+      </select>}
+      {mode === 'year' && <select className="input" aria-label="Año" value={filters.year} onChange={set('year')}>
+        {Array.from({ length: Math.max(6, year - 2022) }, (_, i) => <option key={i}>{year - i}</option>)}
+      </select>}
+      {mode === 'range' && <div className="filter-dates">
+        <input aria-label="Desde" type="date" className="input" value={filters.dateFrom || ''} onChange={set('dateFrom')} />
+        <input aria-label="Hasta" type="date" className="input" value={filters.dateTo || ''} onChange={set('dateTo')} />
+      </div>}
+      <button type="button" className="btn-secondary" aria-expanded={open} onClick={() => setOpen(v => !v)}>
+        <Icon name="filter" size={16} />Filtros{count ? ` (${count})` : ''}
+      </button>
+      {(count > 0 || filters.month !== currentMonth()) &&
+        <button className="text-accent-light text-sm" onClick={() => { onChange({ month: currentMonth() }); setOpen(false); }}>Limpiar</button>}
     </div>
-  );
+    {open && <div className="card p-4 grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+      {failed && <p role="alert" className="col-span-full">No se pudieron cargar las opciones. Cerrá y volvé a abrir los filtros.</p>}
+      <label>Tipo<select className="input" value={filters.type || ''} onChange={set('type')}>
+        <option value="">Todos</option><option value="INCOME">Ingresos</option><option value="EXPENSE">Gastos</option>
+      </select></label>
+      <label>Categoría<select className="input" value={filters.categoryId || ''} onChange={set('categoryId')}>
+        <option value="">Todas</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </select></label>
+      <label>Moneda<select className="input" value={filters.currency || ''} onChange={set('currency')}>
+        <option value="">Todas</option><option>ARS</option><option>USD</option>
+      </select></label>
+      <label>Cuenta<select className="input" value={filters.accountId ? 'personal::' + filters.accountId : filters.sharedAccountId ? 'shared::' + filters.sharedAccountId : ''}
+        onChange={event => {
+          const [kind, id] = event.target.value.split('::');
+          onChange({ ...filters, accountId: kind === 'personal' ? id : undefined, sharedAccountId: kind === 'shared' ? id : undefined });
+        }}>
+        <option value="">Todas</option>
+        <optgroup label="Personales">{accounts.map(a => <option key={a.id} value={'personal::' + a.id}>{a.name}</option>)}</optgroup>
+        <optgroup label="Compartidas">{sharedAccounts.map(a => <option key={a.id} value={'shared::' + a.id}>{a.name}</option>)}</optgroup>
+      </select></label>
+      <label>Monto mín.<input className="input" type="number" min="0" step=".01" value={filters.amountMin || ''} onChange={set('amountMin')} /></label>
+      <label>Monto máx.<input className="input" type="number" min="0" step=".01" value={filters.amountMax || ''} onChange={set('amountMax')} /></label>
+      <label className="sm:col-span-2">Comentario<input className="input" type="search" placeholder="Buscar movimientos" value={filters.comment || ''} onChange={set('comment')} /></label>
+    </div>}
+  </div>;
 }

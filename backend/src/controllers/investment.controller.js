@@ -1,9 +1,10 @@
 const prisma = require('../utils/prisma');
+const { localDay, shift } = require('../utils/liquidity');
 const { randomUUID } = require('node:crypto');
 const { financialMutation } = require('../utils/financialMutation');
 const { decimal, money, inputDecimal } = require('../utils/decimal');
 const toNum = d => parseFloat(d?.toString() || '0');
-const round2 = n => parseFloat(n.toFixed(2));
+const { readOperations, operationSummary, investmentBoard } = require('../utils/investmentBoard');
 
 // ── Legacy positions (kept for backward compatibility, no longer used by the UI) ──
 
@@ -165,31 +166,14 @@ const replayDetailed = replay;
 
 const { recomputeGroup, recomputeGroups } = require('../utils/investmentLedger');
 
-function costs(body){
-  const result={};
-  if(body.fee!==undefined)result.fee=inputDecimal(body.fee,2,10);
-  if(body.instrument!==undefined){
-    if(!['Activo','FCI','Plazo fijo'].includes(body.instrument))throw Object.assign(new Error('Instrumento inválido'),{status:400});
-    result.instrument=body.instrument;
-  }
-  return result;
-}
 const listOperations = async (req, res, next) => {
   try {
-    const ops = await prisma.investmentOperation.findMany({
-      where: { userId: req.userId },
-      include: { asset: true, account: { select: { id: true, name: true } } },
-      orderBy: [{ date: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
-    });
+    const ops = await readOperations(prisma, req.userId);
     res.json(ops.map(o => ({
-      id: o.id, assetId: o.assetId, assetName: o.asset.name, currency: o.asset.currency,
+      ...operationSummary(o),
+      id: o.id, assetId: o.assetId, assetName: o.asset.name,
       accountId: o.accountId, accountName: o.account?.name || null,
-      type: o.type, quantity: toNum(o.quantity), unitPrice: toNum(o.unitPrice),
-      total: money(decimal(o.quantity).mul(o.unitPrice)),
-      fee:toNum(o.fee),instrument:o.instrument||'Activo',
-      recoveredCapital:o.realizedGain==null?null:money(decimal(o.quantity).mul(o.unitPrice).minus(o.fee||0).minus(o.realizedGain)),
-      date: o.date, notes: o.notes,
-      realizedGain: o.realizedGain != null ? toNum(o.realizedGain) : null,
+      quantity: toNum(o.quantity), unitPrice: toNum(o.unitPrice), notes: o.notes,
       createdAt: o.createdAt,
     })));
   } catch (err) { next(err); }
@@ -218,11 +202,13 @@ const createOperation = async (req, res, next, prisma) => {
       return res.status(400).json({ error: 'Falta el activo (assetId o assetName)' });
     }
 
-    if (currency && currency !== asset.currency) return res.status(400).json({ error: 'La moneda no coincide con la del activo.' });
+    if (currency !== undefined && currency !== asset.currency) {
+      return res.status(400).json({ error: 'La moneda de la operación debe coincidir con la del activo.' });
+    }
     if (accountId) {
       const acc = await prisma.account.findFirst({ where: { id: accountId, userId: req.userId } });
       if (!acc) return res.status(404).json({ error: 'Cuenta no encontrada' });
-      if (acc.accountType === 'CREDIT') return res.status(400).json({ error: 'Elegí una cuenta que no sea tarjeta.' });
+      if (acc.accountType === 'CREDIT') return res.status(400).json({ error: 'No podés vincular una inversión a una tarjeta de crédito.' });
     }
 
     // Operations can be inserted at any point in time, not just appended after the
@@ -232,7 +218,7 @@ const createOperation = async (req, res, next, prisma) => {
     const existingOps = await prisma.investmentOperation.findMany({
       where: { userId: req.userId, assetId: asset.id, accountId: accountId || null },
     });
-    const draft = { ...costs(req.body),id: randomUUID(), type, quantity, unitPrice, date: opDate, createdAt: new Date() };
+    const draft = { id: randomUUID(), type, quantity, unitPrice, date: opDate, createdAt: new Date() };
     try {
       replayDetailed(sortOps([...existingOps, draft]));
     } catch (e) {
@@ -241,7 +227,7 @@ const createOperation = async (req, res, next, prisma) => {
 
     const op = await prisma.investmentOperation.create({
       data: {
-        ...costs(req.body),id: draft.id, createdAt: draft.createdAt,
+        id: draft.id, createdAt: draft.createdAt,
         userId: req.userId, assetId: asset.id, accountId: accountId || null,
         type, quantity, unitPrice, date: opDate, notes: notes?.trim() || null,
         realizedGain: null,
@@ -256,7 +242,7 @@ const createOperation = async (req, res, next, prisma) => {
     const fresh = await prisma.investmentOperation.findUnique({ where: { id: op.id } });
     res.status(201).json({
       id: fresh.id, assetId: asset.id, assetName: asset.name, currency: asset.currency,
-      fee:toNum(fresh.fee),instrument:fresh.instrument,accountId: fresh.accountId, type: fresh.type, quantity: toNum(fresh.quantity), unitPrice: toNum(fresh.unitPrice),
+      accountId: fresh.accountId, type: fresh.type, quantity: toNum(fresh.quantity), unitPrice: toNum(fresh.unitPrice),
       date: fresh.date, notes: fresh.notes,
       realizedGain: fresh.realizedGain != null ? toNum(fresh.realizedGain) : null,
       gainTransactionId: fresh.gainTransactionId,
@@ -278,7 +264,7 @@ const updateOperation = async (req, res, next, prisma) => {
     const existing = await prisma.investmentOperation.findFirst({ where: { id: req.params.id, userId: req.userId } });
     if (!existing) return res.status(404).json({ error: 'Operación no encontrada' });
     const { type, quantity, unitPrice, date, notes, accountId } = req.body;
-    const data = costs(req.body);
+    const data = {};
     if (type != null) {
       if (!['BUY', 'SELL'].includes(type)) return res.status(400).json({ error: 'Tipo inválido (BUY/SELL)' });
       data.type = type;
@@ -302,7 +288,7 @@ const updateOperation = async (req, res, next, prisma) => {
         if (newAccountId) {
           const acc = await prisma.account.findFirst({ where: { id: newAccountId, userId: req.userId } });
           if (!acc) return res.status(404).json({ error: 'Cuenta no encontrada' });
-          if (acc.accountType === 'CREDIT') return res.status(400).json({ error: 'Elegí una cuenta que no sea tarjeta.' });
+          if (acc.accountType === 'CREDIT') return res.status(400).json({ error: 'No podés vincular una inversión a una tarjeta de crédito.' });
         }
         data.accountId = newAccountId;
         accountChanged = true;
@@ -370,34 +356,8 @@ const deleteOperation = async (req, res, next, prisma) => {
 
 const getBoard = async (req, res, next) => {
   try {
-    const ops = await prisma.investmentOperation.findMany({
-      where: { userId: req.userId },
-      include: { asset: true, account: { select: { id: true, name: true } } },
-      orderBy: [{ date: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
-    });
-    const groups = new Map();
-    for (const o of ops) {
-      const key = `${o.assetId}::${o.accountId || 'none'}`;
-      if (!groups.has(key)) groups.set(key, { asset: o.asset, account: o.account, ops: [] });
-      groups.get(key).ops.push(o);
-    }
-    const board = [...groups.values()].map(g => {
-      const state = replay(g.ops);
-      const refPrice = toNum(g.asset.referencePrice);
-      const currentValue = money(state.quantityDecimal.mul(g.asset.referencePrice));
-      const unrealizedGain = money(decimal(currentValue).minus(state.investedDecimal));
-      const realizedGain = money(g.ops.reduce((s, o) => s.plus(o.realizedGain ?? 0), decimal(0)));
-      return {
-        assetId: g.asset.id, assetName: g.asset.name, currency: g.asset.currency, referencePrice: refPrice,
-        accountId: g.account?.id || null, accountName: g.account?.name || 'Sin cuenta',
-        quantity: state.qty, avgCost: state.avgCostDecimal.toDecimalPlaces(4).toNumber(), invested: state.invested,
-        currentValue, unrealizedGain,
-        unrealizedGainPct: state.invested > 0 ? round2((unrealizedGain / state.invested) * 100) : 0,
-        realizedGain,
-        operationCount: g.ops.length,
-      };
-    }).filter(g => g.quantity > 0 || g.realizedGain !== 0)
-      .sort((a, b) => a.assetName.localeCompare(b.assetName));
+    const cutoff = req.query?.current === 'true' ? shift(localDay(), 1) : undefined;
+    const board = investmentBoard(await readOperations(prisma, req.userId, cutoff));
     res.json(board);
   } catch (err) { next(err); }
 };

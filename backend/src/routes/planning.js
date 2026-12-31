@@ -4,9 +4,9 @@ const { authenticate } = require('../middlewares/auth');
 const prisma = require('../utils/prisma');
 
 router.use(authenticate);
-router.use(require('./insights'));
 
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const validId = value => typeof value === 'string' && idPattern.test(value);
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/;
 const datePattern = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const amountPattern = /^\d{1,10}(\.\d{1,2})?$/;
@@ -22,7 +22,7 @@ const validDate = value => {
 router.get('/', async (req, res, next) => {
   try {
     const plan = await prisma.financialPlan.findUnique({ where: { userId: req.userId } });
-    res.json({ ...(plan || { budgets: [], goals: [], exchangeRate: null }), goalCurrencies: ['ARS', 'USD'] });
+    res.json(plan || { budgets: [], goals: [], exchangeRate: null });
   } catch (error) { next(error); }
 });
 
@@ -38,17 +38,20 @@ router.put('/', async (req, res, next) => {
     }
     const keys = new Set();
     for (const budget of budgets) {
-      const key = budget && `${budget.month}/${budget.categoryId}`;
-      if (!budget || !idPattern.test(budget.categoryId) || !monthPattern.test(budget.month) || !money(budget.limit) || keys.has(key)) {
+      if (!validId(budget?.categoryId) || typeof budget.month !== 'string'
+        || !monthPattern.test(budget.month) || !money(budget.limit)) {
+        return res.status(422).json({ error: 'Ingresá una categoría, mes y límite válidos' });
+      }
+      const key = `${budget.month}/${budget.categoryId}`;
+      if (keys.has(key)) {
         return res.status(422).json({ error: 'Ingresá un solo presupuesto válido por categoría y mes' });
       }
       keys.add(key);
     }
     const goalIds = new Set();
     for (const goal of goals) {
-      if (!goal || !idPattern.test(goal.id) || goalIds.has(goal.id) || typeof goal.name !== 'string'
+      if (!goal || !validId(goal.id) || goalIds.has(goal.id) || typeof goal.name !== 'string'
         || !goal.name.trim() || goal.name.trim().length > 80 || !money(goal.target)
-        || (goal.currency !== undefined && !['ARS', 'USD'].includes(goal.currency))
         || !money(goal.saved, true) || !validDate(goal.due)) {
         return res.status(422).json({ error: 'Revisá el nombre, importe y fecha de las metas' });
       }
@@ -57,9 +60,7 @@ router.put('/', async (req, res, next) => {
 
     const updates = {
       budgets: budgets.map(({ categoryId, month, limit }) => ({ categoryId, month, limit })),
-      goals: goals.map(({ id, name, target, saved, due, currency }) => ({
-        id, name: name.trim(), target, saved, due, ...(currency ? { currency } : {}),
-      })),
+      goals: goals.map(({ id, name, target, saved, due }) => ({ id, name: name.trim(), target, saved, due })),
       exchangeRate,
     };
     const result = await prisma.$transaction(async tx => {
@@ -75,8 +76,10 @@ router.put('/', async (req, res, next) => {
         changed[key] = updates[key];
       }
       if (changed.budgets) {
-        const oldIds = new Set(current.budgets.map(item => item.categoryId));
-        const newIds = [...new Set(changed.budgets.map(item => item.categoryId))].filter(id => !oldIds.has(id));
+        // A deleted category may be retained as history, but cannot be reused.
+        const newIds = [...new Set(changed.budgets
+          .filter(item => !current.budgets.some(old => same(old, item)))
+          .map(item => item.categoryId))];
         const count = await tx.category.count({ where: { id: { in: newIds }, userId: req.userId, type: 'EXPENSE' } });
         if (count !== newIds.length) return false;
       }
@@ -84,7 +87,7 @@ router.put('/', async (req, res, next) => {
     });
     if (result === null) return res.status(409).json({ error: 'El plan cambió en otra sesión. Recargá para volver a intentarlo.' });
     if (result === false) return res.status(422).json({ error: 'Elegí una categoría de gasto propia' });
-    res.json({ ...result, goalCurrencies: ['ARS', 'USD'] });
+    res.json(result);
   } catch (error) { next(error); }
 });
 

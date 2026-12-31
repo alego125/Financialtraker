@@ -43,7 +43,7 @@ export const formatMonth = (monthStr) => {
 export const formatVariation = (pct) => {
   if (pct === null || pct === undefined) return null;
   const sign = pct > 0 ? '+' : '';
-  return `${sign}${pct}%`;
+  return `${sign}${Number(pct).toLocaleString('es-AR')}%`;
 };
 
 // For number inputs: parse Argentine format to float
@@ -52,5 +52,3 @@ export const parseLocalNumber = (str) => {
   // Remove thousands dots, replace comma with dot
   return str.replace(/\./g, '').replace(',', '.');
 };
-
-export const formatRate = value => value == null ? 'No calculable' : value.toLocaleString('es-AR') + '%';

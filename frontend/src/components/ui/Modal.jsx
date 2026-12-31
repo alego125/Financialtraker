@@ -1,4 +1,3 @@
-import Icon from './Icon';
 import { createPortal } from 'react-dom';
 import { useEffect, useId, useRef } from 'react';
 
@@ -12,10 +11,10 @@ const syncStack = () => modalStack.forEach((entry, index) => {
   entry.node.parentElement.style.zIndex = String(50 + index);
 });
 
-export default function Modal({ open, onClose, title, children, size = 'md', flush = false, footer }) {
+export default function Modal({ open, onClose, busy = false, title, children, size = 'md' }) {
   const dialogRef = useRef(null);
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  closeRef.current = busy ? null : onClose;
   const titleId = useId();
   useEffect(() => {
     if (!open) return;
@@ -54,13 +53,22 @@ export default function Modal({ open, onClose, title, children, size = 'md', flu
     };
   }, [open]);
 
+  // A validation message can be above the visible part of a mobile form.
+  const previousError = useRef('');
+  useEffect(() => {
+    const alert = dialogRef.current?.querySelector('[role="alert"]');
+    const message = busy ? '' : alert?.textContent || '';
+    if (message && message !== previousError.current) alert.scrollIntoView({ block: 'nearest' });
+    previousError.current = message;
+  }, [busy, children]);
+
   if (!open) return null;
 
   const maxW = { sm: '420px', md: '520px', lg: '680px', xl: '900px' }[size] || '520px';
 
   return createPortal(
     <div
-      onClick={e => { if (e.target === e.currentTarget && modalStack.at(-1)?.node === dialogRef.current) onClose(); }}
+      onClick={e => { if (!busy && e.target === e.currentTarget && modalStack.at(-1)?.node === dialogRef.current) onClose(); }}
       style={{
         position: 'fixed', inset: 0, zIndex: 50,
         display: 'flex',
@@ -73,14 +81,14 @@ export default function Modal({ open, onClose, title, children, size = 'md', flu
       }}
     >
       <div
-        ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="fintrack-dialog"
+        ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}
         style={{
           position: 'relative',
           width: '100%',
           maxWidth: maxW,
           background: 'var(--surface2)',
-          border: '2px solid var(--text)',
-          borderRadius: 0,
+          border: '1.5px solid var(--border)',
+          borderRadius: '16px',
           boxShadow: 'var(--card-shadow2)',
           maxHeight: 'calc(100dvh - 24px)',
           display: 'flex',
@@ -95,25 +103,24 @@ export default function Modal({ open, onClose, title, children, size = 'md', flu
           padding: '16px', gap: '12px', borderBottom: '1.5px solid var(--border)', flexShrink: 0,
         }}>
           <h2 id={titleId} style={{
-            fontSize: '1.25rem', fontFamily: 'var(--font-display)',
+            fontSize: '1rem', fontFamily: 'DM Sans, sans-serif',
             fontWeight: 700, color: 'var(--text)', margin: 0, minWidth: 0, flex: 1, overflowWrap: 'anywhere',
           }}>{title}</h2>
-          <button type="button" aria-label="Cerrar diálogo" onClick={onClose} style={{
-            width: '44px', height: '44px', borderRadius: 0,
+          <button type="button" disabled={busy} aria-label="Cerrar diálogo" onClick={onClose} style={{
+            width: '44px', height: '44px', borderRadius: '10px',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             background: 'var(--surface3)', border: '1px solid var(--border2)',
             color: 'var(--muted)', cursor: 'pointer', fontSize: '0.9rem',
-            transition: 'color 0.15s, border-color 0.15s', flexShrink: 0,
+            transition: 'all 0.15s', flexShrink: 0,
           }}
           onMouseEnter={e => { e.currentTarget.style.color = 'var(--text)'; e.currentTarget.style.borderColor = 'var(--gold)'; }}
           onMouseLeave={e => { e.currentTarget.style.color = 'var(--muted)'; e.currentTarget.style.borderColor = 'var(--border2)'; }}
-          ><Icon name="close" size={18} /></button>
+          >✕</button>
         </div>
         {/* Scrollable body */}
-        <div style={{ padding: flush ? 0 : '16px', overflowY: 'auto', flex: 1, minHeight: 0, minWidth: 0 }}>
+        <div style={{ padding: '16px', overflowY: 'auto', overscrollBehavior: 'contain', flex: 1, minHeight: 0, minWidth: 0 }}>
           {children}
         </div>
-        {footer && <div className="shrink-0 border-t border-[var(--border)]">{footer}</div>}
       </div>
     </div>,
     document.body

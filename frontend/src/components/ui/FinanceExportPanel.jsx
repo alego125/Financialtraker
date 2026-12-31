@@ -1,5 +1,4 @@
-import Icon from './Icon';
-import {formatRate} from '../../utils/format';
+import { reportingDay } from '../../utils/reporting';
 import Modal from './Modal';
 import { currencyKpiRows } from '../../utils/exportSummary';
 import { useState, useCallback } from 'react';
@@ -22,8 +21,7 @@ export default function FinanceExportPanel({ open, onClose, dashData, filters })
     const period = filters?.month
       ? `Mes: ${filters.month}`
       : filters?.year ? `Año: ${filters.year}`
-      : filters?.dateFrom ? `Período: ${filters.dateFrom} al ${filters.dateTo || 'hoy'}`
-      : 'Período: mes actual';
+      : [filters?.dateFrom && 'Desde ' + filters.dateFrom, filters?.dateTo && 'Hasta ' + filters.dateTo].filter(Boolean).join(' ');
 
     // ARS categories — desglosar con comentarios solo las generales
     const topCatsARS = (charts?.categoryExpense || []).map((c,i) => {
@@ -45,44 +43,27 @@ export default function FinanceExportPanel({ open, onClose, dashData, filters })
       return line;
     }).join('\n');
 
-    const monthly = (charts?.monthly || [])
-      .map(m => `  ${m.month}: ingresos ${fmtARS(m.income)} | gastos ${fmtARS(m.expense)}${m.expenseUSD > 0 ? ` | gastos USD ${fmtUSD(m.expenseUSD)}` : ''}`).join('\n');
-
-    return `════════════════════════════════════════
-REPORTE FINANCIERO PERSONAL
+    const codes = filters?.currency ? [filters.currency] : ['ARS','USD'];
+    const sections = codes.map(code => {
+      const key = code === 'USD' ? 'USD' : '';
+      const fmt = code === 'USD' ? fmtUSD : fmtARS;
+      const summary = currencyKpiRows(kpis).filter(row => row.currency === code)
+        .map(row => row.label + '  ' + (row.label.includes('(%)') ? row.value.toLocaleString('es-AR') + '%' : fmt(row.value)));
+      const monthly = (charts?.monthly || []).map(row =>
+        `${row.month}   Ingresos ${fmt(row['income'+key])} | Gastos ${fmt(row['expense'+key])} | Reembolsos ${fmt(row['reimbursement'+key])} | Balance ${fmt(row['balance'+key])}`);
+      return [code, ...summary, '', 'Gastos por categoría', (key ? topCatsUSD : topCatsARS) || 'Sin gastos',
+        '', 'Evolución mensual', ...monthly].join('\n');
+    });
+    return `FinTrack · Informe financiero
 ${period}
-════════════════════════════════════════
 
- RESUMEN GENERAL
-──────────────────
-• Ingresos totales:      ${fmtARS(kpis.totalIncome)}
-• Gastos totales (ARS):  ${fmtARS(kpis.totalExpense)}
-• Gastos totales (USD):  ${fmtUSD(kpis.totalExpenseUSD || 0)}
-• Reembolsos ${fmtARS(kpis.totalReimbursement)} / ${fmtUSD(kpis.totalReimbursementUSD)}
-• Gastos netos ${fmtARS(kpis.netExpense)} / ${fmtUSD(kpis.netExpenseUSD)}
-• Balance neto:          ${fmtARS(kpis.balance)}
-• Tasa de ahorro:        ${formatRate(kpis.savingsRate)}
-• Promedio calendario ing. mensual: ${fmtARS(kpis.avgMonthlyIncome)}
-• Promedio calendario gst. mensual: ${fmtARS(kpis.avgMonthlyExpense)}
-${kpis.topExpenseCategory ? `• Mayor gasto en:        ${kpis.topExpenseCategory.name} (${fmtARS(kpis.topExpenseCategory.amount)})` : ''}
+${sections.join('\n\n')}
 
-💸 GASTOS POR CATEGORÍA (ARS)
-──────────────────────────────
-${topCatsARS || '  Sin datos'}
-
-${topCatsUSD ? ` GASTOS POR CATEGORÍA (USD)\n──────────────────────────────\n${topCatsUSD}\n\n` : ''} EVOLUCIÓN MENSUAL (período seleccionado)
-───────────────────────────────────────
-${monthly || '  Sin datos'}
-
-RESUMEN USD
-${currencyKpiRows(kpis).filter(row => row.currency === 'USD').map(row => `• ${row.label}: ${row.value}`).join('\n')}
-
-════════════════════════════════════════
 INSTRUCCIÓN PARA LA IA:
 Analizá estos datos financieros personales y proporcioná:
 1. Un resumen ejecutivo del estado financiero actual
 2. Análisis detallado de ingresos y gastos
-3. Evaluación de la tasa de ahorro (${formatRate(kpis.savingsRate)})
+3. Evaluá la tasa de ahorro por moneda solo cuando haya ingresos. Mantené los importes de cada moneda separados.
 4. Identificación de gastos excesivos o áreas de mejora
 5. Consejos concretos y accionables para mejorar las finanzas
 6. Metas financieras recomendadas para los próximos 3-6 meses
@@ -91,6 +72,7 @@ Respondé en español, sé específico con los números y directo en los consejo
   }, [dashData, filters]);
 
   const handleCopy = async () => {
+    setError('');
     const text = buildReport();
     if (!text) return;
     try { await navigator.clipboard.writeText(text); } catch { setError('No se pudo copiar. Descargá el reporte.'); return; }
@@ -99,42 +81,34 @@ Respondé en español, sé específico con los números y directo en los consejo
   };
 
   const handleDownload = () => {
+    setError('');
     const text = buildReport();
     if (!text) return;
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
     a.href     = url;
-    a.download = `reporte-financiero-${new Date().toISOString()}.txt`;
+    a.download = `reporte-financiero-${reportingDay()}.txt`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   if (!open) return null;
   const report = buildReport();
 
   return (
-    <Modal open={open} onClose={onClose} title="Exportar reporte" size="xl" flush footer={
-      <div className="flex flex-wrap justify-end gap-2 px-4 py-3 sm:px-5">
-        <button type="button" onClick={handleDownload} className="btn-secondary gap-2 text-xs">
-          <Icon name="download" size={16} /> Descargar .txt
-        </button>
-        <button type="button" onClick={handleCopy} className="btn-primary gap-2 text-xs">
-          <Icon name={copied ? 'check' : 'copy'} size={16} /> {copied ? 'Copiado' : 'Copiar al portapapeles'}
-        </button>
+    <Modal open={open} onClose={onClose} title="Exportar reporte" size="xl">
+      {error && <p role="alert" className="text-red-500">{error}</p>}
+      <p className="text-sm text-[var(--muted)]">
+        El texto incluye comentarios de movimientos y una solicitud de análisis para IA. Revisalo antes de compartirlo.
+      </p>
+      <div className="flex flex-wrap gap-2 my-4">
+        <button className="btn-primary" onClick={handleCopy}>{copied ? 'Copiado' : 'Copiar al portapapeles'}</button>
+        <button className="btn-secondary" onClick={handleDownload}>Descargar .txt</button>
       </div>
-    }>
-      <div className="space-y-3 p-4 sm:p-5">
-        {error && <p role="alert" className="text-sm text-expense">{error}</p>}
-        <p className="text-sm text-[var(--muted)]">
-          Las categorías generales incluyen el desglose por concepto. Podés pegar el texto en{' '}
-          <a href="https://chat.openai.com" target="_blank" rel="noreferrer" className="text-[var(--rail-accent)] underline">ChatGPT</a>,{' '}
-          <a href="https://gemini.google.com" target="_blank" rel="noreferrer" className="text-[var(--rail-accent)] underline">Gemini</a> o{' '}
-          <a href="https://claude.ai" target="_blank" rel="noreferrer" className="text-[var(--rail-accent)] underline">Claude</a>.
-        </p>
-        <h3 className="text-sm font-semibold">Vista previa</h3>
-          <pre className="border border-[var(--border)] bg-surface3 p-3 text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] sm:p-4">{report}</pre>
-      </div>
+      <pre className="text-xs text-[var(--text2)] font-mono leading-relaxed whitespace-pre-wrap break-words bg-surface3 rounded-xl p-4">
+        {report}
+      </pre>
     </Modal>
   );
 }

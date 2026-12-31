@@ -31,7 +31,7 @@ function fixture({ existing = original, personal = true, shared = true, accountT
   const state = { written: null, deleted: false };
   const account = { id: 'own', name: 'Account', accountType, initialBalance: balance, initialBalanceUSD: 50, transactions: [], exchangesFrom: [] };
   const prisma = {
-    category: { findFirst: async ({where}) => ({ id: where.id, type: where.id === 'income' ? 'INCOME' : 'EXPENSE' }) },
+    category: { findFirst: async () => ({ id: 'cat', type: 'EXPENSE' }) },
     account: { findFirst: async ({ where }) => personal && where.id === 'own' && where.userId === 'u' ? account : null },
     sharedAccount: { findFirst: async ({ where }) => shared && where.id === 'shared' && where.OR?.some(clause => clause.userAId === 'u' || clause.userBId === 'u') ? account : null },
     investmentOperation: { findFirst: async () => derived ? { id: 'op' } : null },
@@ -79,10 +79,9 @@ test('edit into USD cannot reuse the original ARS amount', async () => {
   const f = fixture(); const res = await edit(f, { currency: 'USD', amount: 51 });
   assert.equal(res.statusCode, 400); assert.equal(f.state.written, null);
 });
-test('editing into credit income clears the former payment method', async () => {
-  const f = fixture({ accountType: 'CREDIT' }); const res = await edit(f, { type: 'INCOME', categoryId: 'income' });
-  assert.equal(res.statusCode, 200); assert.equal(f.state.written.paymentType, null);
-  assert.equal(f.state.written.type, 'INCOME');
+test('editing into credit income respects account rules', async () => {
+  const f = fixture({ accountType: 'CREDIT' }); const res = await edit(f, { type: 'INCOME' });
+  assert.equal(res.statusCode, 400); assert.equal(f.state.written, null);
 });
 test('investment expenses can be created and edited in either currency while respecting funds', async () => {
   for (const currency of ['ARS', 'USD']) {

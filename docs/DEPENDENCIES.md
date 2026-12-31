@@ -1,20 +1,14 @@
-# Dependencias: revisión 2026-10-18
+# Dependencias de FinTrack
 
-Consulta real a npm audit sobre los locks actuales:
+En la última verificación, `npm audit` informó cero vulnerabilidades conocidas en los árboles completos de backend y frontend, incluidas las herramientas de compilación. El resultado depende de los avisos disponibles en el momento de la consulta.
 
-| Árbol | Resultado |
-|---|---|
-| Backend completo | 0 vulnerabilidades |
-| Backend producción (`--omit=dev`) | 0 vulnerabilidades |
-| Frontend producción (`--omit=dev`) | 0 vulnerabilidades |
-| Frontend completo | 7: 5 altas, 2 moderadas, 0 críticas |
+Para repetir el control desde la raíz, ejecutá lo siguiente en un entorno aislado.
 
-Se actualizaron dependencias compatibles, jsPDF/AutoTable, React Router y Vite. Se eliminó xlsx sin parche y se exporta CSV con protección contra fórmulas. Node --watch reemplaza nodemon. El override de qs ^6.16.0 evita el rango antiguo fijado por Express; las pruebas HTTP deben mantenerse al actualizar Express.
+```sh
+(cd backend && npm ci && npm audit --audit-level=high)
+(cd frontend && npm ci && npm audit --audit-level=high)
+```
 
-## Pendiente acotado al tooling CSS
+La [validación continua](../.github/workflows/ci.yml) revisa ambos árboles y falla ante avisos altos o críticos. Revisá también los avisos de severidad menor. Si el registro de npm no responde, el control queda pendiente.
 
-Tailwind 3 conserva braces (GHSA-vfj7-8cjw-p6xm), alcanzable a través de chokidar/micromatch/fast-glob, y postcss-selector-parser <7.1.6 a través de postcss-nested. npm audit los agrupa en 5 paquetes con severidad alta y 2 moderada. No existe un parche compatible de braces en el árbol actual; el arreglo sugerido requiere migrar a Tailwind 4 y validar cambios visuales y de configuración. No se aplicó una migración global de estilos a ciegas.
-
-Mitigación aplicada: el build sólo consume rutas fijas del repositorio (`index.html`, `src/**/*.{js,jsx}`), sin una función de carga de CSS/configuración proporcionados por usuarios. El servidor Vite se enlaza a loopback explícitamente; no usar `--host` público. El artefacto desplegado es dist estático, sin Tailwind, watchers ni tooling Node. CI falla ante avisos altos en dependencias de producción; esta excepción de build no equivale a una auditoría completa limpia. No ejecutar builds de contribuciones desconocidas con secretos ni acceso a infraestructura sensible.
-
-Revisión pendiente: migrar Tailwind en un cambio independiente con comparación visual, o revisar nuevamente advisories/parches antes del próximo despliegue.
+Conservá los archivos de bloqueo y verificá los cambios con la suite HTTP, la compilación y la demo. Evitá aplicar `npm audit fix --force` automáticamente. Compilá solo fuentes y configuraciones de confianza. Publicá los archivos estáticos generados y mantené el servidor de desarrollo fuera de la red pública.

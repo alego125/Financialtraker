@@ -1,15 +1,11 @@
-import PeriodButtons from '../components/ui/PeriodButtons';
-import LoadingIndicator from '../components/ui/LoadingIndicator';
-import TransactionLedger from '../components/ui/TransactionLedger';
-import Icon from '../components/ui/Icon';
-import {formatRate} from '../utils/format';
+import { currentMonth } from '../components/ui/DashboardFilters';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
 import { getCompleteResponse } from '../utils/pagination';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../services/api';
-import { formatCurrency } from '../utils/format';
+import { formatCurrency, formatDate } from '../utils/format';
 import KpiCard from '../components/ui/KpiCard';
 import { MonthlyLineChart, CategoryBarChart, ExpensePieChart, StackedBarChart } from '../components/charts/Charts';
 
@@ -17,7 +13,7 @@ const INFINITE_LIMIT = 20;
 
 const fmtARS = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS'}).format(v||0);
 const fmtUSD = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'USD'}).format(v||0);
-const currentMonth = () => { const d = new Date(); return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`; };
+
 const fmtMonthLabel = (val) => { const [y,m] = val.split('-'); return new Date(parseInt(y),parseInt(m)-1,1).toLocaleDateString('es-AR',{month:'long',year:'numeric'}); };
 
 export default function PartnerViewPage() {
@@ -51,7 +47,7 @@ export default function PartnerViewPage() {
       .then(r => {
         if (!active) return;
         const txs = r.data.data || [];
-        const months = new Set(), years = new Set();
+        const months = new Set([currentMonth()]), years = new Set([currentMonth().slice(0, 4)]);
         const cats = new Map();
         txs.forEach(tx => {
           const d = new Date(tx.date);
@@ -83,7 +79,7 @@ export default function PartnerViewPage() {
 
   const buildTxParams = useCallback((page, f) => {
     const params = buildFilterParams(f);
-    params.set('includeTransfers','false');params.set('page', page);
+    params.set('page', page);
     params.set('limit', INFINITE_LIMIT);
     return params;
   }, [buildFilterParams]);
@@ -105,7 +101,7 @@ export default function PartnerViewPage() {
   useEffect(() => {
     const request = requestScope.start();
     requestRef.current = request;
-    setLoading(true); setDashData(null);setTxs([]);setError(''); setHasMore(false);
+    setLoading(true); setError(''); setHasMore(false);
     Promise.all([
       api.get(`/partnerships/partner/${partnerId}/solo?${buildFilterParams(filters)}`, { signal: request.signal }),
       api.get(`/partnerships/partner/${partnerId}/accounts`, { signal: request.signal }),
@@ -142,23 +138,23 @@ export default function PartnerViewPage() {
       const m = filters.month || availMonths[0] || currentMonth();
       applyFilters({ month: m });
     } else if (v === 'year') {
-      const y = filters.year || availYears[0] || String(new Date().getFullYear());
+      const y = filters.year || availYears[0] || currentMonth().slice(0, 4);
       applyFilters({ year: y });
     } else {
       applyFilters({ ...filters, month: undefined, year: undefined });
     }
   };
 
-  const activeExtraFilters = ['type', 'categoryId', 'currency'].filter(key => filters[key]).length;
+  const hasExtra = Object.entries(filters).some(([k,v]) => v && !['month','year','dateFrom','dateTo'].includes(k));
 
-  if (loading) return <LoadingIndicator variant="page" label="Cargando finanzas…" />;
+  if (loading) return <div className="flex items-center justify-center h-96 text-[var(--subtle)]">Cargando...</div>;
   if (error) return (
-    <div className="partner-finances p-4 sm:p-8">
+    <div className="p-4 sm:p-8">
       <div className="card p-8 text-center max-w-sm mx-auto">
-        <div className="mx-auto mb-3 grid size-11 place-items-center border border-[var(--text)] bg-surface3"><Icon name="key" /></div>
+        <div className="text-4xl mb-3">🔒</div>
         <div className="text-[var(--text)] font-display font-bold mb-1">Sin acceso</div>
         <div className="text-[var(--muted)] text-sm mb-5">{error}</div>
-        <Link to="/partnerships" className="btn-primary gap-2 text-sm"><Icon name="users" size={17} /> Ver vínculos</Link>
+        <Link to="/partnerships" className="btn-primary text-sm">Ver vínculos</Link>
       </div>
     </div>
   );
@@ -170,25 +166,27 @@ export default function PartnerViewPage() {
   const chartsRaw = dashData.charts  || { monthly:[], categoryExpense:[], pie:[] };
   const charts = {
     ...chartsRaw,
-    categoryExpense: (chartsRaw.categoryExpense||[]).map(c => ({
+    categoryExpense: ((filters.currency === 'USD' ? chartsRaw.categoryExpenseUSD : chartsRaw.categoryExpense)||[]).map(c => ({
       ...c,
       value: c.value ?? c.amount ?? 0,
     })),
   };
+  const PT        = { EFECTIVO:' Ef.', DEBITO:' Déb.', CREDITO:' Cré.', TRANSFERENCIA:' Tr.' };
+  const typeBadge = { INVESTMENT:'', CREDIT:'' };
 
   return (
-    <div className="partner-finances min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 lg:p-8 space-y-6">
+    <div className="min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 lg:p-8 space-y-6">
 
       {/* Header */}
-      <header className="flex items-end justify-between gap-3 flex-wrap border-b border-[var(--text)] pb-4">
+      <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0">
           <div className="flex items-center gap-2 mb-2 text-xs flex-wrap">
-            <Link to="/" className="inline-flex min-h-11 items-center gap-1 text-[var(--muted)] hover:underline"><Icon name="left" size={15} /> Dashboard</Link>
-            <span aria-hidden="true" className="text-[var(--subtle)]">/</span>
-            <span className="font-semibold text-[var(--text)]">Solo sus finanzas</span>
+            <Link to="/" className="text-[var(--subtle)] hover:text-[var(--text2)]">← Dashboard</Link>
+            <span className="text-[var(--subtle)]">/</span>
+            <span className="text-violet-400 font-display font-medium truncate">Solo sus finanzas</span>
           </div>
           <div className="flex items-center gap-3">
-            <div aria-hidden="true" className="grid size-11 shrink-0 place-items-center border border-[var(--text)] bg-[var(--primary)] text-lg font-bold text-[var(--on-primary)]">
+            <div className="w-10 h-10 rounded-xl bg-violet-500/20 border border-violet-500/30 flex items-center justify-center text-violet-400 font-display font-bold text-lg flex-shrink-0">
               {(partner.name||'?').charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
@@ -197,16 +195,21 @@ export default function PartnerViewPage() {
             </div>
           </div>
         </div>
-        <span className="inline-flex min-h-9 items-center gap-2 border border-[var(--border2)] bg-surface2 px-3 text-xs font-semibold"><Icon name="eye" size={16} /> Solo lectura</span>
-      </header>
+        <span className="bg-violet-500/10 border border-violet-500/20 rounded-xl px-3 py-1.5 text-xs text-violet-400 font-mono flex-shrink-0">👁️ Solo lectura</span>
+      </div>
 
       {/* Filtros globales */}
       <div className="space-y-2">
         <div className="flex items-center gap-2 flex-wrap">
-          <PeriodButtons value={filterMode} onChange={handleModeChange} />
+          <div className="flex gap-1 bg-surface3 p-1 rounded-xl border border-[var(--border)]">
+            {[['month','📅 Mes'],['year','📆 Año'],['range','🗓️ Rango']].map(([v,l]) => (
+              <button key={v} onClick={() => handleModeChange(v)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold transition-all ${filterMode===v?'bg-accent text-[var(--on-primary)]':'text-[var(--muted)] hover:text-[var(--text)]'}`}>{l}</button>
+            ))}
+          </div>
 
           {filterMode === 'month' && (
-            <select className="input text-xs py-2 max-w-[200px]" aria-label="Mes" value={filters.month || currentMonth()}
+            <select className="input text-xs py-2 max-w-[200px]" value={filters.month || currentMonth()}
               onChange={e => applyFilters({ month: e.target.value })}>
               {availMonths.length === 0 && <option value={currentMonth()}>{fmtMonthLabel(currentMonth())}</option>}
               {availMonths.map(m => <option key={m} value={m}>{fmtMonthLabel(m)}</option>)}
@@ -214,33 +217,35 @@ export default function PartnerViewPage() {
           )}
 
           {filterMode === 'year' && (
-            <select className="input text-xs py-2 w-24" aria-label="Año" value={filters.year || String(new Date().getFullYear())}
+            <select className="input text-xs py-2 w-24" value={filters.year || currentMonth().slice(0, 4)}
               onChange={e => applyFilters({ year: e.target.value })}>
-              {availYears.length === 0 && <option value={String(new Date().getFullYear())}>{new Date().getFullYear()}</option>}
+              {availYears.length === 0 && <option value={currentMonth().slice(0, 4)}>{new Date().getFullYear()}</option>}
               {availYears.map(y => <option key={y} value={y}>{y}</option>)}
             </select>
           )}
 
           {filterMode === 'range' && (
-            <div className="grid w-full min-w-0 gap-2 min-[400px]:grid-cols-2 sm:w-auto">
-              <input type="date" className="input min-w-0 text-xs py-2 sm:w-36" aria-label="Fecha desde" value={filters.dateFrom||''}
+            <div className="flex items-center gap-2">
+              <input type="date" className="input text-xs py-2 w-36" value={filters.dateFrom||''}
                 onChange={e => applyFilters({...filters, dateFrom:e.target.value, month:undefined, year:undefined})} />
-              <input type="date" className="input min-w-0 text-xs py-2 sm:w-36" aria-label="Fecha hasta" value={filters.dateTo||''}
+              <span className="text-[var(--subtle)] text-xs">—</span>
+              <input type="date" className="input text-xs py-2 w-36" value={filters.dateTo||''}
                 onChange={e => applyFilters({...filters, dateTo:e.target.value, month:undefined, year:undefined})} />
             </div>
           )}
 
-          <button type="button" aria-expanded={showMore} onClick={() => setShowMore(o => !o)} className="btn-secondary gap-2 text-xs py-2 px-3">
-            <Icon name="filter" size={16} /> {showMore ? 'Ocultar filtros' : 'Más filtros'}{activeExtraFilters > 0 ? ` (${activeExtraFilters})` : ''}
+          <button onClick={() => setShowMore(o => !o)}
+            className={`btn-secondary text-xs py-2 px-3 ${showMore||hasExtra ? 'border-accent/40 text-accent-light' : ''}`}>
+             Más{hasExtra ? ` (${Object.entries(filters).filter(([k,v])=>v&&!['month','year','dateFrom','dateTo'].includes(k)).length})` : ''}
           </button>
-          <button type="button" onClick={clearFilters} className="btn-secondary gap-2 text-xs py-2 px-3"><Icon name="close" size={16} /> Limpiar</button>
+          <button onClick={clearFilters} className="text-xs text-[var(--subtle)] hover:text-[var(--text2)] transition-colors">✕ Limpiar</button>
         </div>
 
         {showMore && (
-          <div className="card p-3 grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="card p-3 border-accent/20 grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
               <label className="label">Tipo</label>
-              <select className="input text-xs" aria-label="Tipo" value={filters.type||''}
+              <select className="input text-xs" value={filters.type||''}
                 onChange={e => applyFilters({...filters, type: e.target.value||undefined})}>
                 <option value="">Todos</option>
                 <option value="INCOME">Ingresos</option>
@@ -249,7 +254,7 @@ export default function PartnerViewPage() {
             </div>
             <div>
               <label className="label">Categoría</label>
-              <select className="input text-xs" aria-label="Categoría" value={filters.categoryId||''}
+              <select className="input text-xs" value={filters.categoryId||''}
                 onChange={e => applyFilters({...filters, categoryId: e.target.value||undefined})}>
                 <option value="">Todas</option>
                 {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -257,7 +262,7 @@ export default function PartnerViewPage() {
             </div>
             <div>
               <label className="label">Moneda</label>
-              <select className="input text-xs" aria-label="Moneda" value={filters.currency||''}
+              <select className="input text-xs" value={filters.currency||''}
                 onChange={e => applyFilters({...filters, currency: e.target.value||undefined})}>
                 <option value="">Todas</option>
                 <option value="ARS">$ ARS</option>
@@ -270,39 +275,40 @@ export default function PartnerViewPage() {
 
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)} color="income" icon="trend" />
-        <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)} color="expense" icon="chart" />
+        <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)}  color="income"  icon="↑" />
+        <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)} color="expense" icon="↓" />
         <KpiCard label="Balance ARS" sub={formatCurrency(kpis.balanceUSD, 'USD')} value={formatCurrency(kpis.balance)}      color={kpis.balance>=0?'income':'expense'} icon="" />
-        <KpiCard label="Tasa Ahorro ARS" sub={`USD: ${formatRate(kpis.savingsRateUSD)}`} value={`${formatRate(kpis.savingsRate)}`}            color="accent"  icon="" />
+        <KpiCard label="Tasa Ahorro ARS" sub={`USD: ${kpis.savingsRateUSD ?? 0}%`} value={`${kpis.savingsRate}%`}            color="accent"  icon="" />
       </div>
 
       {/* Cuentas del partner */}
       {partnerAccounts.length > 0 && (
         <div>
-          <h2 className="mb-3 flex items-center gap-2 text-base text-[var(--text)]"><Icon name="wallet" size={18} /> Cuentas de {partner.name}</h2>
+          <h2 className="text-sm font-display font-bold text-[var(--text)] mb-3">Cuentas de {partner.name}</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
             {partnerAccounts.map(a => (
               <div key={a.id} className="card p-4 border-[var(--border)]">
                 <div className="flex items-start justify-between mb-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className="grid size-9 shrink-0 place-items-center border border-[var(--border2)] bg-surface3 text-[var(--text)]">
-                      <Icon name={a.accountType === 'INVESTMENT' ? 'trend' : 'wallet'} size={17} />
+                    <div className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-sm flex-shrink-0"
+                      style={{backgroundColor:a.color+'33',border:`1px solid ${a.color}88`,color:a.color}}>
+                      {a.name.charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0">
                       <div className="text-sm font-display font-semibold text-[var(--text)] truncate">{a.name}</div>
                       {a.accountType && a.accountType !== 'REGULAR' && (
-                        <div className="text-xs text-[var(--subtle)]">{a.accountType === 'INVESTMENT' ? 'Inversión' : 'Crédito'}</div>
+                        <div className="text-xs text-[var(--subtle)]">{typeBadge[a.accountType]} {a.accountType==='INVESTMENT'?'Inversión':'Crédito'}</div>
                       )}
                     </div>
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <div className="flex justify-between gap-2">
+                  <div className="flex justify-between">
                     <span className="text-[var(--muted)] text-xs">ARS</span>
                     <span className={`font-mono font-bold text-sm ${(a.currentBalance||0)>=0?'text-income':'text-expense'}`}>{fmtARS(a.currentBalance)}</span>
                   </div>
                   {(a.currentBalanceUSD||0) !== 0 && (
-                    <div className="flex justify-between gap-2">
+                    <div className="flex justify-between">
                       <span className="text-[var(--muted)] text-xs">USD</span>
                       <span className={`font-mono font-bold text-sm ${(a.currentBalanceUSD||0)>=0?'text-accent-light':'text-expense'}`}>{fmtUSD(a.currentBalanceUSD)}</span>
                     </div>
@@ -311,10 +317,10 @@ export default function PartnerViewPage() {
               </div>
             ))}
           </div>
-          <div className="section-summary mt-3 p-3">
+          <div className="mt-2 card p-3 bg-surface3 border-[var(--border2)]">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-semibold">Total ARS</span>
-              <span className="font-mono font-bold text-sm">{fmtARS(partnerAccounts.reduce((s,a)=>s+(a.currentBalance||0),0))}</span>
+              <span className="text-xs font-display font-semibold text-[var(--muted)]">Total ARS</span>
+              <span className="font-mono font-bold text-sm text-accent-light">{fmtARS(partnerAccounts.reduce((s,a)=>s+(a.currentBalance||0),0))}</span>
             </div>
           </div>
         </div>
@@ -323,29 +329,97 @@ export default function PartnerViewPage() {
       {/* Charts */}
       {charts.monthly?.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="card min-w-0 p-4 sm:p-5"><h2 className="mb-4 flex items-center gap-2 text-sm"><Icon name="trend" size={17} /> Evolución mensual</h2><MonthlyLineChart data={charts.monthly} /></div>
-          <div className="card min-w-0 p-4 sm:p-5"><h2 className="mb-4 flex items-center gap-2 text-sm"><Icon name="chart" size={17} /> Apilado</h2><StackedBarChart data={charts.monthly} /></div>
+          <div className="card p-4 sm:p-5"><h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Evolución Mensual</h2><MonthlyLineChart currency={filters.currency || 'ARS'} data={charts.monthly} /></div>
+          <div className="card p-4 sm:p-5"><h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Apilado</h2><StackedBarChart currency={filters.currency || 'ARS'} data={charts.monthly} /></div>
         </div>
       )}
       {charts.categoryExpense?.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="card min-w-0 p-4 sm:p-5"><h2 className="mb-4 flex items-center gap-2 text-sm"><Icon name="category" size={17} /> Por categoría</h2><CategoryBarChart data={charts.categoryExpense} /></div>
-          <div className="card min-w-0 p-4 sm:p-5"><h2 className="mb-4 flex items-center gap-2 text-sm"><Icon name="layers" size={17} /> Distribución</h2><ExpensePieChart data={charts.pie} /></div>
+          <div className="card p-4 sm:p-5"><h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Por Categoría</h2><CategoryBarChart currency={filters.currency || 'ARS'} data={charts.categoryExpense} /></div>
+          <div className="card p-4 sm:p-5"><h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Distribución</h2><ExpensePieChart currency={filters.currency || 'ARS'} data={charts.categoryExpense} /></div>
         </div>
       )}
 
       {/* Transacciones con scroll infinito */}
       <div>
+        <h2 className="text-sm font-display font-bold text-[var(--text)] mb-3">Transacciones de {partner.name}</h2>
+
         {txLoading && transactions.length === 0 ? (
-          <LoadingIndicator label="Cargando movimientos…" />
+          <div className="text-center py-10 text-[var(--subtle)] text-sm">Cargando...</div>
+        ) : transactions.length === 0 ? (
+          <div className="card p-8 text-center">
+            <div className="text-3xl mb-2">📭</div>
+            <div className="text-[var(--muted)] text-sm">Sin transacciones para el período seleccionado</div>
+          </div>
         ) : (
-          <TransactionLedger title={`Transacciones de ${partner.name}`} data={transactions}
-            emptyMessage="Sin transacciones para el período seleccionado" />
+          <div className="card overflow-hidden">
+            {/* Desktop */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="border-b border-[var(--border)]">
+                  {['Fecha','Tipo','Categoría','Cuenta','Pago','Comentario','Monto'].map((h,i)=>(
+                    <th key={i} className={`px-3 py-3 text-xs font-display font-semibold text-[var(--subtle)] uppercase ${i===6?'text-right':'text-left'}`}>{h}</th>
+                  ))}
+                </tr></thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {transactions.map(tx=>(
+                    <tr key={tx.id} className="hover:bg-surface3/50 transition-colors">
+                      <td className="px-3 py-3 font-mono text-[var(--muted)] text-xs whitespace-nowrap">{formatDate(tx.date)}</td>
+                      <td className="px-3 py-3">
+                        {tx.isReimbursement
+                          ? <span className="inline-flex items-center gap-1 text-xs font-display font-semibold px-2 py-0.5 rounded-full bg-blue-500/20 border border-blue-500/30 text-blue-300">↩ Reembolso</span>
+                          : <span className={tx.type==='INCOME'?'badge-income':'badge-expense'}>{tx.type==='INCOME'?'↑ Ingreso':'↓ Gasto'}</span>
+                        }
+                      </td>
+                      <td className="px-3 py-3">
+                        <span className="flex items-center gap-1">
+                          {tx.category?.color&&<span className="w-2 h-2 rounded-full flex-shrink-0" style={{backgroundColor:tx.category.color}}/>}
+                          <span className="text-[var(--text2)] text-xs truncate max-w-24">{tx.category?.name||'—'}</span>
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 text-xs">
+                        {tx.sharedAccount ? <span className="text-violet-400 truncate max-w-20 block">{tx.sharedAccount.name} </span>
+                        : tx.account ? <span className="text-[var(--text2)] truncate max-w-20 block">{tx.account.name}</span>
+                        : <span className="text-[var(--subtle)]">—</span>}
+                      </td>
+                      <td className="px-3 py-3 text-xs text-[var(--muted)] whitespace-nowrap">{tx.paymentType?PT[tx.paymentType]:'—'}</td>
+                      <td className="px-3 py-3 text-[var(--muted)] text-xs truncate max-w-28">{tx.comment||'—'}</td>
+                      <td className={`px-3 py-3 text-right font-mono font-semibold text-sm whitespace-nowrap ${tx.type==='INCOME'?'text-income':'text-expense'}`}>
+                        {tx.type==='INCOME'?'+':'-'}{formatCurrency(tx.amount)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {/* Mobile */}
+            <div className="md:hidden divide-y divide-[var(--border)]">
+              {transactions.map(tx=>(
+                <div key={tx.id} className="p-4">
+                  <div className="flex flex-col sm:flex-row items-start justify-between gap-2 mb-1">
+                    {tx.isReimbursement
+                      ? <span className="inline-flex items-center gap-1 text-xs font-display font-semibold px-2 py-0.5 rounded-full bg-blue-500/20 border border-blue-500/30 text-blue-300">↩ Reimb.</span>
+                      : <span className={tx.type==='INCOME'?'badge-income':'badge-expense'}>{tx.type==='INCOME'?'↑ Ing':'↓ Gst'}</span>
+                    }
+                    <span className={`font-mono font-bold text-sm min-w-0 max-w-full [overflow-wrap:anywhere] ${tx.isReimbursement?'text-blue-300':tx.type==='INCOME'?'text-income':'text-expense'}`}>
+                      {tx.type==='INCOME'?'+':'-'}{formatCurrency(tx.amount)}
+                    </span>
+                  </div>
+                  <div className="text-xs text-[var(--subtle)] space-y-0.5">
+                    <div className="font-mono">{formatDate(tx.date)}</div>
+                    {tx.category&&<div className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full" style={{backgroundColor:tx.category.color}}/>{tx.category.name}</div>}
+                    {(tx.account||tx.sharedAccount)&&<div>{(tx.account||tx.sharedAccount)?.name}{tx.sharedAccount&&' '}</div>}
+                    {tx.comment&&<div>{tx.comment}</div>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
 
         {/* Sentinel scroll infinito — fuera del card */}
         <div ref={loaderRef} className="py-4 text-center text-xs text-[var(--subtle)]">
-          {loadingMore && <LoadingIndicator variant="inline" label="Cargando más movimientos…" />}
+          {loadingMore && 'Cargando más...'}
           {!hasMore && transactions.length > 0 && 'No hay más transacciones'}
         </div>
       </div>

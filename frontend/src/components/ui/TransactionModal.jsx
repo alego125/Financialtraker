@@ -1,11 +1,12 @@
-import Classification from './Classification';
+import { reportingDay as localToday } from '../../utils/reporting';
+import { compatibleAccount, isCard, canKeepUnassigned } from '../../utils/movementAccounts';
 import Icon from './Icon';
-import { useState, useEffect, useId } from 'react';
+import { useState, useEffect } from 'react';
 import api from '../../services/api';
 import Modal from './Modal';
 import MiniCalculatorModal from './MiniCalculatorModal';
 
-const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+
 
 const getDefaultForm = () => ({
   type: 'EXPENSE', amount: '', comment: '',
@@ -14,35 +15,44 @@ const getDefaultForm = () => ({
   paymentType: '', currency: 'ARS', isReimbursement: false,
 });
 
-export default function TransactionModal({ open, onClose, onSaved, transaction, fixedAccount, ledgerLayout = false }) {
-  const formId = useId();
+export default function TransactionModal({ open, onClose, onSaved, transaction, simulation, initialCurrency = 'ARS' }) {
   const [form, setForm]             = useState(getDefaultForm);
   const [categories, setCategories] = useState([]);
   const [accounts, setAccounts]     = useState([]);
   const [sharedAccounts, setShared] = useState([]);
+  const [ready, setReady] = useState(false);
   const [loading, setLoading]       = useState(false);
   const [error, setError]           = useState('');
   const [isBalanceError, setIsBalanceError] = useState(false);
-  const [showPass, setShowPass]     = useState(false); // unused here but pattern is set
   const [showCalc, setShowCalc]     = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) { setReady(false); return; }
+    if (simulation) {
+      setAccounts(simulation.accounts);
+      setCategories(simulation.categories);
+      setReady(true);
+      return;
+    }
     const controller = new AbortController();
-    api.get('/categories', { signal: controller.signal }).then(r => setCategories(r.data))
-      .catch(() => { if (!controller.signal.aborted) setError('No se pudieron cargar las categorías'); });
+    const config = { signal: controller.signal };
+    Promise.all([api.get('/categories', config), api.get('/accounts', config), api.get('/shared-accounts', config)])
+      .then(([cats, personal, shared]) => {
+        if (controller.signal.aborted) return;
+        setCategories(cats.data);
+        setAccounts(personal.data);
+        setShared(shared.data);
+        setReady(true);
+      }).catch(() => {
+        if (!controller.signal.aborted) setError('No se pudieron consultar las cuentas y categorías. Cerrá y volvé a intentar.');
+      });
     return () => controller.abort();
-  }, [open]);
-
-  useEffect(() => {
-    api.get('/accounts').then(r => setAccounts(r.data)).catch(() => {});
-    api.get('/shared-accounts').then(r => setShared(r.data)).catch(() => {});
-  }, []);
+  }, [open, simulation]);
 
   useEffect(() => {
     if (transaction) {
       setForm({
-        originalId:transaction.originalId,meta:transaction.meta||{},type: transaction.type,
+        type: transaction.type,
         amount: String(parseFloat(transaction.amount)),
         comment: transaction.comment || '',
         date: transaction.date?.slice(0, 10) || localToday(),
@@ -54,106 +64,110 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
         isReimbursement: transaction.isReimbursement || false,
       });
     } else {
-      setForm(getDefaultForm());
+      setForm({ ...getDefaultForm(), currency: initialCurrency, ...simulation?.defaults });
     }
     setError('');
     setIsBalanceError(false);
     setShowCalc(false);
-  }, [transaction, open]);
+  }, [transaction, open, simulation, initialCurrency]);
 
-  const accountContext = transaction ? null : fixedAccount;
   const filteredCategories = categories.filter(c => c.type === form.type);
 
-  const handleSubmit = async (e,confirm=false) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!ready || loading) return;
     if (!form.amount || parseFloat(form.amount) <= 0) return setError('Monto debe ser mayor a 0');
     if (!form.date) return setError('Fecha requerida');
     if (!form.categoryId) return setError('Categoría requerida');
-    if (!accountContext && !form.accountId && !form.sharedAccountId) return setError('Seleccioná una cuenta');
+    if (!allowUnassigned && (!selected || !eligible(selected))) return setError('Seleccioná una cuenta');
     setError(''); setLoading(true);
     try {
-      const accountId = accountContext ? (accountContext.isShared ? null : accountContext.account.id) : form.accountId || null;
-      const sharedAccountId = accountContext ? (accountContext.isShared ? accountContext.account.id : null) : form.sharedAccountId || null;
       const payload = {
-        ...form,confirm,
+        ...form,
         amount: parseFloat(form.amount),
-        accountId,
-        sharedAccountId,
-        paymentType: form.type === 'EXPENSE' ? (form.paymentType || null) : null,
+        accountId: form.accountId || null,
+        sharedAccountId: form.sharedAccountId || null,
+        paymentType: isCard(selected) ? 'CREDITO' : form.type === 'EXPENSE' ? (form.paymentType || null) : null,
       };
+      if (simulation) {
+        simulation.save(payload);
+        onClose();
+        return;
+      }
       if (transaction) await api.put(`/transactions/${transaction.id}`, payload);
       else             await api.post('/transactions', payload);
       onSaved(); onClose();
     } catch (err) {
       const code = err.response?.data?.code;
-      if(code==='REVIEW'&&window.confirm(err.response.data.error+'. ¿Guardar de todas formas?'))return handleSubmit(e,true);
       setIsBalanceError(code === 'INSUFFICIENT_BALANCE');
-      setError(err.response?.data?.error || err.response?.data?.errors?.[0]?.msg || 'Error al guardar');
+      setError((simulation && err.message) || err.response?.data?.error || err.response?.data?.errors?.[0]?.msg || 'Error al guardar');
     } finally { setLoading(false); }
   };
 
+  const selected = form.accountId ? accounts.find(a => a.id === form.accountId)
+    : sharedAccounts.find(a => a.id === form.sharedAccountId);
+  const choices = [
+    ...accounts.map(a => ({ ...a, accountId: a.id, sharedAccountId: '' })),
+    ...sharedAccounts.map(a => ({ ...a, accountId: '', sharedAccountId: a.id })),
+  ];
+  const cards = choices.filter(isCard);
+  const eligible = account => compatibleAccount(account, form);
+  const allowUnassigned = canKeepUnassigned(transaction, form);
+  const availableAccounts = accounts.filter(eligible);
+  const availableShared = sharedAccounts.filter(eligible);
+  const accountSelectValue = !selected || !eligible(selected) ? ''
+    : form.accountId ? 'personal::' + form.accountId : 'shared::' + form.sharedAccountId;
+
   const set = (k, v) => setForm(p => {
     const u = { ...p, [k]: v };
-    if(k==='isReimbursement'){u.meta={...u.meta,parts:[],classification:'',frequency:''};u.originalId=null;}
-    if (k === 'type') { u.categoryId = ''; u.paymentType = ''; u.isReimbursement = false; u.meta={};u.originalId=null; }
-    if (k === 'accountId' && v) u.sharedAccountId = '';
-    if (k === 'sharedAccountId' && v) u.accountId = '';
+    if (k === 'type' && v !== p.type) {
+      u.categoryId = ''; u.paymentType = ''; u.isReimbursement = false;
+      if (isCard(selected)) { u.accountId = ''; u.sharedAccountId = ''; }
+    }
+    if (k === 'paymentType' && (v === 'CREDITO') !== isCard(selected)) {
+      const options = v === 'CREDITO' ? cards : choices.filter(a => !isCard(a));
+      const single = options.length === 1 ? options[0] : null;
+      u.accountId = single?.accountId || '';
+      u.sharedAccountId = single?.sharedAccountId || '';
+    }
     return u;
   });
 
   const handleAccountSelect = (e) => {
-    const val = e.target.value;
-    if (!val) { setForm(p => ({ ...p, accountId: '', sharedAccountId: '' })); return; }
-    const [type, id] = val.split('::');
-    if (type === 'personal') setForm(p => ({ ...p, accountId: id, sharedAccountId: '' }));
-    else setForm(p => ({ ...p, sharedAccountId: id, accountId: '' }));
+    const [type, id] = e.target.value.split('::');
+    const account = (type === 'personal' ? accounts : sharedAccounts).find(a => a.id === id);
+    setForm(p => ({ ...p, accountId: type === 'personal' ? id : '', sharedAccountId: type === 'shared' ? id : '',
+      paymentType: isCard(account) ? 'CREDITO' : p.paymentType }));
   };
-
-  const accountSelectValue = form.accountId
-    ? `personal::${form.accountId}`
-    : form.sharedAccountId ? `shared::${form.sharedAccountId}` : '';
-
-  const selectedAccount = form.accountId
-    ? accounts.find(a => a.id === form.accountId)
-    : sharedAccounts.find(a => a.id === form.sharedAccountId);
 
   const formatBalance = (a) => {
     if (form.currency === 'USD') return `U$D ${parseFloat(a.currentBalanceUSD || 0).toLocaleString('es-AR', { minimumFractionDigits: 2 })}`;
     return `$ ${parseFloat(a.currentBalance || 0).toLocaleString('es-AR', { minimumFractionDigits: 2 })}`;
   };
 
-  const typeLabel = { REGULAR: '', INVESTMENT: ' ', CREDIT: ' ' };
-
-  const formActions = (
-    <div className={`flex flex-wrap gap-3 ${ledgerLayout ? 'justify-end px-4 py-3 sm:px-5' : 'pt-2'}`}>
-      <button type="button" onClick={onClose} className={`btn-secondary ${ledgerLayout ? 'rounded-none' : 'flex-1'}`}>Cancelar</button>
-      <button type="submit" form={formId} disabled={loading} className={`btn-primary ${ledgerLayout ? 'rounded-none' : 'flex-1'}`}>
-        {loading ? 'Guardando...' : transaction ? 'Actualizar' : 'Crear'}
-      </button>
-    </div>
-  );
+  const typeLabel = { REGULAR: '', INVESTMENT: ' (inversión)', CREDIT: ' (crédito)' };
 
   return (
-    <Modal open={open} onClose={onClose} title={transaction ? 'Editar Transacción' : 'Nueva Transacción'}
-      flush={ledgerLayout} size={ledgerLayout ? 'lg' : 'md'} footer={ledgerLayout ? formActions : undefined}>
-      <div className={ledgerLayout ? 'p-4 sm:p-5 [&_.input]:rounded-none [&_.input]:border-[var(--field-border)] [&_button]:rounded-none [&_button[aria-pressed=true]]:border-[var(--rail-accent)] [&_button[aria-pressed=true]]:bg-[var(--rail-active)] [&_button[aria-pressed=true]]:text-[var(--rail-accent)]' : undefined}>
+    <Modal open={open} busy={loading} onClose={onClose} title={transaction ? 'Editar Transacción' : 'Nueva Transacción'}>
       {error && (
         <div role="alert" className={`rounded-xl px-4 py-2.5 text-sm mb-4 border ${
           isBalanceError
-            ? 'bg-yellow-500/10 border-yellow-500/30 text-yellow-400'
+            ? 'bg-yellow-500/10 border-yellow-500/30 text-[var(--warning)]'
             : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
         }`}>
           {isBalanceError && <span className="mr-1.5">⚠️</span>}
           {error}
         </div>
       )}
-      <form id={formId} onSubmit={handleSubmit} className="space-y-4">
+      {!ready && !error && <p role="status">Cargando cuentas y categorías…</p>}
+      <form onSubmit={handleSubmit}>
+        <fieldset className="space-y-4 min-w-0" disabled={loading || !ready}>
 
         {/* Type toggle */}
-        <div className={ledgerLayout ? 'border border-[var(--border)] bg-surface3 p-3' : undefined}>
-          <span className="label" id={`${formId}-type`}>Tipo</span>
-          <div role="group" aria-labelledby={`${formId}-type`} className={ledgerLayout ? 'grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2' : 'grid grid-cols-2 gap-2'}>
-            {(['INCOME', 'EXPENSE']).map(t => (
+        <div>
+          <label className="label">Tipo</label>
+          <div className="grid grid-cols-2 gap-2">
+            {['INCOME','EXPENSE'].map(t => (
               <button key={t} type="button" aria-pressed={form.type === t} onClick={() => set('type', t)}
                 className={`py-2.5 rounded-xl text-sm font-display font-semibold border transition-all ${
                   form.type === t
@@ -179,16 +193,16 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
         {/* Amount + Currency + Date */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div className="col-span-1">
-            <label htmlFor={`${formId}-currency`} className="label">Moneda</label>
-            <select id={`${formId}-currency`} className="input" value={form.currency} onChange={e => set('currency', e.target.value)}>
+            <label className="label">Moneda</label>
+            <select aria-label="Moneda" className="input" value={form.currency} onChange={e => set('currency', e.target.value)}>
               <option value="ARS">$ ARS</option>
               <option value="USD">U$D USD</option>
             </select>
           </div>
           <div className="sm:col-span-2">
-            <label htmlFor={`${formId}-amount`} className="label">Monto</label>
+            <label className="label">Monto</label>
             <div className="flex flex-col sm:flex-row gap-2">
-              <input id={`${formId}-amount`} type="number" step="0.01" min="0.01" className="input flex-1" placeholder="0.00" value={form.amount} onChange={e => set('amount', e.target.value)} />
+              <input aria-label="Monto" required type="number" step="0.01" min="0.01" max="9999999999.99" className="input flex-1" placeholder="0.00" value={form.amount} onChange={e => set('amount', e.target.value)} />
               <button type="button" onClick={() => setShowCalc(true)}
                 className="btn-secondary px-3 flex-shrink-0 w-full sm:w-auto" aria-label="Abrir calculadora" title="Abrir calculadora" aria-haspopup="dialog"><Icon name="calculator" size={20} /><span>Calculadora</span></button>
             </div>
@@ -196,35 +210,35 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
         </div>
 
         <div>
-          <label htmlFor={`${formId}-date`} className="label">Fecha</label>
-          <input id={`${formId}-date`} type="date" className="input" value={form.date} onChange={e => set('date', e.target.value)} required />
+          <label className="label">Fecha</label>
+          <input aria-label="Fecha" type="date" min={simulation?.min} max={simulation?.max} className="input" value={form.date} onChange={e => set('date', e.target.value)} required />
         </div>
 
         {/* Category + Payment type */}
         {form.type === 'EXPENSE' ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label htmlFor={`${formId}-category`} className="label">Categoría</label>
-              <select id={`${formId}-category`} className="input" value={form.categoryId} onChange={e => set('categoryId', e.target.value)} required>
+              <label className="label">Categoría</label>
+              <select aria-label="Categoría" className="input" value={form.categoryId} onChange={e => set('categoryId', e.target.value)} required>
                 <option value="">Seleccionar...</option>
                 {filteredCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </div>
             <div>
-              <label htmlFor={`${formId}-payment`} className="label">Tipo de Pago</label>
-              <select id={`${formId}-payment`} className="input" value={form.paymentType} onChange={e => set('paymentType', e.target.value)}>
+              <label className="label">Tipo de Pago</label>
+              <select aria-label="Tipo de pago" className="input" value={form.paymentType} onChange={e => set('paymentType', e.target.value)}>
                 <option value="">Sin especificar</option>
                 <option value="EFECTIVO"> Efectivo</option>
                 <option value="DEBITO"> Débito</option>
-                <option value="CREDITO"> Crédito</option>
+                <option value="CREDITO" disabled={!cards.length}>Crédito{!cards.length && ready ? ' (sin tarjetas)' : ''}</option>
                 <option value="TRANSFERENCIA"> Transferencia</option>
               </select>
             </div>
           </div>
         ) : (
           <div>
-            <label htmlFor={`${formId}-category`} className="label">Categoría</label>
-            <select id={`${formId}-category`} className="input" value={form.categoryId} onChange={e => set('categoryId', e.target.value)} required>
+            <label className="label">Categoría</label>
+            <select aria-label="Categoría" className="input" value={form.categoryId} onChange={e => set('categoryId', e.target.value)} required>
               <option value="">Seleccionar...</option>
               {filteredCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -232,62 +246,54 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
         )}
 
         {/* Account */}
-        {accountContext ? (
-          <div>
-            <p className="label">Cuenta</p>
-            <p className="border border-[var(--border)] bg-surface3 px-3 py-2 text-sm [overflow-wrap:anywhere]">
-              {accountContext.account.name}
-              {accountContext.isShared && <span className="ml-2 text-xs text-[var(--muted)]">Compartida</span>}
-            </p>
-          </div>
-        ) : <div>
-          <label htmlFor={`${formId}-account`} className="label">Cuenta</label>
-          <select id={`${formId}-account`} className="input" value={accountSelectValue} onChange={handleAccountSelect} required>
-            <option value="">Seleccionar cuenta...</option>
-            {accounts.length > 0 && (
+        <div>
+          <label className="label">Cuenta</label>
+          <select aria-label="Cuenta" className="input" value={accountSelectValue} onChange={handleAccountSelect} required={!allowUnassigned}>
+            <option value="">{allowUnassigned ? 'Sin cuenta asignada' : 'Seleccionar cuenta...'}</option>
+            {availableAccounts.length > 0 && (
               <optgroup label="Mis cuentas">
-                {accounts.map(a => (
+                {availableAccounts.map(a => (
                   <option key={a.id} value={`personal::${a.id}`}>
                     {a.name}{typeLabel[a.accountType] || ''} — {formatBalance(a)}
                   </option>
                 ))}
               </optgroup>
             )}
-            {sharedAccounts.length > 0 && (
+            {availableShared.length > 0 && (
               <optgroup label="Cuentas compartidas">
-                {sharedAccounts.map(a => (
+                {availableShared.map(a => (
                   <option key={a.id} value={`shared::${a.id}`}>
-                    {a.name} (con {a.partner?.name})
+                    {a.name}{typeLabel[a.accountType]} (con {a.partner?.name})
                   </option>
                 ))}
               </optgroup>
             )}
           </select>
-          {(accountContext?.account || selectedAccount)?.accountType === 'CREDIT' && form.type === 'INCOME' && (
-            <p className="text-xs text-[var(--subtle)] mt-1.5">
-              {form.isReimbursement
-                ? 'Vinculá el reembolso con un gasto de esta tarjeta.'
-                : 'El ingreso reduce la deuda o deja saldo a favor. Si pagaste la tarjeta desde otra cuenta, usá Pagar Tarjeta.'}
-            </p>
+          {form.paymentType === 'CREDITO' && <p className="text-xs text-[var(--muted)] mt-1.5">
+            La compra aumenta la deuda de la tarjeta. El saldo del banco se mantiene hasta que la pagues.
+          </p>}
+          {ready && !filteredCategories.length && <p className="text-xs text-[var(--muted)] mt-1.5">Creá una categoría para este tipo de movimiento en Categorías.</p>}
+          {ready && !allowUnassigned && !availableAccounts.length && !availableShared.length && (
+            <p className="text-xs text-[var(--subtle)] mt-1.5">No hay cuentas compatibles. Creá una en <strong className="text-[var(--text2)]">Cuentas</strong>.</p>
           )}
-          {accounts.length === 0 && sharedAccounts.length === 0 && (
-            <p className="text-xs text-[var(--subtle)] mt-1.5">No tenés cuentas. Creá una en <strong className="text-[var(--text2)]">Cuentas</strong>.</p>
-          )}
-        </div>}
+        </div>
 
         {/* Comment */}
         <div>
-          <label htmlFor={`${formId}-comment`} className="label">Comentario (opcional)</label>
-          <input id={`${formId}-comment`} type="text" className="input" placeholder="Descripción..."
+          <label className="label">Comentario (opcional)</label>
+          <input type="text" aria-label="Comentario" className="input" placeholder="Descripción..."
             value={form.comment} onChange={e => set('comment', e.target.value)} />
         </div>
 
-        <Classification form={form} set={set}/>
-        {!ledgerLayout && formActions}
+        </fieldset>
+        <div className="flex gap-3 pt-6">
+          <button type="button" disabled={loading} onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
+          <button type="submit" disabled={loading || !ready} className="btn-primary flex-1">
+            {loading ? 'Guardando...' : transaction ? 'Actualizar' : 'Crear'}
+          </button>
+        </div>
       </form>
-      </div>
       <MiniCalculatorModal
-        ledgerLayout={ledgerLayout}
         open={showCalc}
         onClose={() => setShowCalc(false)}
         onUseResult={(result) => {

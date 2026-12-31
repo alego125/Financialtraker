@@ -1,15 +1,18 @@
-const {money,decimal}=require('./decimal');
-const exchangeAmount=(usd,rate)=>money(decimal(usd).mul(rate));
 const { validateBalanceChanges } = require('./balanceChanges');
-async function validateExchange(prisma, body, accountId, sharedAccountId) {
-  const usd = Number(body.usdAmount), rate = Number(body.rate);
-  if (!Number.isFinite(usd) || usd === 0 || !Number.isFinite(rate) || rate <= 0) return { error: 'Monto USD o cotización inválidos' };
+const { decimal, money } = require('./decimal');
+
+async function prepareExchange(prisma, account, body, shared) {
+  if (account.accountType === 'CREDIT') return { error: 'No podés comprar divisas con una tarjeta de crédito' };
+  const usdAmount = Number(body.usdAmount), rate = Number(body.rate);
+  if (!Number.isFinite(usdAmount) || usdAmount === 0 || !Number.isFinite(rate) || rate <= 0) return { error: 'Monto USD o cotización inválidos' };
   if (body.date && !Number.isFinite(new Date(body.date).getTime())) return { error: 'Fecha inválida' };
-  const ars = exchangeAmount(body.usdAmount,body.rate);
-  if (!Number.isFinite(ars) || ars === 0) return { error: 'El importe debe ser de al menos un centavo' };
-  return validateBalanceChanges(prisma, [
-    { accountId, sharedAccountId, currency: 'ARS', delta: -ars },
-    { accountId, sharedAccountId, currency: 'USD', delta: usd },
+  const arsAmount = money(decimal(usdAmount).mul(rate));
+  if (arsAmount === 0 || Math.abs(arsAmount) >= 1e10) return { error: 'El importe en pesos está fuera del rango admitido' };
+  const source = shared ? { sharedAccountId: account.id } : { accountId: account.id };
+  const error = await validateBalanceChanges(prisma, [
+    { ...source, currency: 'ARS', delta: -arsAmount },
+    { ...source, currency: 'USD', delta: usdAmount },
   ]);
+  return error || { usdAmount, rate, arsAmount };
 }
-module.exports = { exchangeAmount,validateExchange };
+module.exports = { prepareExchange };

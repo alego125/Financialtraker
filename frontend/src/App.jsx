@@ -1,8 +1,8 @@
-import LoadingIndicator from './components/ui/LoadingIndicator';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 const LoginPage = lazy(() => import('./pages/LoginPage'));
+const DemoPage = lazy(() => import("./pages/DemoPage"));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const TransactionsPage = lazy(() => import('./pages/TransactionsPage'));
@@ -21,15 +21,13 @@ const ReportPage = lazy(() => import('./pages/ReportPage'));
 import Layout              from './components/layout/Layout';
 
 const PrivateRoute = ({ children }) => {
-  const { user, loading, sessionError } = useAuth();
-  if (loading) return <LoadingIndicator variant="screen" label="Comprobando sesión…" />;
-  if (sessionError) return <p role="alert" className="p-6">{sessionError}</p>;
+  const { user, loading } = useAuth();
+  if (loading) return <p role="status" className="p-6">Comprobando sesión…</p>;
   return user ? children : <Navigate to="/login" replace />;
 };
 const PublicRoute = ({ children }) => {
-  const { user, loading, sessionError } = useAuth();
-  if (loading) return <LoadingIndicator variant="screen" label="Comprobando sesión…" />;
-  if (sessionError) return <p role="alert" className="p-6">{sessionError}</p>;
+  const { user, loading } = useAuth();
+  if (loading) return <p role="status" className="p-6">Comprobando sesión…</p>;
   return user ? <Navigate to="/" replace /> : children;
 };
 
@@ -37,9 +35,10 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Suspense fallback={<LoadingIndicator variant="screen" label="Cargando pantalla…" />}><Routes>
-          <Route path="/login"            element={<PublicRoute><LoginPage /></PublicRoute>} />
-          <Route path="/register"         element={<PublicRoute><LoginPage signup /></PublicRoute>} />
+        <Suspense fallback={<p role="status" className="p-6">Cargando…</p>}><Routes>
+          <Route path="/demo" element={<DemoPage />} />
+          <Route path="/login"            element={<PublicRoute><LoginPage key="login" /></PublicRoute>} />
+          <Route path="/register"         element={<PublicRoute><LoginPage key="register" signup /></PublicRoute>} />
           <Route path="/forgot-password"  element={<PublicRoute><ForgotPasswordPage /></PublicRoute>} />
           <Route path="/" element={<PrivateRoute><Layout /></PrivateRoute>}>
             <Route index                        element={<DashboardPage />} />

@@ -16,16 +16,17 @@ test('analysis previous custom period is adjacent, equal duration, and never ove
 test('shared dashboard account filter never creates an unconstrained OR branch', async () => {
   const seen = [];
   const prisma = { partnership: { findFirst: async () => ({}) }, transaction: { findMany: async ({where}) => { seen.push(where); return []; } }, user: { findUnique: async () => ({id:'u'}) }, sharedAccount: { findMany: async () => [] } };
+  prisma.$transaction = run => run(prisma);
   await loadController('dashboard', prisma).getSharedDashboard({ userId:'u', params:{partnerId:'p'}, query:{accountId:'selected', month:'2026-10'} }, response(), next);
   assert.equal(seen.length, 2);
   for (const where of seen) assert.ok(!where.OR || where.OR.every(branch => Object.values(branch).every(value => value !== undefined)));
 });
 test('partner listing applies currency and list account/category filters with inclusive UTC dates', async () => {
   let seen;
-  const prisma = { category: {findMany:async()=>[{id:'c',name:'Viajes',type:'EXPENSE'},{id:'d',name:'Viajes',type:'EXPENSE'}]}, partnership: {findFirst:async()=>({})}, transaction:{ findMany:async args => {seen=args; return [];}, count:async()=>0 }, user:{findUnique:async()=>({})} };
+  const prisma = { partnership: {findFirst:async()=>({})}, transaction:{ findMany:async args => {seen=args; return [];}, count:async()=>0 }, user:{findUnique:async()=>({})} };
   await loadController('partnership', prisma).getPartnerData({userId:'u',params:{partnerId:'p'},query:{currency:'USD',accountIds:'a,b',categoryIds:'c',dateTo:'2026-10-03'}},response(),next);
   assert.equal(seen.where.currency,'USD');
-  assert.deepEqual([...seen.where.categoryId.in],['c','d']);
+  assert.equal(seen.where.categoryId.in[0],'c');
   assert.equal(seen.where.OR[1].sharedAccountId.in[1],'b');
   assert.equal(seen.where.date.lte.toISOString(),'2026-10-03T23:59:59.999Z');
 });
@@ -117,27 +118,4 @@ test('transfer list applies account lists, currency and inclusive calendar bound
   assert.equal(args.where.OR[3].toSharedAccountId.in[1],'s');
   assert.equal(args.where.date.lte.toISOString(),'2026-02-28T23:59:59.999Z');
   assert.equal(args.skip,5);assert.equal(args.orderBy[1].id,'desc');
-});
-
-test('analysis keeps shared balances separate and scopes the combined view to the chosen pair', async () => {
-  const {db, calls} = analysisDb();
-  db.partnership = { findFirst: async () => ({}) };
-  db.sharedAccount.findMany = async args => {
-    calls.shared.push(args);
-    return [{ id: 'joint', name: 'Cuenta compartida' }];
-  };
-  db.$queryRaw = async () => [{ id: 'joint', ars: '0', usd: '125.25' }];
-  const controller = loadController('analysis', db);
-  const mine = response();
-  await controller.getAnalysis({ userId: 'u', query: { source: 'mine', currency: 'USD' } }, mine, next);
-  const both = response();
-  await controller.getAnalysis({ userId: 'u', query: { source: 'both', partnerId: 'p', accountIds: 'joint' } }, both, next);
-  assert.equal(mine.body.mine.kpis.balanceUSD, 0);
-  assert.equal(mine.body.shared.totalBalanceUSD, 125.25);
-  assert.equal(both.body.combined.kpis.balanceUSD, 0);
-  assert.equal(both.body.shared.totalBalanceUSD, 125.25);
-  assert.deepEqual(JSON.parse(JSON.stringify(calls.shared[1].where)), {
-    OR: [{ userAId: 'u', userBId: 'p' }, { userAId: 'p', userBId: 'u' }],
-    id: { in: ['joint'] },
-  });
 });
