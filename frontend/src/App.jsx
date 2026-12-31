@@ -2,7 +2,6 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './hooks/useAuth';
 const LoginPage = lazy(() => import('./pages/LoginPage'));
-const DemoPage = lazy(() => import("./pages/DemoPage"));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const TransactionsPage = lazy(() => import('./pages/TransactionsPage'));
@@ -36,7 +35,6 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Suspense fallback={<p role="status" className="p-6">Cargando…</p>}><Routes>
-          <Route path="/demo" element={<DemoPage />} />
           <Route path="/login"            element={<PublicRoute><LoginPage key="login" /></PublicRoute>} />
           <Route path="/register"         element={<PublicRoute><LoginPage key="register" signup /></PublicRoute>} />
           <Route path="/forgot-password"  element={<PublicRoute><ForgotPasswordPage /></PublicRoute>} />

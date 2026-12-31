@@ -25,7 +25,7 @@ npm run test:integration
 npm audit --audit-level=high
 ```
 
-En `frontend`, ejecutá `npm ci`, `npm run build` y `npm audit --audit-level=high`. El comando opcional `npm run demo` genera un HTML local autónomo. Conservá ese archivo fuera de los recursos publicados. La aplicación web ya tiene su propia ruta `/demo`.
+En `frontend`, ejecutá `npm ci`, `npm run build` y `npm audit --audit-level=high`. Publicá únicamente `dist`. El comando opcional `npm run demo` genera una copia local en `offline/`, fuera del directorio de producción.
 
 ## 3. Publicar en orden
 

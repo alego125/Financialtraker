@@ -63,10 +63,6 @@ export default function LoginPage({ signup = false }) {
         <Icon name="arrow" size={19} />
       </button>
     </form>
-    {!signup && <>
-      <div className="auth-divider">o</div>
-      <Link className="auth-demo" to="/demo"><Icon name="play" size={20} />Explorar demo</Link>
-    </>}
     <p className="auth-switch">{signup
       ? <>¿Ya tenés cuenta? <Link to="/login">Iniciá sesión</Link></>
       : <>¿No tenés cuenta? <Link to="/register">Registrate</Link></>}</p>

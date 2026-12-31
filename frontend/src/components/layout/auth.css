@@ -92,7 +92,7 @@
 .auth-input input::placeholder { color: var(--ink-soft); opacity: 1; }
 .auth-input button { width: 48px; height: 48px; display: grid; place-items: center; }
 .auth-input:focus-within { border-color: var(--link); outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.auth-primary, .auth-demo {
+.auth-primary {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -105,10 +105,7 @@
 .auth-primary { background: var(--primary); color: var(--on-primary); margin-top: 8px; }
 .auth-primary:hover { background: var(--primary-hover); }
 .auth-primary:disabled { background: var(--control-disabled); color: var(--muted); cursor: wait; }
-.auth-demo { border: 1px solid var(--line); }
-.auth-demo:hover, .auth-theme:hover, .auth-contact { background: var(--surface3); }
-.auth-divider { display: flex; align-items: center; gap: 16px; margin-block: 20px; font-size: .875rem; color: var(--ink-soft); }
-.auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.auth-theme:hover, .auth-contact { background: var(--surface3); }
 .auth-switch { margin-top: 32px; font-size: .9rem; text-align: center; }
 .auth-content .auth-error { background: var(--error-tint); color: var(--danger); border-radius: 10px; padding: 12px; font-size: .875rem; }
 .auth-contact { margin-bottom: 24px; padding: 20px; border-radius: 14px; overflow-wrap: anywhere; }
@@ -136,7 +133,6 @@
   .auth-content h1 + p { margin: 8px 0 24px; }
   .auth-form { gap: 16px; }
   .auth-input input { font-size: 1rem; }
-  .auth-divider { margin-block: 16px; }
   .auth-switch { margin-top: 24px; }
 }
 

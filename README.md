@@ -2,11 +2,9 @@
 
 Seguimiento financiero con React, Express, Prisma y PostgreSQL. Requiere Node 22.12 o posterior y PostgreSQL 14 o posterior.
 
-## Demo interactiva
+## Demo local
 
-Desde la pantalla de inicio de sesión, elegí **Explorar demo**. La ruta `/demo` usa movimientos ficticios en memoria. Permite probar el resumen en ARS y USD, cambiar de mes, crear, editar, eliminar o deshacer movimientos y exportar el mes y la moneda seleccionados en CSV. Recargar o salir descarta los cambios.
-
-Para generar una copia autónoma, con las dependencias de `frontend` instaladas, ejecutá `npm run demo` en ese directorio. Abrí `dist/FinTrack-demo.html` en un navegador. Incluye el código, la fuente y la ilustración. No necesita servidor ni credenciales. Si también vas a compilar la aplicación, ejecutá primero `npm run build`, ya que Vite limpia `dist` al compilar.
+Con las dependencias de `frontend` instaladas, ejecutá `npm run demo` en ese directorio y abrí `offline/FinTrack-demo.html`. Usa datos ficticios en memoria y funciona sin servidor. La demo queda fuera de la aplicación publicada y de `dist`.
 
 ## Lectura del resumen
 

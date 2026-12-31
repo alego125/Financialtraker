@@ -39,8 +39,8 @@ const styles = result.output.filter(file => file.fileName.endsWith('.css')).map(
   .replaceAll('/inter.woff2', await encode('inter.woff2', 'font/woff2'));
 const license = await readFile('public/Inter-LICENSE.txt', 'utf8');
 
-await mkdir('dist', { recursive: true });
-await writeFile('dist/FinTrack-demo.html', `<!doctype html>
+await mkdir('offline', { recursive: true });
+await writeFile('offline/FinTrack-demo.html', `<!doctype html>
 <html lang="es-AR"><head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
