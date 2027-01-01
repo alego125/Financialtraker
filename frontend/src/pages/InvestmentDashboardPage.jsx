@@ -5,12 +5,11 @@ import useLiquidity from '../hooks/useLiquidity';
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
+  ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts';
 import { portfolioInCurrency } from '../utils/portfolio';
-import { formatCurrency, formatQuantity, formatMonth } from '../utils/format';
-import KpiCard from '../components/ui/KpiCard';
-import { ExpensePieChart } from '../components/charts/Charts';
+import { formatCurrency, formatQuantity, formatMonth, formatDate } from '../utils/format';
+import './investment-dashboard.css';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const monthKey = (d) => {
@@ -18,26 +17,111 @@ const monthKey = (d) => {
   return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
 };
 
-const tooltipStyle = {
-  backgroundColor: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: '12px',
-  color: 'var(--text)', fontFamily: 'DM Sans, sans-serif', fontSize: '12px', padding: '10px 14px',
-};
+const number = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+const axisNumber = new Intl.NumberFormat('es-AR', { notation: 'compact', maximumFractionDigits: 1 });
+const pct = value => number.format(round2(value)) + ' %';
+const signed = (value, label) => (value > 0 ? '+' : '') + label;
+const tone = value => value < 0 ? 'text-expense' : value > 0 ? 'text-income' : '';
+const category = i => 'var(--chart-category-' + (i % 10 + 1) + ')';
 
-const ActivityTooltip = ({ active, payload, label, currency }) => {
+function ActivityTooltip({ active, payload, label, currency }) {
   if (!active || !payload?.length) return null;
-  return (
-    <div style={tooltipStyle} className="shadow-xl">
-      <p style={{ color: 'var(--muted)', fontSize: '0.65rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>{formatMonth(label)}</p>
-      {payload.map((p, i) => (
-        <div key={i} className="flex items-center gap-2 text-sm">
-          <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: p.color }} />
-          <span style={{ color: 'var(--muted)', fontSize: '0.75rem' }}>{p.name}:</span>
-          <span className="font-mono font-medium">{formatCurrency(p.value, currency)}</span>
-        </div>
-      ))}
-    </div>
-  );
-};
+  return <div className="portfolio-tip">
+    <strong>{formatMonth(label)}</strong>
+    {payload.map(series => <div key={series.dataKey}>
+      <span>{series.name}</span>
+      <strong>{formatCurrency(series.value, currency)}</strong>
+    </div>)}
+  </div>;
+}
+
+function Activity({ monthlySeries, currency }) {
+  return <section className="portfolio-panel portfolio-activity">
+    <h2>Actividad mensual y capital acumulado ({currency})</h2>
+    {monthlySeries.length ? <>
+      <div className="portfolio-key">
+        <span>Compras</span><span>Ventas</span>
+        <span>Capital neto acumulado</span><span>Ganancia realizada acumulada</span>
+      </div>
+      <div className="portfolio-plot">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={monthlySeries} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+            accessibilityLayer aria-label={'Actividad mensual en ' + currency}>
+            <CartesianGrid stroke="var(--chart-rule)" strokeDasharray="3 4" vertical={false} />
+            <XAxis dataKey="month" tickFormatter={formatMonth} minTickGap={24} tickMargin={8}
+              axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} />
+            <YAxis tickFormatter={v => axisNumber.format(v)} width={56} tickCount={6}
+              axisLine={false} tickLine={false} tick={{ fill: 'var(--muted)', fontSize: 12 }} />
+            <Tooltip content={<ActivityTooltip currency={currency} />} cursor={{ fill: 'var(--rail-hover)' }} />
+            <Bar dataKey="buy" fill="var(--chart-green)" radius={[4,4,0,0]} maxBarSize={20} name="Compras" isAnimationActive={false} />
+            <Bar dataKey="sell" fill="var(--chart-red)" radius={[4,4,0,0]} maxBarSize={20} name="Ventas" isAnimationActive={false} />
+            <Line dataKey="netCapital" stroke="var(--primary)" strokeWidth={3} dot={{ r: 3, fill: 'var(--surface2)' }} name="Capital neto acumulado" isAnimationActive={false} />
+            <Line dataKey="cumRealized" stroke="var(--chart-secondary)" strokeWidth={2} strokeDasharray="5 3" dot={{ r: 2 }} name="Ganancia realizada acumulada" isAnimationActive={false} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+    </> : <p className="portfolio-blank">Sin operaciones en {currency}</p>}
+  </section>;
+}
+
+function Allocation({ rows, activePositions, currency }) {
+  const total = rows.reduce((sum, row) => sum + row.value, 0);
+  let start = 0;
+  return <section className="portfolio-panel portfolio-composition">
+    <h2>Distribución por activo</h2>
+    {!rows.length ? <p className="portfolio-blank">{activePositions ? 'Sin valor de referencia positivo' : 'Sin posiciones activas'}</p> : <>
+      <div className="portfolio-ring">
+        <svg viewBox="0 0 100 100" role="img" aria-label={'Distribución del valor de la cartera en ' + currency}>
+          {rows.map((row, i) => {
+            const fraction = row.value / total * 100;
+            const offset = start;
+            start += fraction;
+            return <circle key={row.id} cx="50" cy="50" r="43" fill="none" stroke={category(i)}
+              strokeWidth="12" pathLength="100" strokeDasharray={fraction + ' 100'} strokeDashoffset={-offset} />;
+          })}
+        </svg>
+        <strong>{activePositions}</strong>
+        <span>{activePositions === 1 ? 'Posición activa' : 'Posiciones activas'}</span>
+      </div>
+      <ul>{rows.map((row, i) => <li key={row.id}>
+        <span className="portfolio-swatch" style={{ background: category(i) }} />
+        <span>{row.name}</span>
+        <span>{formatCurrency(row.value, currency)}</span>
+        <strong>{pct(row.percentage)}</strong>
+      </li>)}</ul>
+    </>}
+  </section>;
+}
+
+function Result({ gain, cost, currency }) {
+  return <span className={tone(gain)}>
+    {signed(gain, formatCurrency(gain, currency))}
+    {cost > 0 && <small>{signed(gain, pct(gain / cost * 100))}</small>}
+  </span>;
+}
+
+function Positions({ ranking, bestRate, worstRate, currency }) {
+  return <section className="portfolio-panel portfolio-ranking">
+    <h2>Ranking de rendimiento por activo</h2>
+    {ranking.length === 0 ? <p className="portfolio-blank">Sin posiciones activas</p> :
+      <table>
+        <thead><tr>
+          {['Activo', 'Cantidad', 'Invertido', 'Valor actual', 'Resultado no realizado', 'Resultado realizado'].map(h => <th key={h} scope="col">{h}</th>)}
+        </tr></thead>
+        <tbody>{ranking.map(a => <tr key={a.assetId}>
+          <th scope="row">{a.assetName}
+            {a.unrealizedGainPct === bestRate && <small>Mejor</small>}
+            {a.unrealizedGainPct === worstRate && <small>Peor</small>}
+          </th>
+          <td data-label="Cantidad">{formatQuantity(a.quantity)}</td>
+          <td data-label="Invertido">{formatCurrency(a.invested, currency)}</td>
+          <td data-label="Valor actual"><strong>{formatCurrency(a.currentValue, currency)}</strong></td>
+          <td data-label="Resultado no realizado"><Result gain={a.unrealizedGain} cost={a.invested} currency={currency} /></td>
+          <td data-label="Resultado realizado" className={tone(a.realizedGain)}>{signed(a.realizedGain, formatCurrency(a.realizedGain, currency))}</td>
+        </tr>)}</tbody>
+      </table>}
+  </section>;
+}
 
 export default function InvestmentDashboardPage() {
   const navigate = useNavigate();
@@ -74,8 +158,9 @@ export default function InvestmentDashboardPage() {
   }, [currencyBoard]);
 
   const ranking = useMemo(() => [...byAsset].filter(a => a.quantity > 0).sort((a, b) => b.unrealizedGainPct - a.unrealizedGainPct), [byAsset]);
-  const bestId  = ranking[0]?.assetId;
-  const worstId = ranking.length > 1 ? ranking[ranking.length - 1]?.assetId : null;
+  const differentReturns = ranking.length > 1 && ranking[0].unrealizedGainPct !== ranking.at(-1).unrealizedGainPct;
+  const bestRate = differentReturns ? ranking[0].unrealizedGainPct : null;
+  const worstRate = differentReturns ? ranking.at(-1).unrealizedGainPct : null;
 
   // ── Distribución por cuenta ──
   const byAccount = useMemo(() => {
@@ -104,15 +189,10 @@ export default function InvestmentDashboardPage() {
     return [...map.values()];
   }, [board]);
 
-  const pieOf = (rows, nameKey) => {
-    const total = rows.reduce((s, r) => s + r.currentValue, 0);
-    return rows.filter(r => r.currentValue > 0).map(r => ({
-      name: r[nameKey], value: r.currentValue,
-      percentage: total > 0 ? round2((r.currentValue / total) * 100) : 0,
-    }));
-  };
-  const assetPieData   = useMemo(() => pieOf(byAsset, 'assetName'), [byAsset]);
-  const accountPieData = useMemo(() => pieOf(byAccount, 'accountName'), [byAccount]);
+  const assetPieData = byAsset.filter(asset => asset.currentValue > 0).map(asset => ({
+    id: asset.assetId, name: asset.assetName, value: asset.currentValue,
+    percentage: totalCurrent > 0 ? round2(asset.currentValue / totalCurrent * 100) : 0,
+  }));
   const topHolding      = assetPieData[0];
 
   // ── Actividad mensual + capital neto y ganancia realizada acumulados (por moneda) ──
@@ -148,152 +228,84 @@ export default function InvestmentDashboardPage() {
   </section>;
   if (!data) return <LoadingStatus>Cargando inversiones…</LoadingStatus>;
 
+  const money = amount => formatCurrency(amount, currency);
+  const hasHistory = board.length > 0 || operations.length > 0;
+  const hasCurrency = currencyBoard.length > 0 || opsInCurrency.length > 0;
   return (
-    <div className="min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 space-y-5">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <button onClick={() => navigate('/investments')} className="investment-back text-xs text-[var(--muted)] hover:text-accent-light mb-1">← Volver a Inversiones</button>
-          <h1 className="text-2xl sm:text-3xl font-display font-bold text-[var(--text)]">Resumen de inversiones</h1>
-          <p className="text-[var(--muted)] text-sm mt-0.5">Posiciones y operaciones hasta hoy</p>
+    <div className="portfolio-page">
+      <header>
+        <button onClick={() => navigate('/investments')} className="investment-back">
+          <Icon name="left" size={16} />Volver a Inversiones
+        </button>
+        <div className="portfolio-heading">
+          <h1>Resumen de inversiones</h1>
+          <select aria-label="Moneda de inversiones" className="input" value={currency} onChange={e => setCurrency(e.target.value)}>
+            <option value="ARS">$ ARS</option>
+            <option value="USD">US$ USD</option>
+          </select>
         </div>
-        <select aria-label="Moneda de inversiones" className="input text-xs w-auto" value={currency} onChange={e => setCurrency(e.target.value)}>
-          <option value="ARS">$ ARS</option>
-          <option value="USD">U$D USD</option>
-        </select>
-      </div>
+        <p>Posiciones y operaciones al {formatDate(data.today)}</p>
+      </header>
 
+      {!hasCurrency ? (
+        <section className="portfolio-panel portfolio-blank">
+          <Icon name="chart" size={36} />
+          <h2>{hasHistory ? 'Sin inversiones en ' + currency : 'Sin datos para analizar'}</h2>
+          <p>{hasHistory ? 'Seleccioná otra moneda para consultar tu cartera.' : 'Registrá una compra en Inversiones para ver cómo evoluciona tu cartera.'}</p>
+        </section>
+      ) : <>
+        <section className="portfolio-overview" aria-label="Resultado de la cartera hoy">
+          <div className="portfolio-value">
+            <h2>Valor actual de la cartera · {currency}</h2>
+            <strong>{money(totalCurrent)}</strong>
+            <div>Retorno total <b>{totalInvested > 0 ? signed(totalReturnPct, pct(totalReturnPct)) : 'Sin base invertida'}</b></div>
+          </div>
+          <dl className="portfolio-gains">
+            <div><dt>Capital invertido</dt><dd>{money(totalInvested)}</dd></div>
+            <div><dt>Resultado no realizado</dt><dd className={tone(totalUnrealized)}>
+              {signed(totalUnrealized, money(totalUnrealized))}
+              {totalInvested > 0 && <small>{signed(totalUnrealizedPct, pct(totalUnrealizedPct))}</small>}
+            </dd></div>
+            <div><dt>Resultado realizado</dt><dd className={tone(totalRealized)}>{signed(totalRealized, money(totalRealized))}</dd></div>
+          </dl>
+        </section>
+        <div className="portfolio-visuals">
+          <div className="portfolio-column">
+            <Activity monthlySeries={monthlySeries} currency={currency} />
+            <dl className="portfolio-facts">
+              <div><dt>Mayor concentración</dt><dd>{topHolding ? pct(topHolding.percentage) : 'Sin posiciones'}<small>{topHolding?.name}</small></dd></div>
+              <div><dt>Efectividad en ventas</dt><dd>{winRate == null ? 'Sin ventas' : pct(winRate)}
+                {sells.length > 0 && <small>{wins} de {sells.length} ventas con ganancia</small>}</dd></div>
+            </dl>
+          </div>
+          <Allocation rows={assetPieData} activePositions={activePositions} currency={currency} />
+        </div>
+        <Positions ranking={ranking} bestRate={bestRate} worstRate={worstRate} currency={currency} />
+        <div className="portfolio-split">
+          <section className="portfolio-panel portfolio-accounts">
+            <h2>Distribución por cuenta</h2>
+            {byAccount.map(a => {
+              const share = totalCurrent > 0 ? a.currentValue / totalCurrent * 100 : 0;
+              return <div key={a.accountId || 'none'} className="portfolio-account">
+                <div><strong>{a.accountName}</strong><span>{a.assetCount} {a.assetCount === 1 ? 'activo' : 'activos'}</span></div>
+                <div><strong>{money(a.currentValue)}</strong><span>{pct(share)}</span></div>
+                <div className="portfolio-track"><span style={{ width: share + '%' }} /></div>
+                <div><span>Invertido {money(a.invested)}</span><Result gain={a.currentValue - a.invested} cost={a.invested} currency={currency} /></div>
+              </div>;
+            })}
+            {!byAccount.length && <p>Sin posiciones activas</p>}
+          </section>
+          {byCurrency.length > 1 && <section className="portfolio-panel portfolio-currencies">
+            <h2>Distribución por moneda</h2>
+            {byCurrency.map(c => <div key={c.currency}>
+              <strong>{c.currency}</strong>
+              <div><strong>{formatCurrency(c.currentValue, c.currency)}</strong>
+                <small>Invertido {formatCurrency(c.invested, c.currency)}</small></div>
+            </div>)}
+          </section>}
+        </div>
+      </>}
       <WealthPanel currency={currency} data={data} />
-
-      {board.length === 0 ? (
-        <div className="card p-10 text-center">
-          <div className="flex justify-center text-accent-light mb-3"><Icon name="chart" size={36} /></div>
-          <div className="text-[var(--text)] font-display font-bold mb-1">Sin datos para analizar</div>
-          <div className="text-[var(--muted)] text-sm">Registrá una compra en Inversiones para ver cómo evoluciona tu cartera.</div>
-        </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <KpiCard label="Valor Total Cartera" value={formatCurrency(totalCurrent, currency)} color="accent" icon="◈" />
-            <KpiCard label="Invertido" value={formatCurrency(totalInvested, currency)} color="neutral" icon="↧" />
-            <KpiCard label="Ganancia No Realizada" value={`${totalUnrealized >= 0 ? '+' : ''}${formatCurrency(totalUnrealized, currency)}`} sub={`${totalUnrealized >= 0 ? '+' : ''}${totalUnrealizedPct.toFixed(1)}%`} color={totalUnrealized >= 0 ? 'income' : 'expense'} icon={totalUnrealized >= 0 ? '↑' : '↓'} />
-            <KpiCard label="Ganancia Realizada" value={`${totalRealized >= 0 ? '+' : ''}${formatCurrency(totalRealized, currency)}`} color={totalRealized >= 0 ? 'income' : 'expense'} icon="✓" />
-            <KpiCard label="Retorno Total" value={`${totalReturnPct >= 0 ? '+' : ''}${totalReturnPct.toFixed(1)}%`} color={totalReturnPct >= 0 ? 'income' : 'expense'} icon="%" />
-            <KpiCard label="Posiciones Activas" value={String(activePositions)} color="neutral" icon="◆" />
-            <KpiCard label="Mayor Concentración" value={topHolding ? `${topHolding.percentage}%` : '—'} sub={topHolding?.name} color="neutral" icon="⚠" />
-            <KpiCard label="Efectividad en Ventas" value={winRate == null ? '—' : `${winRate}%`} sub={sells.length ? `${wins}/${sells.length} ventas ganadoras` : 'Sin ventas'} color={winRate == null ? 'neutral' : winRate >= 50 ? 'income' : 'expense'} icon="🎯" />
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="card p-4 sm:p-5">
-              <h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Distribución por Activo</h2>
-              {assetPieData.length > 0 ? <ExpensePieChart data={assetPieData} currency={currency} /> : <div className="text-center text-sm text-[var(--subtle)] py-10">Sin posiciones activas</div>}
-            </div>
-            <div className="card p-4 sm:p-5">
-              <h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Distribución por Cuenta</h2>
-              {accountPieData.length > 0 ? <ExpensePieChart data={accountPieData} currency={currency} /> : <div className="text-center text-sm text-[var(--subtle)] py-10">Sin posiciones activas</div>}
-            </div>
-          </div>
-
-          {byCurrency.length > 1 && (
-            <div className="card p-4 sm:p-5">
-              <h2 className="text-sm font-display font-bold text-[var(--text)] mb-4">Distribución por Moneda</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {byCurrency.map(c => (
-                  <div key={c.currency} className="p-4 rounded-xl border border-[var(--border)]">
-                    <div className="text-xs text-[var(--subtle)] mb-1">{c.currency === 'USD' ? 'U$D USD' : '$ ARS'}</div>
-                    <div className="text-xl font-display font-bold text-[var(--text)]">{formatCurrency(c.currentValue, c.currency)}</div>
-                    <div className="text-xs text-[var(--muted)] mt-1">Invertido: {formatCurrency(c.invested, c.currency)}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="card p-4 sm:p-5">
-            <div className="flex items-center justify-between mb-4 gap-2 flex-wrap">
-              <h2 className="text-sm font-display font-bold text-[var(--text)]">Actividad Mensual y Capital Acumulado {currency === 'USD' ? '(USD)' : '(ARS)'}</h2>
-            </div>
-            {monthlySeries.length > 0 ? (
-              <ResponsiveContainer width="100%" height={300}>
-                <ComposedChart data={monthlySeries} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
-                  <CartesianGrid stroke="var(--chart-rule)" vertical={false} />
-                  <XAxis dataKey="month" tickFormatter={formatMonth} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
-                  <YAxis tickFormatter={v => `$${(v / 1000).toFixed(0)}k`} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
-                  <Tooltip content={<ActivityTooltip currency={currency} />} />
-                  <Legend formatter={v => <span style={{ color: 'var(--muted)', fontSize: '12px' }}>{v}</span>} />
-                  <Bar dataKey="buy" fill="var(--chart-green)" radius={[2, 2, 0, 0]} maxBarSize={24} name="Compras" />
-                  <Bar dataKey="sell" fill="var(--chart-red)" radius={[2, 2, 0, 0]} maxBarSize={24} name="Ventas" />
-                  <Line type="monotone" dataKey="netCapital" stroke="var(--primary)" strokeWidth={2} dot={false} name="Capital neto acumulado" />
-                  <Line type="monotone" dataKey="cumRealized" stroke="var(--chart-secondary)" strokeWidth={2} dot={false} name="Ganancia realizada acumulada" />
-                </ComposedChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="text-center text-sm text-[var(--subtle)] py-10">Sin operaciones en {currency}</div>
-            )}
-          </div>
-
-          <div>
-            <h2 className="text-sm font-display font-bold text-[var(--text)] mb-2">Ranking de Rendimiento por Activo</h2>
-            <div className="card overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead><tr className="border-b border-[var(--border)]">
-                    {['Activo', 'Cantidad', 'Invertido', 'Valor Actual', 'Ganancia No Real.', 'Ganancia Realizada', ''].map((h, i) => (
-                      <th key={i} className={`px-3 py-3 text-xs font-display font-semibold text-[var(--subtle)] uppercase whitespace-nowrap ${i >= 1 && i <= 5 ? 'text-right' : 'text-left'}`}>{h}</th>
-                    ))}
-                  </tr></thead>
-                  <tbody className="divide-y divide-[var(--border)]">
-                    {ranking.map(a => (
-                      <tr key={a.assetId} className="hover:bg-surface3/50">
-                        <td className="px-3 py-3 text-[var(--text2)] font-semibold">{a.assetName}</td>
-                        <td className="px-3 py-3 text-right font-mono">{formatQuantity(a.quantity)}</td>
-                        <td className="px-3 py-3 text-right font-mono">{formatCurrency(a.invested, a.currency)}</td>
-                        <td className="px-3 py-3 text-right font-mono">{formatCurrency(a.currentValue, a.currency)}</td>
-                        <td className={`px-3 py-3 text-right font-mono font-semibold ${a.unrealizedGain >= 0 ? 'text-income' : 'text-expense'}`}>
-                          {a.unrealizedGain >= 0 ? '+' : ''}{formatCurrency(a.unrealizedGain, a.currency)} ({a.unrealizedGain >= 0 ? '+' : ''}{a.unrealizedGainPct.toFixed(1)}%)
-                        </td>
-                        <td className="px-3 py-3 text-right text-xs text-[var(--subtle)]">
-                          {a.realizedGain !== 0 ? `${a.realizedGain >= 0 ? '+' : ''}${formatCurrency(a.realizedGain, a.currency)}` : '—'}
-                        </td>
-                        <td className="px-3 py-3 text-right whitespace-nowrap">
-                          {a.assetId === bestId && <span className="text-xs bg-income/10 text-income px-2 py-0.5 rounded-full">Mejor</span>}
-                          {a.assetId === worstId && <span className="text-xs bg-expense/10 text-expense px-2 py-0.5 rounded-full">Peor</span>}
-                        </td>
-                      </tr>
-                    ))}
-                    {ranking.length === 0 && (
-                      <tr><td colSpan={7} className="px-3 py-6 text-center text-[var(--subtle)] text-sm">Sin posiciones activas</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <h2 className="text-sm font-display font-bold text-[var(--text)] mb-2">Resumen por Cuenta</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {byAccount.map(a => {
-                const unrealizedGain = a.currentValue - a.invested;
-                const unrealizedGainPct = a.invested > 0 ? (unrealizedGain / a.invested) * 100 : 0;
-                return (
-                  <div key={a.accountId || 'none'} className="card p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                      <div className="font-display font-semibold text-[var(--text)]">{a.accountName}</div>
-                      <div className="text-xs text-[var(--subtle)]">{a.assetCount} {a.assetCount === 1 ? 'activo' : 'activos'}</div>
-                    </div>
-                    <div className="text-xl font-display font-bold text-[var(--text)]">{formatCurrency(a.currentValue, currency)}</div>
-                    <div className="text-xs text-[var(--muted)] mt-1">Invertido: {formatCurrency(a.invested, currency)}</div>
-                    <div className={`text-xs font-semibold mt-1 ${unrealizedGain >= 0 ? 'text-income' : 'text-expense'}`}>
-                      {unrealizedGain >= 0 ? '+' : ''}{formatCurrency(unrealizedGain, currency)} ({unrealizedGain >= 0 ? '+' : ''}{unrealizedGainPct.toFixed(1)}%)
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </>
-      )}
     </div>
   );
 }
