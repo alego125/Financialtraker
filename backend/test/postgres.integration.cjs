@@ -387,3 +387,25 @@ test('PostgreSQL: a positive card balance is an asset separate from cash and deb
   assert.equal(after.ARS.cardCredit, before.ARS.cardCredit + 20.25);
   assert.equal(after.USD.registeredCardDebt, before.USD.registeredCardDebt + 30.1);
 });
+
+test('quotes: preview confirmation, sync, guard against outliers and manual fallback', async t => {
+  const quotes = require('../src/controllers/quotes.controller');
+  const asset = await prisma.investmentAsset.create({data:{userId:user.id,name:randomUUID(),currency:'ARS',referencePrice:10}});
+  const read = () => prisma.investmentAsset.findUnique({where:{id:asset.id}});
+  t.mock.method(global,'fetch',async()=>({ok:true,json:async()=>[{symbol:'TEST',c:12}]}));
+  const body = {source:'cedears',key:'TEST',confirmed:true,price:12,divisor:1,updatedAt:asset.updatedAt.toISOString()};
+  assert.equal((await call(quotes.link,{...body,price:11},asset.id)).statusCode,409);
+  assert.equal((await call(quotes.link,{...body,confirmed:false},asset.id)).statusCode,400);
+  assert.equal((await call(quotes.link,body,asset.id)).statusCode,200);
+  assert.equal(Number((await read()).referencePrice),12);
+  assert.equal((await call(investments.updateAsset,{referencePrice:99},asset.id)).statusCode,409);
+  const previous = referencePrice => prisma.investmentAsset.update({where:{id:asset.id},data:{referencePrice,quoteCheckedAt:new Date(0)}});
+  await previous(2);
+  assert.deepEqual((await call(quotes.sync,{})).body.failed,[asset.name]);
+  assert.equal(Number((await read()).referencePrice),2);
+  await previous(11);
+  assert.equal((await call(quotes.sync,{})).body.updated,1);
+  assert.equal((await call(quotes.link,{source:null,updatedAt:(await read()).updatedAt.toISOString()},asset.id)).statusCode,200);
+  assert.equal((await read()).quoteSource,null);
+  assert.equal(Number((await read()).referencePrice),12);
+});

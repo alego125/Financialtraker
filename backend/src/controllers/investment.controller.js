@@ -102,6 +102,8 @@ const listAssets = async (req, res, next) => {
     res.json(assets.map(a => ({
       id: a.id, name: a.name, currency: a.currency,
       referencePrice: toNum(a.referencePrice),
+      quoteSource: a.quoteSource, quoteKey: a.quoteKey, quoteDivisor: a.quoteDivisor,
+      quoteCheckedAt: a.quoteCheckedAt, quoteDate: a.quoteDate,
       createdAt: a.createdAt, updatedAt: a.updatedAt,
     })));
   } catch (err) { next(err); }
@@ -135,6 +137,9 @@ const updateAsset = async (req, res, next, prisma) => {
     if (currency && !['ARS', 'USD'].includes(currency)) return res.status(400).json({ error: 'Moneda inválida' });
     if (currency && currency !== existing.currency && await prisma.investmentOperation.count({ where: { assetId: existing.id } })) {
       return res.status(400).json({ error: 'No podés cambiar la moneda de un activo con operaciones' });
+    }
+    if (existing.quoteSource && (referencePrice != null || (name != null && name.trim() !== existing.name) || (currency != null && currency !== existing.currency))) {
+      return res.status(409).json({ error: "Desactivá la cotización automática antes de editar el activo" });
     }
     const asset = await prisma.investmentAsset.update({
       where: { id: req.params.id },

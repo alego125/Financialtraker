@@ -8,6 +8,10 @@ const {
 const { authenticate } = require('../middlewares/auth');
 
 router.use(authenticate);
+const quotes = require("../controllers/quotes.controller");
+router.get("/quotes", quotes.list);
+router.post("/assets/:id/quote", quotes.link);
+router.post("/quotes/sync", quotes.sync);
 
 // Legacy positions (kept for backward compatibility)
 router.get('/', listPositions);

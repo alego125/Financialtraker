@@ -1,3 +1,4 @@
+import { QuoteStatus, QuoteLink } from '../components/AssetQuotes';
 import LoadingStatus from '../components/ui/LoadingStatus';
 import { reportingDay as localToday } from '../utils/reporting';
 import Icon from '../components/ui/Icon';
@@ -150,7 +151,7 @@ function AssetsModal({ open, onClose, onChanged, assets }) {
   const [editing, setEditing]   = useState({});
   const [error, setError]       = useState('');
 
-  useEffect(() => { if (open) { setNewAsset({ name: '', currency: 'ARS', referencePrice: '' }); setError(''); } }, [open]);
+  useEffect(() => { if (open) { setEditing({}); setNewAsset({ name: '', currency: 'ARS', referencePrice: '' }); setError(''); } }, [open]);
 
   const handleCreate = async (e) => {
     e.preventDefault(); setError('');
@@ -183,10 +184,10 @@ function AssetsModal({ open, onClose, onChanged, assets }) {
   return (
     <Modal open={open} onClose={onClose} title="Activos y Precio de Referencia" size="lg">
       {error && <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-2.5 text-sm mb-4">{error}</div>}
-      <p className="text-xs text-[var(--subtle)] mb-4">El precio de referencia es la cotización actual del activo. Actualizalo manualmente para que el valor de tu cartera refleje el mercado.</p>
+      <p className="text-xs text-[var(--subtle)] mb-4">Editá el precio o vinculá una cotización. Con Inversiones visible se consulta cada 15 minutos. Los fondos usan el último valor diario disponible y el panel se renueva cada hora.</p>
 
-      <form onSubmit={handleCreate} className="flex gap-2 mb-4">
-        <input type="text" className="input flex-1" placeholder="Nuevo activo (ej. AL30)" value={newAsset.name} onChange={e => setNewAsset(p => ({ ...p, name: e.target.value }))} />
+      <form onSubmit={handleCreate} className="flex flex-wrap gap-2 mb-4">
+        <input type="text" className="input flex-1 min-w-36" placeholder="Nuevo activo (ej. AL30)" value={newAsset.name} onChange={e => setNewAsset(p => ({ ...p, name: e.target.value }))} />
         <select className="input w-24" value={newAsset.currency} onChange={e => setNewAsset(p => ({ ...p, currency: e.target.value }))}>
           <option value="ARS">ARS</option>
           <option value="USD">USD</option>
@@ -198,16 +199,18 @@ function AssetsModal({ open, onClose, onChanged, assets }) {
       <div className="space-y-2 max-h-[50vh] overflow-y-auto">
         {assets.length === 0 && <div className="text-sm text-[var(--subtle)] text-center py-6">Todavía no cargaste activos</div>}
         {assets.map(a => (
-          <div key={a.id} className="flex items-center gap-2 p-3 rounded-xl border border-[var(--border)]">
+          <div key={a.id} className="flex flex-wrap items-center gap-2 p-3 rounded-xl border border-[var(--border)]">
             <div className="flex-1 min-w-0">
               <div className="font-semibold text-[var(--text2)] truncate">{a.name}</div>
               <div className="text-xs text-[var(--subtle)]">{a.currency}</div>
             </div>
+            {a.quoteSource ? <strong>{a.referencePrice.toLocaleString("es-AR", { maximumFractionDigits: 4 })}</strong> : <>
             <input type="number" step="0.0001" min="0" className="input w-32"
               value={editing[a.id] !== undefined ? editing[a.id] : a.referencePrice}
               onChange={e => setEditing(p => ({ ...p, [a.id]: e.target.value }))} />
-            <button onClick={() => handleUpdatePrice(a.id)} disabled={editing[a.id] === undefined} className="text-xs text-accent-light disabled:opacity-30 disabled:cursor-not-allowed">Guardar</button>
+            <button onClick={() => handleUpdatePrice(a.id)} disabled={editing[a.id] === undefined} className="text-xs text-accent-light disabled:opacity-30 disabled:cursor-not-allowed">Guardar</button></>}
             <button onClick={() => handleDelete(a.id)} className="text-xs text-[var(--muted)] hover:text-rose-400">Eliminar</button>
+            <QuoteLink asset={a} onChanged={onChanged} />
           </div>
         ))}
       </div>
@@ -229,10 +232,11 @@ export default function InvestmentsPage() {
   const [editingOp, setEditingOp]         = useState(null);
   const [assetsModalOpen, setAssetsModalOpen] = useState(false);
 
-  const fetchAll = () => {
+  const [revision, setRevision] = useState(0);
+  const fetchAll = (silent = false) => {
     const request = requestScope.start();
     setError('');
-    setLoading(true);
+    if (!silent) setLoading(true);
     Promise.all([
       api.get('/investments/board', { signal: request.signal }),
       api.get('/investments/operations', { signal: request.signal }),
@@ -248,7 +252,7 @@ export default function InvestmentsPage() {
     }).catch(err => { if (request.current() && !isCanceled(err)) setError('Error al cargar las inversiones'); }).finally(() => { if (request.current()) setLoading(false); });
   };
 
-  useEffect(() => { fetchAll(); }, []); // eslint-disable-line
+  useEffect(() => { fetchAll(revision > 0); }, [revision]); // eslint-disable-line
 
   const currencyBoard = portfolioInCurrency(board, currency);
   const totalInvested     = currencyBoard.reduce((s, g) => s + Number(g.invested || 0), 0);
@@ -304,6 +308,7 @@ export default function InvestmentsPage() {
         </div>
       </div>
 
+      <QuoteStatus paused={assetsModalOpen || opModalOpen} onRefresh={setRevision} />
       <div className="rounded-2xl p-5" style={{ background: 'linear-gradient(135deg, #112C48, #1E4FCA)', color: '#fff' }}>
         <div className="text-xs uppercase tracking-wide opacity-80 mb-1">Cartera {currency}</div>
         <div className="text-2xl sm:text-3xl font-display font-bold [overflow-wrap:anywhere]">{formatCurrency(totalCurrent, currency)}</div>

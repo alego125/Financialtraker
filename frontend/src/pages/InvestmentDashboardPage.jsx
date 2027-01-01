@@ -1,3 +1,4 @@
+import { QuoteStatus } from '../components/AssetQuotes';
 import LoadingStatus from '../components/ui/LoadingStatus';
 import WealthPanel from '../components/charts/WealthPanel';
 import Icon from '../components/ui/Icon';
@@ -125,7 +126,8 @@ function Positions({ ranking, bestRate, worstRate, currency }) {
 
 export default function InvestmentDashboardPage() {
   const navigate = useNavigate();
-  const { data, error, retry } = useLiquidity(undefined, { portfolio: true });
+  const [revision, setRevision] = useState(0);
+  const { data, error, retry } = useLiquidity(revision, { portfolio: true });
   const { board = [], operations = [] } = data || {};
   const [selectedCurrency, setCurrency] = useState(null);
   const onlyUSD = board.length && board.every(row => row.currency === 'USD');
@@ -246,6 +248,7 @@ export default function InvestmentDashboardPage() {
         </div>
         <p>Posiciones y operaciones al {formatDate(data.today)}</p>
       </header>
+      <QuoteStatus onRefresh={setRevision} />
 
       {!hasCurrency ? (
         <section className="portfolio-panel portfolio-blank">
