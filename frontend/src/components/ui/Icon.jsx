@@ -1,4 +1,6 @@
 const paths = {
+ edit: 'M4 16 16 4a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4',
+ undo: 'M8 4 3 9l5 5M3 9h12a6 6 0 0 1 0 12h-3',
  mail: 'M3 5h18v14H3zM3 6l9 7 9-7', lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3',
  download: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
  card: 'M2 5h20v14H2zM2 10h20M6 15h3',
