@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/ui/LoadingStatus';
 import Icon from '../components/ui/Icon';
 import { useState, useEffect } from 'react';
 import api from '../services/api';
@@ -115,7 +116,7 @@ export default function PartnershipsPage() {
         </form>
       </div>
 
-      {loading ? <div className="text-center py-10 text-[var(--subtle)]">Cargando...</div> : (
+      {loading ? <LoadingStatus>Cargando vínculos…</LoadingStatus> : (
         <>
           {received.length > 0 && (
             <div>

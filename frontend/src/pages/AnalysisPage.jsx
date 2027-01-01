@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/ui/LoadingStatus';
 import { isCanceled } from '../utils/requestScope';
 import { getCompleteResponse } from '../utils/pagination';
 import { useState, useEffect, useCallback } from 'react';
@@ -229,7 +230,7 @@ export default function AnalysisPage() {
         )}
       </div>
 
-      {loading && <p role="status" className="text-sm text-[var(--muted)]">Cargando análisis…</p>}
+      {loading && <LoadingStatus variant="compact">Cargando análisis…</LoadingStatus>}
       {kpis && currencies.map(code => {
         const usd = code === 'USD';
         const get = key => kpis[key + (usd ? 'USD' : '')];

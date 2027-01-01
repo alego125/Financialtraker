@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/ui/LoadingStatus';
 import { currentMonth } from '../components/ui/DashboardFilters';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
@@ -147,7 +148,7 @@ export default function PartnerViewPage() {
 
   const hasExtra = Object.entries(filters).some(([k,v]) => v && !['month','year','dateFrom','dateTo'].includes(k));
 
-  if (loading) return <div className="flex items-center justify-center h-96 text-[var(--subtle)]">Cargando...</div>;
+  if (loading) return <LoadingStatus>Cargando finanzas compartidas…</LoadingStatus>;
   if (error) return (
     <div className="p-4 sm:p-8">
       <div className="card p-8 text-center max-w-sm mx-auto">
@@ -345,7 +346,7 @@ export default function PartnerViewPage() {
         <h2 className="text-sm font-display font-bold text-[var(--text)] mb-3">Transacciones de {partner.name}</h2>
 
         {txLoading && transactions.length === 0 ? (
-          <div className="text-center py-10 text-[var(--subtle)] text-sm">Cargando...</div>
+          <LoadingStatus variant="compact">Cargando movimientos…</LoadingStatus>
         ) : transactions.length === 0 ? (
           <div className="card p-8 text-center">
             <div className="text-3xl mb-2">📭</div>
@@ -419,7 +420,7 @@ export default function PartnerViewPage() {
 
         {/* Sentinel scroll infinito — fuera del card */}
         <div ref={loaderRef} className="py-4 text-center text-xs text-[var(--subtle)]">
-          {loadingMore && 'Cargando más...'}
+          {loadingMore && <LoadingStatus variant="compact">Cargando más…</LoadingStatus>}
           {!hasMore && transactions.length > 0 && 'No hay más transacciones'}
         </div>
       </div>

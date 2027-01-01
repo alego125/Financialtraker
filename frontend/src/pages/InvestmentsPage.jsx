@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/ui/LoadingStatus';
 import { reportingDay as localToday } from '../utils/reporting';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
@@ -286,7 +287,7 @@ export default function InvestmentsPage() {
     }
   };
 
-  if (loading) return <div className="p-8 text-center text-[var(--subtle)]">Cargando...</div>;
+  if (loading) return <LoadingStatus>Cargando inversiones…</LoadingStatus>;
 
   return (
     <div className="min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 space-y-5">

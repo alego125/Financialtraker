@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/ui/LoadingStatus';
 import { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import DashboardPosition from '../components/charts/DashboardPosition';
@@ -161,7 +162,7 @@ export default function DashboardPage() {
       setFilters(next);
     }} accounts={accounts || []} />
     {(invalid || error) && <p className="text-expense" role="alert">{invalid || error} {!invalid && <button className="underline" onClick={refresh}>Reintentar</button>}</p>}
-    {!dashData && !invalid && !error && <div className="overview-loading" role="status" aria-label="Cargando resumen" />}
+    {!dashData && !invalid && !error && <LoadingStatus variant="card">Cargando resumen…</LoadingStatus>}
     {dashData && <>
       <PeriodSummary kpis={dashData.kpis} currency={filters.currency} preferred={currency} />
       <OverviewCharts filters={filters} charts={charts} currency={filters.currency || currency} />
@@ -174,7 +175,7 @@ export default function DashboardPage() {
         <h2 className="mb-3">Transacciones {page && <span className="text-sm text-[var(--muted)]">({page.pagination.total})</span>}</h2>
         {page && <TransactionTable data={page.data} {...sort} onSort={(sortBy, sortOrder) => setSort({ sortBy, sortOrder })}
           onEdit={tx => setTxModal({ open:true, tx })} onDelete={tx => { setActionError(''); setDeleting(tx); }} />}
-        <div ref={loaderRef} className="py-2 text-center text-sm" role="status">{loadingMore && 'Cargando más…'}</div>
+        <div ref={loaderRef} className="py-2 text-center text-sm">{loadingMore && <LoadingStatus variant="compact">Cargando más…</LoadingStatus>}</div>
       </section>
     }
     <TransactionModal initialCurrency={currency || 'ARS'} open={txModal.open} transaction={txModal.tx} onClose={() => setTxModal({ open:false, tx:null })} onSaved={refresh} />

@@ -1,3 +1,4 @@
+import LoadingStatus from './components/ui/LoadingStatus';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './hooks/useAuth';
@@ -21,12 +22,12 @@ import Layout              from './components/layout/Layout';
 
 const PrivateRoute = ({ children }) => {
   const { user, loading } = useAuth();
-  if (loading) return <p role="status" className="p-6">Comprobando sesión…</p>;
+  if (loading) return <LoadingStatus variant="screen">Comprobando sesión…</LoadingStatus>;
   return user ? children : <Navigate to="/login" replace />;
 };
 const PublicRoute = ({ children }) => {
   const { user, loading } = useAuth();
-  if (loading) return <p role="status" className="p-6">Comprobando sesión…</p>;
+  if (loading) return <LoadingStatus variant="screen">Comprobando sesión…</LoadingStatus>;
   return user ? <Navigate to="/" replace /> : children;
 };
 
@@ -34,7 +35,7 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Suspense fallback={<p role="status" className="p-6">Cargando…</p>}><Routes>
+        <Suspense fallback={<LoadingStatus variant="screen">Cargando…</LoadingStatus>}><Routes>
           <Route path="/login"            element={<PublicRoute><LoginPage key="login" /></PublicRoute>} />
           <Route path="/register"         element={<PublicRoute><LoginPage key="register" signup /></PublicRoute>} />
           <Route path="/forgot-password"  element={<PublicRoute><ForgotPasswordPage /></PublicRoute>} />

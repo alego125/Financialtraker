@@ -1,0 +1,30 @@
+/* Hallmark · component · Sakura */
+.sakura-load {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 16px;
+  color: var(--muted);
+  text-align: center;
+  font-size: .875rem;
+  line-height: 1.5;
+}
+.sakura-load--panel { min-height: 200px; }
+.sakura-load--screen { min-height: 100svh; background: var(--surface); }
+.sakura-load--card { min-height: 260px; border-radius: 16px; background: var(--surface2); }
+.sakura-load--compact { flex-direction: row; gap: 8px; padding: 4px 0; }
+.sakura-load svg { flex: none; fill: var(--primary); }
+.sakura-load circle { fill: var(--chart-gold); }
+.sakura-load--compact svg { width: 24px; height: 24px; }
+@media (prefers-reduced-motion: no-preference) {
+  .sakura-load path {
+    transform-origin: 0 0;
+    animation: sakura-bloom 1200ms ease-in-out infinite;
+  }
+}
+@keyframes sakura-bloom {
+  0%, 100% { opacity: 1; transform: scale(1.04); }
+  50% { opacity: .32; transform: scale(.84); }
+}

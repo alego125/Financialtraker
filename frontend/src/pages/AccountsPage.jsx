@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/ui/LoadingStatus';
 import { reportingDay as localToday } from '../utils/reporting';
 import { Link } from 'react-router-dom';
 import Icon from '../components/ui/Icon';
@@ -568,7 +569,7 @@ function AccountTransfersList({ accountId, isShared, onEdit, refreshKey }) {
 
   if (loadError) return <p role="alert" className="p-4 text-red-500">{loadError}</p>;
 
-  if (loading) return <div className="flex items-center justify-center h-32 text-[var(--subtle)] text-sm">Cargando...</div>;
+  if (loading) return <LoadingStatus variant="compact">Cargando transferencias…</LoadingStatus>;
 
   if (transfers.length === 0) {
     return (
@@ -747,7 +748,7 @@ function AccountDetail({ actionError, account, isShared, onClose, onEdit, onDele
           {innerTab === 'transfers' ? (
             <AccountTransfersList accountId={account.id} isShared={isShared} refreshKey={refreshKey} onEdit={setTransferEdit} />
           ) : loading ? (
-            <div className="flex items-center justify-center h-32 text-[var(--subtle)] text-sm">Cargando...</div>
+            <LoadingStatus variant="compact">Cargando movimientos…</LoadingStatus>
           ) : transactions.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-40 text-center px-6">
               <div className="text-3xl mb-2">📭</div>
@@ -1070,7 +1071,7 @@ function TransfersTab({ accounts, sharedAccounts, onNew, onChanged, revision }) 
         </div>
       </div>
 
-      {loading ? <div className="text-center py-20 text-[var(--subtle)]">Cargando...</div>
+      {loading ? <LoadingStatus>Cargando transferencias…</LoadingStatus>
       : loadError ? <button className="btn-secondary" onClick={() => fetchTransfers(1)}>Reintentar</button>
       : transfers.length === 0 ? (
         <div className="card p-10 text-center">
@@ -1240,7 +1241,7 @@ export default function AccountsPage() {
       {!detail && deleteError && <div role="alert" className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-3 text-sm">{deleteError} <button type="button" className="underline" onClick={fetchAll}>Volver a cargar</button></div>}
 
       {activeTab === 'accounts' && (
-        loading ? <div className="text-center py-20 text-[var(--subtle)]">Cargando...</div> : deleteError && !detail ? null : (
+        loading ? <LoadingStatus>Cargando cuentas…</LoadingStatus> : deleteError && !detail ? null : (
           <div className="space-y-6">
             {[
               { title:'Mis Cuentas', list:accounts, isShared:false },

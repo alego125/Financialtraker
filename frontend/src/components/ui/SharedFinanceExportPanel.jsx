@@ -1,3 +1,4 @@
+import LoadingStatus from './LoadingStatus';
 import Modal from './Modal';
 import useRequestScope from '../../hooks/useRequestScope';
 import { isCanceled } from '../../utils/requestScope';
@@ -213,10 +214,7 @@ Analizá las finanzas conjuntas por moneda. Compará ingresos y gastos de ambas 
 
         <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-4">
           {loading ? (
-            <div className="flex flex-col items-center justify-center gap-3 text-[var(--subtle)]">
-              <div className="text-3xl animate-pulse"></div>
-              <div className="text-sm">Generando reporte...</div>
-            </div>
+            <LoadingStatus>Generando reporte…</LoadingStatus>
           ) : (
             <>
               <div className="text-xs text-[var(--subtle)] mb-2 font-display font-semibold uppercase tracking-widest">Vista previa</div>

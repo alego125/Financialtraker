@@ -1,3 +1,4 @@
+import LoadingStatus from '../ui/LoadingStatus';
 import { useEffect, useId, useState } from 'react';
 import { AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import api from '../../services/api';
@@ -86,7 +87,7 @@ export function OverviewCharts({ filters, charts, currency, local = false }) {
       </> : <div className="overview-chart overview-empty">
         {history?.charts === charts && history?.error
           ? <><p role="alert">No se pudo cargar el historial.</p><button type="button" className="text-accent-light" onClick={() => { setHistory(null); setAttempt(v => v + 1); }}>Reintentar</button></>
-          : <p role="status">{rows ? 'Sin movimientos en este período.' : 'Cargando historial…'}</p>}
+          : rows ? <p role="status">Sin movimientos en este período.</p> : <LoadingStatus variant="compact">Cargando historial…</LoadingStatus>}
       </div>}
     </section>
     <section className="card overview-panel">

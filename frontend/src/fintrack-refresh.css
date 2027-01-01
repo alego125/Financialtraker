@@ -237,8 +237,6 @@ body { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
 .overview-tooltip p { color: var(--muted); margin-top: 4px; font-size: .8rem; }
 .overview-legend li { padding-block: 4px; border-bottom: 1px solid var(--border); }
 .overview-legend li:last-child { border-bottom: 0; }
-.overview-loading { min-height: 260px; border-radius: 16px; background: var(--surface2); animation: loading-pulse .9s infinite alternate; }
-@keyframes loading-pulse { to { opacity: .55; } }
 
 @media (max-width: 1023px) {
   .bank-main { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
@@ -257,7 +255,6 @@ body { font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
   .overview-chart { height: 224px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .overview-loading { animation: none; }
   .bank-main *, .bank-main *::before, .bank-main *::after { scroll-behavior: auto; transition-duration: .01ms; animation-duration: .01ms; }
 }
 

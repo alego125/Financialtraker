@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/ui/LoadingStatus';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
@@ -286,7 +287,7 @@ export default function CalculatorPage() {
             <label className="label">Categorías</label>
 
             {loadingPartnerCats && stype !== 'mine' ? (
-              <p className="text-xs text-[var(--subtle)] mt-2">Cargando categorías...</p>
+              <LoadingStatus variant="compact">Cargando categorías…</LoadingStatus>
             ) : (
               <div className="mt-1">
                 <CategoryMultiSelect
@@ -336,7 +337,7 @@ export default function CalculatorPage() {
           )}
           {loading && (
             <div className="card p-8 flex items-center justify-center h-full min-h-48">
-              <span className="text-[var(--subtle)] text-sm">Calculando...</span>
+              <LoadingStatus>Calculando…</LoadingStatus>
             </div>
           )}
           {result && (

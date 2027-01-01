@@ -1,3 +1,4 @@
+import LoadingStatus from './LoadingStatus';
 import { reportingDay as localToday } from '../../utils/reporting';
 import { compatibleAccount, isCard, canKeepUnassigned } from '../../utils/movementAccounts';
 import Icon from './Icon';
@@ -159,7 +160,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
           {error}
         </div>
       )}
-      {!ready && !error && <p role="status">Cargando cuentas y categorías…</p>}
+      {!ready && !error && <LoadingStatus variant="compact">Cargando cuentas y categorías…</LoadingStatus>}
       <form className="transaction-form" onSubmit={handleSubmit}>
         <fieldset className="space-y-4 min-w-0" disabled={loading || !ready}>
 

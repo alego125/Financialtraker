@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/ui/LoadingStatus';
 import { useState, useEffect } from 'react';
 import api from '../services/api';
 import CategoryModal from '../components/ui/CategoryModal';
@@ -66,7 +67,7 @@ export default function CategoriesPage() {
         <button onClick={() => setModal({ open:true, cat:null })} className="btn-primary text-sm py-2 px-4">+ Nueva</button>
       </div>
       {deleteError && <div className="bg-rose-500/10 border border-rose-500/30 text-rose-400 rounded-xl px-4 py-3 text-sm">{deleteError}</div>}
-      {loading ? <div className="text-center py-20 text-[var(--subtle)]">Cargando...</div> : (
+      {loading ? <LoadingStatus>Cargando categorías…</LoadingStatus> : (
         <>
           <Group title="Ingresos"  items={income}  dot="bg-income" />
           <Group title="Gastos"    items={expense} dot="bg-expense" />

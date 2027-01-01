@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/ui/LoadingStatus';
 import { currentMonth } from '../components/ui/DashboardFilters';
 import Icon from '../components/ui/Icon';
 import useRequestScope from '../hooks/useRequestScope';
@@ -128,11 +129,7 @@ export default function SharedDashboardPage() {
   }, [hasMore, loading, page, viewMode]);
 
   // ── Loading ────────────────────────────────────────────────────────────────
-  if (loading) return (
-    <div className="flex items-center justify-center h-96">
-      <div className="text-[var(--subtle)] text-sm">Cargando...</div>
-    </div>
-  );
+  if (loading) return <LoadingStatus>Cargando resumen compartido…</LoadingStatus>;
 
   // ── Error ──────────────────────────────────────────────────────────────────
   if (error && !data) return (
@@ -648,7 +645,7 @@ export default function SharedDashboardPage() {
         </div>
         {/* Sentinel scroll infinito — fuera del card para que el IntersectionObserver detecte el viewport */}
         <div ref={loaderRef} className="py-4 text-center text-xs text-[var(--subtle)]">
-          {hasMore && 'Cargando más…'}
+          {hasMore && <LoadingStatus variant="compact">Cargando más…</LoadingStatus>}
           {!hasMore && selected.length > 0 && 'No hay más transacciones'}
         </div>
       </div>

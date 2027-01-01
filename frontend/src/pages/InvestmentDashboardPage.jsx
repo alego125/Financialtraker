@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/ui/LoadingStatus';
 import WealthPanel from '../components/charts/WealthPanel';
 import Icon from '../components/ui/Icon';
 import useLiquidity from '../hooks/useLiquidity';
@@ -145,7 +146,7 @@ export default function InvestmentDashboardPage() {
     <p role="alert">No se pudieron cargar las inversiones.</p>
     <button className="btn-secondary" onClick={retry}>Reintentar</button>
   </section>;
-  if (!data) return <p role="status" className="p-8 text-center">Cargando inversiones…</p>;
+  if (!data) return <LoadingStatus>Cargando inversiones…</LoadingStatus>;
 
   return (
     <div className="min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 space-y-5">

@@ -1,3 +1,4 @@
+import LoadingStatus from '../components/ui/LoadingStatus';
 import useRequestScope from '../hooks/useRequestScope';
 import { isCanceled } from '../utils/requestScope';
 import { formatCurrency } from '../utils/format';
@@ -209,7 +210,7 @@ export default function TransactionsPage() {
       {invalidDates && <p role="alert" className="text-expense">La fecha inicial debe ser anterior o igual a la final.</p>}
       {error && <div role="alert" className="text-red-500">{error} <button className="underline" onClick={() => setRevision(v => v + 1)}>Volver a cargar</button></div>}
       {invalidDates || (error && !transactions.length) ? null : loading ? (
-        <div className="text-center py-20 text-[var(--subtle)]">Cargando...</div>
+        <LoadingStatus>Cargando transacciones…</LoadingStatus>
       ) : (
         <>
           <TransactionTable
@@ -228,7 +229,7 @@ export default function TransactionsPage() {
           />
           {/* Sentinel scroll infinito */}
           <div ref={loaderRef} className="py-4 text-center text-xs text-[var(--subtle)]">
-            {loadingMore && 'Cargando más...'}
+            {loadingMore && <LoadingStatus variant="compact">Cargando más…</LoadingStatus>}
             {!hasMore && transactions.length > 0 && 'No hay más transacciones'}
           </div>
         </>
