@@ -11,7 +11,7 @@ const syncStack = () => modalStack.forEach((entry, index) => {
   entry.node.parentElement.style.zIndex = String(50 + index);
 });
 
-export default function Modal({ open, onClose, busy = false, title, children, size = 'md' }) {
+export default function Modal({ open, onClose, busy = false, title, children, size = 'md', bodyClassName }) {
   const dialogRef = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = busy ? null : onClose;
@@ -90,7 +90,7 @@ export default function Modal({ open, onClose, busy = false, title, children, si
           border: '1.5px solid var(--border)',
           borderRadius: '16px',
           boxShadow: 'var(--card-shadow2)',
-          maxHeight: 'calc(100dvh - 24px)',
+          maxHeight: bodyClassName ? '100%' : 'calc(100dvh - 24px)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -100,7 +100,7 @@ export default function Modal({ open, onClose, busy = false, title, children, si
         {/* Header */}
         <div style={{
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          padding: '16px', gap: '12px', borderBottom: '1.5px solid var(--border)', flexShrink: 0,
+          padding: bodyClassName ? '8px 16px' : '16px', gap: '12px', borderBottom: '1.5px solid var(--border)', flexShrink: 0,
         }}>
           <h2 id={titleId} style={{
             fontSize: '1rem', fontFamily: 'var(--font-ui)',
@@ -117,8 +117,7 @@ export default function Modal({ open, onClose, busy = false, title, children, si
           onMouseLeave={e => { e.currentTarget.style.color = 'var(--muted)'; e.currentTarget.style.borderColor = 'var(--border2)'; }}
           >✕</button>
         </div>
-        {/* Scrollable body */}
-        <div style={{ padding: '16px', overflowY: 'auto', overscrollBehavior: 'contain', flex: 1, minHeight: 0, minWidth: 0 }}>
+        <div className={bodyClassName} style={bodyClassName ? undefined : { padding: '16px', overflowY: 'auto', overscrollBehavior: 'contain', flex: 1, minHeight: 0, minWidth: 0 }}>
           {children}
         </div>
       </div>

@@ -1,3 +1,4 @@
+import './account-detail.css';
 import LoadingStatus from '../components/ui/LoadingStatus';
 import { reportingDay as localToday } from '../utils/reporting';
 import { Link } from 'react-router-dom';
@@ -567,13 +568,13 @@ function AccountTransfersList({ accountId, isShared, onEdit, refreshKey }) {
 
   useEffect(() => { fetchTransfers(1); }, [fetchTransfers]);
 
-  if (loadError) return <p role="alert" className="p-4 text-red-500">{loadError}</p>;
+  if (loadError) return <p role="alert" className="account-list p-4 text-red-500">{loadError}</p>;
 
-  if (loading) return <LoadingStatus variant="compact">Cargando transferencias…</LoadingStatus>;
+  if (loading) return <div className="account-list"><LoadingStatus variant="compact">Cargando transferencias…</LoadingStatus></div>;
 
   if (transfers.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-40 text-center px-6">
+      <div className="account-list flex flex-col items-center justify-center text-center px-6">
         <div className="text-3xl mb-2">↔️</div>
         <div className="text-[var(--muted)] text-sm">Sin transferencias</div>
       </div>
@@ -582,16 +583,16 @@ function AccountTransfersList({ accountId, isShared, onEdit, refreshKey }) {
 
   return (
     <>
-      <div className="px-4 py-2 border-b border-[var(--border)]">
+      <div className="account-transfer-count px-4 py-1">
         <span className="text-xs text-[var(--subtle)] font-mono">{total} transferencias</span>
       </div>
-      <div className="divide-y divide-[var(--border)]">
+      <div key={page} className="account-list divide-y divide-[var(--border)]" tabIndex={0} role="region" aria-label="Lista de transferencias">
         {transfers.map(t => {
           const isOutgoing = isShared ? t.fromSharedAccountId === accountId : t.fromAccountId === accountId;
           const counterparty = isOutgoing ? t.toName : t.fromName;
           const isUSD = t.currency === 'USD';
           return (
-            <div key={t.id} className="group px-5 py-3 flex flex-wrap items-center gap-3 hover:bg-surface3/40 transition-colors">
+            <div key={t.id} className="account-entry group px-5 py-3 flex flex-wrap items-center gap-3 hover:bg-surface3/40 transition-colors">
               <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm flex-shrink-0 ${
                 isOutgoing ? 'bg-expense/20 text-expense' : 'bg-income/20 text-income'}`}>
                 {isOutgoing ? '⬇' : '⬆'}
@@ -619,7 +620,7 @@ function AccountTransfersList({ accountId, isShared, onEdit, refreshKey }) {
         })}
       </div>
       {pages > 1 && (
-        <div className="flex items-center justify-between px-5 py-3 border-t border-[var(--border)] flex-shrink-0">
+        <div className="account-pagination">
           <span className="text-xs text-[var(--subtle)] font-mono">Pág {page}/{pages}</span>
           <div className="flex gap-2">
             <button disabled={page<=1} onClick={()=>fetchTransfers(page-1)} className="btn-secondary py-1.5 px-3 text-xs disabled:opacity-40">← Ant</button>
@@ -678,76 +679,47 @@ function AccountDetail({ actionError, account, isShared, onClose, onEdit, onDele
   };
 
   const typeBadge = { INVESTMENT:' Inversión', CREDIT:' Crédito', REGULAR:'' };
-  const hasUSD = (account.currentBalanceUSD || 0) !== 0 || (account.initialBalanceUSD || 0) !== 0;
+  const title = (
+    <span className="account-title">
+      <span aria-hidden="true" className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: account.color }} />
+      <span className="truncate" title={account.name}>{account.name}</span>
+      {typeBadge[account.accountType] && <small>{typeBadge[account.accountType]}</small>}
+      {isShared && account.partner && <small className="truncate">con {account.partner.name}</small>}
+    </span>
+  );
 
   return (
-    <Modal open={true} onClose={onClose} title={account.name} size="lg">
-    {(actionError || loadError) && <p role="alert" className="text-red-500">{actionError || loadError}</p>}
-    <div className="flex justify-center [overflow-wrap:anywhere]">
-      <div className="relative w-full max-w-lg bg-surface2 border-l border-[var(--border)] flex flex-col shadow-2xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] flex-shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-base flex-shrink-0"
-              style={{ backgroundColor: account.color + '33', border: `1px solid ${account.color}88`, color: account.color }}>
-              {account.name.charAt(0).toUpperCase()}
-            </div>
-            <div className="min-w-0">
-              <div className="font-display font-bold text-[var(--text)] truncate">{account.name}</div>
-              {account.accountType && account.accountType !== 'REGULAR' && (
-                <div className="text-xs text-accent-light">{typeBadge[account.accountType]}</div>
-              )}
-              {isShared && account.partner && <div className="text-xs text-violet-400">con {account.partner.name}</div>}
-            </div>
+    <Modal open onClose={onClose} title={title} size="lg" bodyClassName="account-detail">
+      {(actionError || loadError) && <p role="alert" className="px-4 text-expense">{actionError || loadError}</p>}
+      <div className="account-summary">
+        <div className="account-balances">
+          <div>
+            <div>Saldo ARS</div>
+            <strong className={account.currentBalance < 0 ? 'text-expense' : 'text-income'}>{fmtARS(account.currentBalance)}</strong>
           </div>
-
-        </div>
-
-        <div className="px-5 py-4 border-b border-[var(--border)] flex-shrink-0">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-            <div className="bg-surface3 rounded-xl p-3">
-              <div className="text-xs text-[var(--subtle)] mb-1">Saldo ARS</div>
-              <div className={`font-mono font-bold text-sm ${(account.currentBalance||0)>=0?'text-income':'text-expense'}`}>{fmtARS(account.currentBalance)}</div>
-            </div>
-            <div className="bg-surface3 rounded-xl p-3">
-              <div className="text-xs text-[var(--subtle)] mb-1">Saldo USD</div>
-              <div className={`font-mono font-bold text-sm ${(account.currentBalanceUSD||0)>=0?'text-accent-light':'text-expense'}`}>{fmtUSD(account.currentBalanceUSD || 0)}</div>
-            </div>
-          </div>
-          <div className="bg-surface3 rounded-xl p-3 flex items-center justify-between">
-            <div>
-              <div className="text-xs text-[var(--subtle)]">Movimientos</div>
-              <div className="font-mono font-semibold text-[var(--text2)] text-sm">{total}</div>
-            </div>
-            {account.accountType !== 'CREDIT' && (
-              <button onClick={onExchange}
-                className="text-xs bg-accent/10 text-accent-light border border-accent/30 px-3 py-1.5 rounded-lg hover:bg-accent/20 transition-colors font-semibold">
-                💱 Comprar USD
-              </button>
-            )}
-            {account.accountType === 'CREDIT' && (
-              <button onClick={onPayCredit}
-                className="text-xs bg-accent/20 text-accent-light border border-accent/30 px-3 py-1.5 rounded-lg hover:bg-accent/30 transition-colors font-semibold">
-                 Pagar Tarjeta
-              </button>
-            )}
+          <div>
+            <div>Saldo USD</div>
+            <strong className={account.currentBalanceUSD < 0 ? 'text-expense' : 'text-accent-light'}>{fmtUSD(account.currentBalanceUSD || 0)}</strong>
           </div>
         </div>
-
-        <div className="px-5 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
-          <div className="flex flex-wrap gap-1 bg-surface3 p-1 rounded-xl border border-[var(--border)]">
-            {[['movements','Movimientos'],['transfers','Transferencias']].map(([v,l]) => (
-              <button key={v} onClick={() => setInnerTab(v)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold transition-all ${
-                  innerTab===v?'bg-accent text-[var(--on-primary)]':'text-[var(--muted)] hover:text-[var(--text)]'}`}>{l}</button>
-            ))}
-          </div>
-          {account.accountType !== 'CREDIT' && <button onClick={onNewTransfer} className="btn-primary text-xs py-1.5 px-3 whitespace-nowrap">+ Nueva Transferencia</button>}
+        <div className="account-operations">
+          {account.accountType === 'CREDIT' ? (
+            <button onClick={onPayCredit} className="btn-primary">Pagar tarjeta</button>
+          ) : <>
+            <button onClick={onExchange} className="btn-secondary">Comprar USD</button>
+            <button onClick={onNewTransfer} className="btn-primary">+ Nueva transferencia</button>
+          </>}
         </div>
-
-        <div className="flex-1 overflow-y-auto">
-          {innerTab === 'transfers' ? (
-            <AccountTransfersList accountId={account.id} isShared={isShared} refreshKey={refreshKey} onEdit={setTransferEdit} />
-          ) : loading ? (
+      </div>
+      <div className="account-tabs">
+        <button aria-pressed={innerTab === 'movements'} onClick={() => setInnerTab('movements')}>Movimientos ({total})</button>
+        <button aria-pressed={innerTab === 'transfers'} onClick={() => setInnerTab('transfers')}>Transferencias</button>
+      </div>
+      {innerTab === 'transfers' ? (
+        <AccountTransfersList accountId={account.id} isShared={isShared} refreshKey={refreshKey} onEdit={setTransferEdit} />
+      ) : <>
+        <div key={page} className="account-list" role="region" aria-label="Lista de movimientos" tabIndex={0}>
+          {loading ? (
             <LoadingStatus variant="compact">Cargando movimientos…</LoadingStatus>
           ) : transactions.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-40 text-center px-6">
@@ -760,7 +732,7 @@ function AccountDetail({ actionError, account, isShared, onClose, onEdit, onDele
                 const isTransfer = !!tx.transferId;
                 const isUSD = tx.currency === 'USD';
                 return (
-                  <div key={tx.id} className="group px-5 py-3 flex flex-wrap items-center gap-3 hover:bg-surface3/40 transition-colors">
+                  <div key={tx.id} className="account-entry group px-5 py-3 flex flex-wrap items-center gap-3 hover:bg-surface3/40 transition-colors">
                     <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm flex-shrink-0 ${
                       isTransfer ? 'bg-accent/20 text-accent-light' :
                       tx.type==='INCOME' ? 'bg-income/20 text-income' : 'bg-expense/20 text-expense'}`}>
@@ -795,8 +767,8 @@ function AccountDetail({ actionError, account, isShared, onClose, onEdit, onDele
           )}
         </div>
 
-        {innerTab === 'movements' && pages > 1 && (
-          <div className="flex items-center justify-between px-5 py-3 border-t border-[var(--border)] flex-shrink-0">
+        {pages > 1 && (
+          <div className="account-pagination">
             <span className="text-xs text-[var(--subtle)] font-mono">Pág {page}/{pages}</span>
             <div className="flex gap-2">
               <button disabled={page<=1} onClick={()=>fetchTx(page-1)} className="btn-secondary py-1.5 px-3 text-xs disabled:opacity-40">← Ant</button>
@@ -804,11 +776,10 @@ function AccountDetail({ actionError, account, isShared, onClose, onEdit, onDele
             </div>
           </div>
         )}
-
-        <div className="px-5 py-3 border-t border-[var(--border)] flex gap-2 flex-shrink-0">
-          <button onClick={onEdit} className="flex-1 btn-secondary text-xs py-2"> Editar</button>
-          <button onClick={onDelete} className="btn-danger text-xs py-2 px-4"> Eliminar</button>
-        </div>
+      </>}
+      <div className="account-actions">
+        <button onClick={onEdit} className="flex-1 btn-secondary text-xs py-2"> Editar</button>
+        <button onClick={onDelete} className="btn-danger text-xs py-2 px-4"> Eliminar</button>
       </div>
 
       <TransactionModal
@@ -826,7 +797,6 @@ function AccountDetail({ actionError, account, isShared, onClose, onEdit, onDele
         onClose={() => setTransferEdit(null)}
         onSaved={handleSaved}
       />
-    </div>
     </Modal>
   );
 }
