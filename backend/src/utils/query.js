@@ -19,6 +19,8 @@ function normalizeQuery(req, res, next) {
     }
     if (q.page !== undefined || q.limit !== undefined) parsePagination(q);
     for (const [key, choices] of Object.entries({ type: ['INCOME', 'EXPENSE'], currency: ['ARS', 'USD'], paymentType: ['EFECTIVO', 'DEBITO', 'CREDITO', 'TRANSFERENCIA'], sortOrder: ['asc', 'desc'], sortBy: ['date', 'amount', 'type', 'createdAt'], source: ['mine', 'partner', 'both'], includeTransfers: ['true', 'false'], export: ['true', 'false'], portfolio: ['true', 'false'], current: ['true', 'false'], summary: ['true', 'false'] })) {
+      // The quotes controller validates source against its own list of market panels.
+      if (key === 'source' && req.method === 'GET' && /^\/investments\/quotes\/?$/i.test(req.path)) continue;
       if (q[key] && !choices.includes(q[key])) throw invalid(`${key} inválido`);
     }
     if (q.month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(q.month)) throw invalid('Mes inválido');
