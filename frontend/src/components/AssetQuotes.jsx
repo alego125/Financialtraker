@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import api from '../services/api';
 
 const markets = { cedears: 'CEDEAR', stocks: 'Acciones locales', bonds: 'Bonos' };
-const funds = { rentaFija: 'Renta fija', rentaVariable: 'Renta variable', rentaMixta: 'Renta mixta', mercadoDinero: 'Mercado de dinero', otros: 'Otros' };
+const funds = { rentaFija: 'Renta fija', rentaVariable: 'Renta variable', rentaMixta: 'Renta mixta', mercadoDinero: 'Mercado de dinero', retornoTotal: 'Retorno total' };
 const format = value => value.toLocaleString('es-AR', { maximumFractionDigits: 4 });
 const time = date => new Date(date).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
 const clean = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -78,7 +78,7 @@ export function QuoteLink({ asset, onChanged }) {
     setKey('');
     setConfirmed(false);
     setError('');
-    setUnit(['cedears','stocks'].includes(value) ? '1' : '');
+    setUnit(funds[value] ? '1000' : value === 'bonds' ? '' : '1');
   }
   async function save() {
     setSaving(true);
@@ -93,11 +93,11 @@ export function QuoteLink({ asset, onChanged }) {
       setError(err.response?.data?.error || 'No se pudo guardar el vínculo.');
     } finally { setSaving(false); }
   }
-  const options = data?.items.filter(i => (!i.currency || i.currency === asset.currency) && clean(i.key).includes(clean(query.trim())));
+  const options = data?.items.filter(i => (!i.currency || i.currency === asset.currency) && clean(i.key).includes(clean(query.trim()) === 'bmactaa' ? 'bm active renta fija argentina - clase a' : clean(query.trim())));
   return <div className="w-full min-w-0 text-xs space-y-2 text-[var(--muted)]">
     {asset.quoteSource ? <>
       <p>{markets[asset.quoteSource] || funds[asset.quoteSource]} · {asset.quoteKey} · ÷ {asset.quoteDivisor}</p>
-      <p>Consulta del {time(asset.quoteCheckedAt)} · {asset.quoteDate || 'Sin fecha de mercado'}</p>
+      <p>Datos consultados o recopilados el {time(asset.quoteCheckedAt)} · {asset.quoteDate || 'Sin fecha de mercado'}</p>
       <button className="underline" disabled={saving} onClick={save}>Pasar a manual y conservar precio</button>
     </> : <>
       <button className="underline" onClick={() => { reset(''); setOpen(!open); }}>{open ? 'Cancelar vínculo' : 'Vincular cotización automática'}</button>
@@ -115,11 +115,13 @@ export function QuoteLink({ asset, onChanged }) {
             {options.map(i => <option key={i.key}>{i.key}</option>)}
           </select>
           {item && <>
-            <p>{key} · {item.raw} {item.currency || '(moneda sin informar)'} · {item.date || 'Sin fecha de mercado'} · Consulta del {time(data.checkedAt)}</p>
-            {(fund || source === 'bonds') && <select className="input min-w-0" aria-label="Unidad publicada" value={unit} onChange={e => { setUnit(e.target.value); setConfirmed(false); }}>
+            <p>{key} · {item.raw} {item.currency || '(moneda sin informar)'} · {item.date || 'Sin fecha de mercado'} · Datos consultados o recopilados el {time(data.checkedAt)}</p>
+            {data.backup && <p>Fuente de respaldo · {fund ? 'Archivo de ArgentinaDatos' : 'Panel diferido de Data912 recopilado por Tablero Inversiones'}</p>}
+            {fund && <p>Valor publicado por 1.000 cuotapartes. FinTrack lo divide por 1.000.</p>}
+            {source === 'bonds' && <select className="input min-w-0" aria-label="Unidad publicada" value={unit} onChange={e => { setUnit(e.target.value); setConfirmed(false); }}>
               <option value="">¿Por cuántas unidades se publica el precio?</option>
               <option value="1">Por unidad</option>
-              {fund ? <option value="1000">Por 1.000 cuotapartes</option> : <option value="100">Por 100 nominales</option>}
+              <option value="100">Por 100 nominales</option>
             </select>}
             {unit && !price && <p>El precio excede la precisión admitida.</p>}
             {price && <>
