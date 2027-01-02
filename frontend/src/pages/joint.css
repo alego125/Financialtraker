@@ -1,0 +1,70 @@
+/* Hallmark · app screen: dashboard conjunto · Sakura · v2.0.0 */
+/* critique: Separate period flows from current holdings and align both people by measure. */
+.joint { max-width: 1320px; margin-inline: auto; color: var(--text); font-variant-numeric: tabular-nums; container-type: inline-size; }
+.joint h1, .joint h2 { min-width: 0; overflow-wrap: break-word; text-wrap: balance; }
+.joint h2 { font-size: 1.075rem; font-weight: 650; }
+.joint :is(button, summary, a, input, select):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+.joint .joint-actions button { min-height: 40px; padding: 8px 12px; }
+.joint-overview { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); overflow: clip; }
+.joint-hero { position: relative; isolation: isolate; background: var(--accent-pale); padding: 28px; }
+.joint-hero::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: url('/fuji.webp') center 53% / cover;
+  mask-image: linear-gradient(105deg, transparent 25%, var(--text) 100%);
+  opacity: .42;
+}
+.joint-hero h2 { font-size: .94rem; }
+.joint-hero strong { display: block; margin-block: 8px; font-size: clamp(1.6rem, 3.5cqi, 2.65rem); line-height: 1.18; letter-spacing: -.035em; }
+.joint-hero span { font-size: 1.125rem; font-weight: 600; }
+.joint-flows { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: center; gap: 16px; padding: 24px; }
+.joint-flows h3 { display: flex; align-items: center; gap: 4px; color: var(--income); font-size: .875rem; font-weight: 600; }
+.joint-flows div:last-child h3, .joint td[data-negative=true] { color: var(--expense); }
+.joint-flows strong { display: block; margin-block: 8px 4px; font-size: clamp(1rem,1.7cqi,1.35rem); }
+.joint-flows span, .joint-accounts p, .joint-money span, .joint-accounts small { color: var(--muted); font-size: .875rem; }
+.joint-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
+.joint-comparison, .joint-accounts { padding: 20px 24px 12px; }
+.joint-comparison table { margin-top: 12px; font-variant-numeric: tabular-nums; table-layout: fixed; width: 100%; font-size: .95rem; }
+.joint-comparison :is(td,th) { text-align: end; padding: 12px 0 12px 8px; font-weight: 550; }
+.joint-comparison th:first-child { text-align: start; padding-left: 0; width: 25%; color: var(--muted); font-weight: 450; }
+.joint-comparison thead th { color: var(--primary); }
+.joint-comparison tbody tr, .joint-accounts details { border-top: 1px solid var(--border); }
+.joint-comparison tbody tr:nth-child(3) td { font-weight: 750; }
+.joint-charts { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,440px),1fr)); gap: 20px; }
+.joint-charts:empty { display: none; }
+.joint-accounts > .joint-line { padding-bottom: 16px; }
+.joint-accounts > .joint-line strong { font-size: 1.25rem; }
+.joint-money { display: grid; text-align: end; margin-left: auto; }
+.joint-accounts summary { display: grid; grid-template-columns: auto 1fr minmax(0,55%); align-items: center; gap: 8px; cursor: pointer; padding-block: 12px; }
+.joint-accounts summary::-webkit-details-marker { display: none; }
+.joint-accounts details[open] summary svg { transform: rotate(90deg); }
+.joint-accounts summary:hover { color: var(--primary); }
+.joint-account { padding: 12px 0 12px 24px; font-size: .875rem; }
+.joint-account > :first-child { padding-left: 12px; border-left: 1px solid var(--border); }
+@container (max-width: 860px) {
+  .joint-overview { grid-template-columns: minmax(0,1fr); }
+  .joint-hero, .joint-flows, .joint-accounts, .joint-comparison { padding: 16px; }
+  .joint-flows { gap: 12px; }
+}
+@container (max-width: 500px) {
+  .joint .joint-actions button { padding-inline: 8px; font-size: .8rem; }
+  .joint-comparison table { font-size: .8rem; }
+  .joint-comparison :is(td,th) { padding-inline-start: 4px; }
+  .joint-comparison th:first-child { width: 22%; }
+  .joint-flows span { font-size: .8rem; }
+  .joint h2 { font-size: 1rem; }
+}
+.joint-accounts summary:active { background: var(--surface3); }
+@container (max-width: 500px) {
+  .joint .joint-actions { width: 100%; }
+  .joint .joint-actions .joint-export span { display: none; }
+  .joint .joint-actions .joint-export { min-width: 40px; }
+  .joint .joint-actions .btn-primary { margin-left: auto; }
+  .joint .joint-period > div:first-child > div:first-child { flex: 1 0 100%; }
+  .joint .joint-period > div:first-child > div:first-child button { flex: 1; }
+  .joint .joint-period input[type=month] { min-width: 0; flex: 1; width: 148px; }
+  .joint .joint-period > div:first-child > button[aria-expanded] { order: 1; }
+  .joint-comparison tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; padding-block: 8px; }
+  .joint-comparison tr :is(td,th) { padding: 0; text-align: center; font-size: .875rem; }
+  .joint-comparison tr th:first-child { grid-column: 1 / -1; width: auto; text-align: center; font-size: .8125rem; }
+  .joint-comparison thead th:first-child { display: none; }
+}

@@ -71,12 +71,11 @@
 .notice-row {
   --indicator: var(--primary);
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) 18px;
+  grid-template-columns: 52px minmax(0, 1fr);
   align-items: center;
   gap: 16px;
   padding-block: 16px;
   width: 100%;
-  border-block-start: 1px solid var(--border);
   text-align: start;
   color: var(--muted);
 }
@@ -121,3 +120,30 @@
   .notice-body { overflow-y: auto; }
   .notice-scroll { flex: none; overflow: visible; }
 }
+.notice-scroll .notice-hint { padding: 12px 0 0; font-size: .8125rem; }
+.notice-slide { position: relative; overflow: clip; border-block-start: 1px solid var(--border); }
+.notice-face {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 44px;
+  align-items: center;
+  background: var(--surface2);
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.notice-reveal, .notice-undo {
+  display: flex;
+  align-items: center;
+  background: var(--accent-pale);
+  color: var(--primary);
+  padding-inline: 12px;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+.notice-reveal { position: absolute; inset: 0; }
+.notice-reveal[data-ready=true] { background: var(--primary); color: var(--on-primary); }
+.notice-remove { display: grid; place-items: center; height: 44px; color: var(--muted); }
+.notice-remove:hover { color: var(--expense); background: var(--rail-hover); }
+.notice-undo { justify-content: space-between; padding-inline: 20px; }
+.notice-undo button { min-height: 44px; text-decoration: underline; }

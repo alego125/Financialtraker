@@ -80,7 +80,7 @@ export default function Layout() {
  useEffect(() => { mainRef.current?.scrollTo(0, 0); }, [location.pathname]);
  const renderLink = ([to, icon, label, end], extraLabel) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `bank-nav-link${isActive ? ' is-active' : ''}`} title={compact ? (extraLabel || label) : undefined} aria-label={compact ? (extraLabel || label) : undefined}><Icon name={icon} /><span className="bank-nav-label">{label}</span>{to === '/partnerships' && pendingCount > 0 && <span className="bank-nav-badge" aria-label={`${pendingCount} invitaciones pendientes`}>{pendingCount}</span>}</NavLink>;
  const themeButton = <button type="button" className="bank-icon-button" onClick={toggleTheme} aria-label={dark ? 'Activar modo claro' : 'Activar modo oscuro'} title={dark ? 'Modo claro' : 'Modo oscuro'}><Icon name={dark ? 'sun' : 'moon'} /></button>;
- const alerts = <AlertCenter compact={compact || isMobile} invitations={invitations} linksError={linksError} refreshLinks={refreshLinks} />;
+ const alerts = <AlertCenter key={user.id} compact={compact || isMobile} invitations={invitations} linksError={linksError} refreshLinks={refreshLinks} />;
  const sidebar = <>
   <div className="bank-brand-row"><NavLink to="/" className="bank-brand" aria-label="FinTrack, inicio"><img src={logoUrl} alt="" /><span className="bank-brand-copy"><strong>FinTrack</strong></span></NavLink><button type="button" className="bank-icon-button bank-collapse" aria-label={isMobile ? 'Cerrar menú' : compact ? 'Expandir navegación' : 'Contraer navegación'} onClick={() => isMobile ? setMobileOpen(false) : setCollapsed(c => !c)}><Icon name={isMobile ? 'close' : compact ? 'right' : 'left'} size={18} /></button></div>
   {!isMobile && alerts}

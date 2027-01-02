@@ -7,7 +7,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import api from '../services/api';
 import { formatCurrency, formatDate } from '../utils/format';
-import KpiCard from '../components/ui/KpiCard';
+import './joint.css';
 import TransactionModal from '../components/ui/TransactionModal';
 import SharedFinanceExportPanel from '../components/ui/SharedFinanceExportPanel';
 import { generatePDF } from '../utils/pdfExport';
@@ -24,9 +24,38 @@ const sharedUrl = (partnerId, filters) => {
 const fmtMonth = m => { if(!m)return''; const [y,mo]=m.split('-'); return new Date(parseInt(y),parseInt(mo)-1,1).toLocaleDateString('es-AR',{month:'short',year:'2-digit'}); };
 const ttStyle  = { backgroundColor:'var(--surface2)', border:'1px solid var(--border)', borderRadius:'12px', color:'var(--text)', fontSize:'12px' };
 const PT       = { EFECTIVO:' Ef.', DEBITO:' Déb.', CREDITO:' Cré.', TRANSFERENCIA:' Tr.' };
-const fmtARS   = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'ARS'}).format(v||0);
-const fmtUSD   = v => new Intl.NumberFormat('es-AR',{style:'currency',currency:'USD'}).format(v||0);
+function Balances({ accounts }) {
+  const total = key => accounts.reduce((sum, a) => sum + Math.round(Number(a[key] || 0) * 100), 0) / 100;
+  return <span className="joint-money">
+    <strong>{formatCurrency(total('currentBalance'))}</strong>
+    <span>{formatCurrency(total('currentBalanceUSD'), 'USD')}</span>
+  </span>;
+}
 
+function HouseholdAccounts({ groups }) {
+  return <section className="joint-accounts card">
+    <div className="joint-line">
+      <div><h2>Saldos actuales</h2><p>Incluyen todas las cuentas, sin filtros de período.</p></div>
+      <Balances accounts={groups.flatMap(group => group.accounts)} />
+    </div>
+    {groups.map(({ name, accounts }, i) => (
+      <details key={i}>
+        <summary>
+          <Icon name="right" size={18} />
+          <span>{name} <small>({accounts.length})</small></span>
+          <Balances accounts={accounts} />
+        </summary>
+        {accounts.length ? accounts.map(a => <div key={a.id} className="joint-line joint-account">
+          <span style={{borderColor: a.color}}>{a.name}
+            {a.accountType === 'CREDIT' && ' (crédito)'}
+            {a.accountType === 'INVESTMENT' && ' (inversión)'}
+          </span>
+          <Balances accounts={[a]} />
+        </div>) : <p className="pb-4">Sin cuentas</p>}
+      </details>
+    ))}
+  </section>;
+}
 
 export default function SharedDashboardPage() {
   const { partnerId } = useParams();
@@ -70,8 +99,8 @@ export default function SharedDashboardPage() {
       setData(dash.data);
       setMyAccounts(accounts.data);
       setPartnerAccounts(theirs.data);
-      setCats([...cats.data.map(c => ({ ...c, name: c.name + ' · yo' })),
-        ...theirCats.data.map(c => ({ ...c, name: c.name + ' · ' + dash.data.partner.name }))]);
+      setCats([...cats.data.map(c => ({ ...c, name: c.name + ' – yo' })),
+        ...theirCats.data.map(c => ({ ...c, name: c.name + ' – ' + dash.data.partner.name }))]);
     } catch (err) {
       if (request.current() && !isCanceled(err)) {
         setData(null);
@@ -135,7 +164,7 @@ export default function SharedDashboardPage() {
   if (error && !data) return (
     <div className="p-4 sm:p-8">
       <div className="card p-8 text-center max-w-sm mx-auto">
-        <div className="text-4xl mb-3">🔒</div>
+        <div className="text-4xl mb-3"><Icon name="lock" /></div>
         <div className="text-[var(--text)] font-display font-bold mb-1">No se pudo abrir el resumen</div>
         <div className="text-[var(--muted)] text-sm mb-5">{error}</div>
         <button type="button" className="btn-secondary text-sm" onClick={clearAll}>Volver al mes actual</button> <Link to="/partnerships" className="btn-primary text-sm">Ver vínculos</Link>
@@ -155,41 +184,35 @@ export default function SharedDashboardPage() {
   const sharedAccts = data.sharedAccounts || [];
 
   return (
-    <div className="min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 lg:p-8 space-y-6">
+    <div className="joint min-w-0 max-w-full [overflow-wrap:anywhere] p-4 sm:p-6 lg:p-8 space-y-6">
       {error && <div role="alert" className="text-red-500">{error}</div>}
 
       {/* Header */}
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 mb-2 text-xs flex-wrap">
-            <Link to="/" className="text-[var(--subtle)] hover:text-[var(--text2)]">← Dashboard</Link>
-            <span className="text-[var(--subtle)]">/</span>
-            <span className="text-violet-400 font-display font-medium">Compartido</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl sm:text-3xl font-display font-bold text-[var(--text)]">
-            {me.name} & {partner.name}
-          </h1>
-          <p className="text-[var(--muted)] text-xs mt-0.5">Finanzas combinadas</p>
+          <Link to="/" className="text-sm text-[var(--muted)]">Dashboard</Link>
+          <span className="text-sm text-[var(--primary)]"> / Conjunto</span>
+          <h1 className="text-2xl sm:text-3xl font-display font-bold">{me.name} y {partner.name}</h1>
         </div>
-        <div className="flex gap-2 flex-wrap">
+        <div className="joint-actions flex gap-2 flex-wrap">
           <button onClick={() => download('pdf')} disabled={!!generating || loading} className="btn-secondary text-xs py-2 px-3">
             {generating==='pdf'?'...':' PDF'}
           </button>
           <button onClick={() => download('excel')} disabled={!!generating || loading} className="btn-secondary text-xs py-2 px-3">
             {generating==='excel'?'...':'CSV'}
           </button>
-          <button onClick={()=>setExportPanel(true)} className="btn-secondary text-xs py-2 px-3 border-violet-500/40 text-violet-300 hover:bg-violet-500/10"> Exportar datos</button>
-          <button onClick={()=>setTxModal({open:true,tx:null})} className="btn-primary text-xs py-2 px-3">+ Nueva</button>
+          <button onClick={()=>setExportPanel(true)} aria-label="Exportar datos" title="Exportar datos" className="joint-export btn-secondary text-xs py-2 px-3"><Icon name="download" size={16} /><span>Exportar datos</span></button>
+          <button onClick={()=>setTxModal({open:true,tx:null})} className="btn-primary text-xs py-2 px-3">+ Movimiento</button>
         </div>
       </div>
 
       {/* Period filters */}
-      <div className="space-y-2">
+      <div className="joint-period space-y-2">
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex gap-1 bg-surface3 p-1 rounded-xl border border-[var(--border)]">
-            {[['month','📅 Mes'],['year','📆 Año'],['range','🗓️ Rango']].map(([v,l])=>(
-              <button key={v} onClick={()=>handleModeChange(v)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold transition-all ${filterMode===v?'bg-accent text-[var(--on-primary)]':'text-[var(--muted)] hover:text-[var(--text)]'}`}>{l}</button>
+            {[['month','Mes'],['year','Año'],['range','Rango']].map(([v,l])=>(
+              <button key={v} aria-pressed={filterMode===v} onClick={()=>handleModeChange(v)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-display font-semibold transition-colors ${filterMode===v?'bg-accent text-[var(--on-primary)]':'text-[var(--muted)] hover:text-[var(--text)]'}`}>{l}</button>
             ))}
           </div>
 
@@ -204,40 +227,40 @@ export default function SharedDashboardPage() {
             </select>
           )}
           {filterMode==='range' && (
-            <div className="flex items-center gap-2">
-              <input type="date" className="input text-xs py-2 w-36" value={filters.dateFrom||''}
+            <div className="flex flex-wrap items-center gap-2">
+              <input aria-label="Desde" type="date" className="input text-xs py-2 w-36" value={filters.dateFrom||''}
                 onChange={e=>applyFilters({...filters, dateFrom:e.target.value, month:undefined, year:undefined})} />
               <span className="text-[var(--subtle)] text-xs">—</span>
-              <input type="date" className="input text-xs py-2 w-36" value={filters.dateTo||''}
+              <input aria-label="Hasta" type="date" className="input text-xs py-2 w-36" value={filters.dateTo||''}
                 onChange={e=>applyFilters({...filters, dateTo:e.target.value, month:undefined, year:undefined})} />
             </div>
           )}
 
-          <button onClick={()=>setShowMore(o=>!o)}
+          <button aria-expanded={showMore} onClick={()=>setShowMore(o=>!o)}
             className={`btn-secondary text-xs py-2 px-3 ${showMore?'border-accent/40 text-accent-light':''}`}>
              Más filtros
           </button>
-          <button onClick={clearAll} className="text-xs text-[var(--subtle)] hover:text-[var(--text2)] transition-colors">✕ Limpiar</button>
+          <button hidden={filterMode === 'month' && filters.month === currentMonth() && !filters.type && !filters.accountId && !filters.categoryId && !filters.sharedAccountId} onClick={clearAll} className="text-xs text-[var(--subtle)] hover:text-[var(--text2)] transition-colors">Limpiar</button>
         </div>
 
         {showMore && (
           <div className="card p-3 border-accent/20 grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
-              <label className="label">Tipo</label>
-              <select className="input text-xs" value={filters.type||''} onChange={e=>applyFilters({...filters,type:e.target.value||undefined})}>
+              <label htmlFor="joint-filter-0" className="label">Tipo</label>
+              <select id="joint-filter-0" className="input text-xs" value={filters.type||''} onChange={e=>applyFilters({...filters,type:e.target.value||undefined})}>
                 <option value="">Todos</option><option value="INCOME">Ingresos</option><option value="EXPENSE">Gastos</option>
               </select>
             </div>
             <div>
-              <label className="label">Categoría</label>
-              <select className="input text-xs" value={filters.categoryId||''} onChange={e=>applyFilters({...filters,categoryId:e.target.value||undefined})}>
+              <label htmlFor="joint-filter-1" className="label">Categoría</label>
+              <select id="joint-filter-1" className="input text-xs" value={filters.categoryId||''} onChange={e=>applyFilters({...filters,categoryId:e.target.value||undefined})}>
                 <option value="">Todas</option>
                 {categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </div>
             <div>
-              <label className="label">Cuenta</label>
-              <select className="input text-xs"
+              <label htmlFor="joint-filter-2" className="label">Cuenta</label>
+              <select id="joint-filter-2" className="input text-xs"
                 value={filters.accountId?`personal::${filters.accountId}`:filters.sharedAccountId?`shared::${filters.sharedAccountId}`:''}
                 onChange={e=>{
                   const v=e.target.value;
@@ -257,56 +280,54 @@ export default function SharedDashboardPage() {
         )}
       </div>
 
-      {/* Combined totals */}
-      <div className="card p-4 border-violet-500/20 bg-violet-500/5">
-        <h2 className="text-xs font-display font-semibold text-violet-400 uppercase tracking-widest mb-3">Totales Combinados</h2>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-around gap-3 sm:gap-2 flex-wrap">
-          {[
-            ['Ingresos ARS', formatCurrency(combined.totalIncome),  'text-income'],
-            ['Gastos ARS',   formatCurrency(combined.totalExpense), 'text-expense'],
-            ['Balance ARS',     formatCurrency(combined.balance),      combined.balance>=0?'text-income':'text-expense'],
-            ['Ingresos USD', formatCurrency(combined.totalIncomeUSD, 'USD'), 'text-income'],
-            ['Gastos USD', formatCurrency(combined.totalExpenseUSD, 'USD'), 'text-expense'],
-            ['Balance USD', formatCurrency(combined.balanceUSD, 'USD'), combined.balanceUSD >= 0 ? 'text-income' : 'text-expense'],
-          ].map(([label,value,cls])=>(
-            <div key={label} className="min-w-0 flex flex-wrap gap-2 items-center justify-between sm:flex-col sm:items-center sm:text-center sm:px-4">
-              <span className="text-xs text-[var(--subtle)]">{label}</span>
-              <span className={`text-sm sm:text-lg font-display font-bold font-mono ${cls}`}>{value}</span>
-            </div>
-          ))}
+      <section className="joint-overview card">
+        <div className="joint-hero">
+          <h2>Balance del período</h2>
+          <strong>{formatCurrency(combined.balance)}</strong>
+          <span>{formatCurrency(combined.balanceUSD, 'USD')}</span>
         </div>
-      </div>
+        <div className="joint-flows">
+          {[['Ingresos', 'totalIncome', 'down'], ['Gastos', 'totalExpense', 'up']].map(([label, key, icon]) =>
+            <div key={key}>
+              <h3><Icon name={icon} size={18} />{label}</h3>
+              <strong>{formatCurrency(combined[key])}</strong>
+              <span>{formatCurrency(combined[key + 'USD'], 'USD')}</span>
+            </div>)}
+        </div>
+      </section>
 
-      {/* Side-by-side KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {[
-          [me.name+' (yo)',  myData.kpis,      'bg-emerald-400'],
-          [partner.name,     partnerData.kpis, 'bg-accent-light'],
-        ].map(([name, kpis, dot])=>(
-          <div key={name} className="space-y-2">
-            <div className="flex items-center gap-2">
-              <div className={`w-2.5 h-2.5 rounded-full ${dot}`}/>
-              <h2 className="text-sm font-display font-bold text-[var(--text)]">{name}</h2>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <KpiCard label="Ingresos ARS" sub={formatCurrency(kpis.totalIncomeUSD, 'USD')} value={formatCurrency(kpis.totalIncome)}  color="income" />
-              <KpiCard label="Gastos ARS" sub={formatCurrency(kpis.totalExpenseUSD, 'USD')} value={formatCurrency(kpis.totalExpense)} color="expense" />
-              <KpiCard label="Balance ARS" sub={formatCurrency(kpis.balanceUSD, 'USD')} value={formatCurrency(kpis.balance)}      color={kpis.balance>=0?'income':'expense'} />
-              <KpiCard label="Ahorro ARS" sub={`USD: ${kpis.savingsRateUSD ?? 0}%`} value={`${kpis.savingsRate}%`}            color="accent" />
-            </div>
+      <section className="joint-comparison card">
+        <div className="joint-line">
+          <h2>Por persona</h2>
+          <div className="period-tabs" role="group" aria-label="Moneda de la comparación y los gráficos">
+            {['ARS', 'USD'].map(code => <button key={code} aria-pressed={chartCurrency === code}
+              onClick={() => setChartCurrency(code)}>{code}</button>)}
           </div>
-        ))}
-      </div>
-
+        </div>
+        <table>
+          <thead><tr><th scope="col">Concepto</th><th scope="col">{me.name} (yo)</th><th scope="col">{partner.name}</th></tr></thead>
+          <tbody>
+            {[['Ingresos','totalIncome'],['Gastos','totalExpense'],['Balance','balance'],['Tasa de ahorro','savingsRate']].map(([label, key]) =>
+              <tr key={key}>
+                <th scope="row">{label}</th>
+                {[myData.kpis, partnerData.kpis].map((kpis, i) => {
+                  const amount = kpis[key + suffix] ?? 0;
+                  return <td key={i} data-negative={amount < 0}>
+                    {key === 'savingsRate' ? (kpis['totalIncome' + suffix] > 0 ? amount.toLocaleString('es-AR') + ' %' : '—')
+                      : formatCurrency(amount, chartCurrency)}
+                  </td>;
+                })}
+              </tr>)}
+          </tbody>
+        </table>
+      </section>
+      <div className="joint-charts">
       {/* Comparación Mensual */}
       {combinedMonthly.length > 0 && (
         <div className="card p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
             <h2 className="text-sm font-display font-bold text-[var(--text)]">Comparación mensual</h2>
-            <select className="input text-xs w-auto" aria-label="Moneda de los gráficos" value={chartCurrency}
-              onChange={event => setChartCurrency(event.target.value)}>
-              <option value="ARS">ARS</option><option value="USD">USD</option>
-            </select>
+            <span className="text-sm">{chartCurrency}</span>
           </div>
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={combinedMonthly} margin={{top:5,right:10,left:0,bottom:5}}>
@@ -315,10 +336,10 @@ export default function SharedDashboardPage() {
               <YAxis tickFormatter={v=>v.toLocaleString('es-AR', {notation: 'compact'})} tick={{fill:'var(--muted)',fontSize:11}} width={40} />
               <Tooltip contentStyle={ttStyle} formatter={v=>formatCurrency(v, chartCurrency)} />
               <Legend formatter={v=><span style={{color:'var(--muted)',fontSize:'11px'}}>{v}</span>} />
-              <Bar dataKey={'myExpense' + suffix}      name={`${me.name} · gastos`}      fill="var(--chart-red)" radius={[2,2,0,0]} maxBarSize={24} />
-              <Bar dataKey={'partnerExpense' + suffix} name={`${partner.name} · gastos`} fill="var(--chart-partner)" radius={[2,2,0,0]} maxBarSize={24} />
-              <Bar dataKey={'myIncome' + suffix}       name={`${me.name} · ingresos`}      fill="var(--chart-green)" radius={[2,2,0,0]} maxBarSize={24} />
-              <Bar dataKey={'partnerIncome' + suffix}  name={`${partner.name} · ingresos`} fill="var(--chart-secondary)" radius={[2,2,0,0]} maxBarSize={24} />
+              <Bar isAnimationActive={false} dataKey={'myExpense' + suffix}      name={`${me.name} – gastos`}      fill="var(--chart-red)" radius={[2,2,0,0]} maxBarSize={24} />
+              <Bar isAnimationActive={false} dataKey={'partnerExpense' + suffix} name={`${partner.name} – gastos`} fill="var(--chart-partner)" radius={[2,2,0,0]} maxBarSize={24} />
+              <Bar isAnimationActive={false} dataKey={'myIncome' + suffix}       name={`${me.name} – ingresos`}      fill="var(--chart-green)" radius={[2,2,0,0]} maxBarSize={24} />
+              <Bar isAnimationActive={false} dataKey={'partnerIncome' + suffix}  name={`${partner.name} – ingresos`} fill="var(--chart-secondary)" radius={[2,2,0,0]} maxBarSize={24} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -346,198 +367,20 @@ export default function SharedDashboardPage() {
                 <YAxis type="category" dataKey="name" tick={{fill:'var(--muted)',fontSize:11}} width={75} />
                 <Tooltip contentStyle={ttStyle} formatter={v=>formatCurrency(v, chartCurrency)} />
                 <Legend formatter={v=><span style={{color:'var(--muted)',fontSize:'11px'}}>{v}</span>} />
-                <Bar dataKey="mine" name="Yo"      fill="var(--chart-green)" radius={[0,2,2,0]} maxBarSize={24} />
-                <Bar dataKey="theirs" name={partner.name} fill="var(--chart-partner)" radius={[0,2,2,0]} maxBarSize={24} />
+                <Bar isAnimationActive={false} dataKey="mine" name="Yo"      fill="var(--chart-green)" radius={[0,2,2,0]} maxBarSize={24} />
+                <Bar isAnimationActive={false} dataKey="theirs" name={partner.name} fill="var(--chart-partner)" radius={[0,2,2,0]} maxBarSize={24} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         );
       })()}
 
-      {/* ── Cuentas ── */}
-      <div>
-        <h2 className="text-sm font-display font-bold text-[var(--text)] mb-3">Sus Finanzas — Cuentas</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-
-          {/* Mis cuentas */}
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <div className="w-2 h-2 rounded-full bg-emerald-400"/>
-              <span className="text-xs font-display font-semibold text-[var(--text2)]">{me.name} (mis cuentas)</span>
-            </div>
-            {myAccounts.length === 0
-              ? <div className="card p-4 text-center text-[var(--subtle)] text-xs">Sin cuentas personales</div>
-              : (
-                <div className="space-y-2">
-                  {myAccounts.map(a => (
-                    <div key={a.id} className="card p-3 border-[var(--border)]">
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
-                        <div className="w-full sm:w-auto flex items-center gap-2 min-w-0">
-                          <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{backgroundColor:a.color}}/>
-                          <span className="min-w-0 text-xs font-semibold text-[var(--text)] whitespace-normal break-words">{a.name}</span>
-                          {a.accountType==='INVESTMENT'&&<span className="text-xs text-[var(--subtle)]"><Icon name="wallet" size={30} /></span>}
-                          {a.accountType==='CREDIT'&&<span className="text-xs text-[var(--subtle)]"><Icon name="wallet" size={30} /></span>}
-                        </div>
-                        <div className="min-w-0 max-w-full text-right sm:ml-2">
-                          <div className={`text-sm font-mono font-bold ${(a.currentBalance||0)>=0?'text-income':'text-expense'}`}>{fmtARS(a.currentBalance)}</div>
-                          {(a.currentBalanceUSD||0)!==0&&<div className="text-xs font-mono text-accent-light">{fmtUSD(a.currentBalanceUSD)}</div>}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  <div className="card p-2 bg-surface3 border-[var(--border2)] space-y-1">
-                    <div className="flex justify-between text-xs">
-                      <span className="text-[var(--muted)] font-semibold">Total ARS</span>
-                      <span className="font-mono font-bold text-income">{fmtARS(myAccounts.reduce((s,a)=>s+(a.currentBalance||0),0))}</span>
-                    </div>
-                    {myAccounts.reduce((s,a)=>s+(a.currentBalanceUSD||0),0) !== 0 && (
-                      <div className="flex justify-between text-xs">
-                        <span className="text-[var(--muted)] font-semibold">Total USD</span>
-                        <span className="font-mono font-bold text-accent-light">{fmtUSD(myAccounts.reduce((s,a)=>s+(a.currentBalanceUSD||0),0))}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )
-            }
-          </div>
-
-          {/* Cuentas del partner */}
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <div className="w-2 h-2 rounded-full bg-accent-light"/>
-              <span className="text-xs font-display font-semibold text-[var(--text2)]">{partner.name} (sus cuentas)</span>
-            </div>
-            {partnerAccounts.length === 0
-              ? <div className="card p-4 text-center text-[var(--subtle)] text-xs">Sin cuentas visibles</div>
-              : (
-                <div className="space-y-2">
-                  {partnerAccounts.map(a => (
-                    <div key={a.id} className="card p-3 border-[var(--border)]">
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
-                        <div className="w-full sm:w-auto flex items-center gap-2 min-w-0">
-                          <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{backgroundColor:a.color}}/>
-                          <span className="min-w-0 text-xs font-semibold text-[var(--text)] whitespace-normal break-words">{a.name}</span>
-                          {a.accountType==='INVESTMENT'&&<span className="text-xs text-[var(--subtle)]"><Icon name="wallet" size={30} /></span>}
-                          {a.accountType==='CREDIT'&&<span className="text-xs text-[var(--subtle)]"><Icon name="wallet" size={30} /></span>}
-                        </div>
-                        <div className="min-w-0 max-w-full text-right sm:ml-2">
-                          <div className={`text-sm font-mono font-bold ${(a.currentBalance||0)>=0?'text-income':'text-expense'}`}>{fmtARS(a.currentBalance)}</div>
-                          {(a.currentBalanceUSD||0)!==0&&<div className="text-xs font-mono text-accent-light">{fmtUSD(a.currentBalanceUSD)}</div>}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  <div className="card p-2 bg-surface3 border-[var(--border2)] space-y-1">
-                    <div className="flex justify-between text-xs">
-                      <span className="text-[var(--muted)] font-semibold">Total ARS</span>
-                      <span className="font-mono font-bold text-accent-light">{fmtARS(partnerAccounts.reduce((s,a)=>s+(a.currentBalance||0),0))}</span>
-                    </div>
-                    {partnerAccounts.reduce((s,a)=>s+(a.currentBalanceUSD||0),0) !== 0 && (
-                      <div className="flex justify-between text-xs">
-                        <span className="text-[var(--muted)] font-semibold">Total USD</span>
-                        <span className="font-mono font-bold text-accent-light">{fmtUSD(partnerAccounts.reduce((s,a)=>s+(a.currentBalanceUSD||0),0))}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )
-            }
-          </div>
-
-          {/* Cuentas compartidas */}
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <div className="w-2 h-2 rounded-full bg-violet-400"/>
-              <span className="text-xs font-display font-semibold text-[var(--text2)]">Cuentas compartidas</span>
-            </div>
-            {sharedAccts.length === 0
-              ? <div className="card p-4 text-center text-[var(--subtle)] text-xs">Sin cuentas compartidas</div>
-              : (
-                <div className="space-y-2">
-                  {sharedAccts.map(a => (
-                    <div key={a.id} className="card p-3 border-violet-500/20">
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
-                        <div className="w-full sm:w-auto flex items-center gap-2 min-w-0">
-                          <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{backgroundColor:a.color}}/>
-                          <div className="min-w-0">
-                            <div className="min-w-0 text-xs font-semibold text-[var(--text)] whitespace-normal break-words">{a.name}</div>
-                            <div className="min-w-0 text-xs text-violet-400 break-words">con {a.partner?.name}</div>
-                          </div>
-                        </div>
-                        <div className="min-w-0 max-w-full text-right sm:ml-2">
-                          <div className={`text-sm font-mono font-bold ${(a.currentBalance||0)>=0?'text-income':'text-expense'}`}>{fmtARS(a.currentBalance)}</div>
-                          {(a.currentBalanceUSD||0)!==0&&<div className="text-xs font-mono text-accent-light">{fmtUSD(a.currentBalanceUSD)}</div>}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                  <div className="card p-2 bg-surface3 border-[var(--border2)] space-y-1">
-                    <div className="flex justify-between text-xs">
-                      <span className="text-[var(--muted)] font-semibold">Total ARS</span>
-                      <span className="font-mono font-bold text-violet-400">{fmtARS(sharedAccts.reduce((s,a)=>s+(a.currentBalance||0),0))}</span>
-                    </div>
-                    {sharedAccts.reduce((s,a)=>s+(a.currentBalanceUSD||0),0) !== 0 && (
-                      <div className="flex justify-between text-xs">
-                        <span className="text-[var(--muted)] font-semibold">Total USD</span>
-                        <span className="font-mono font-bold text-accent-light">{fmtUSD(sharedAccts.reduce((s,a)=>s+(a.currentBalanceUSD||0),0))}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )
-            }
-          </div>
-
-          {/* Gran total combinado */}
-          {(() => {
-            const totalARS = [
-              ...myAccounts,
-              ...partnerAccounts,
-              ...sharedAccts,
-            ].reduce((s,a) => s + (a.currentBalance||0), 0);
-
-            const totalUSD = [
-              ...myAccounts,
-              ...partnerAccounts,
-              ...sharedAccts,
-            ].reduce((s,a) => s + (a.currentBalanceUSD||0), 0);
-
-            return (
-              <div className="card p-4 border-accent/30 bg-accent/5 mt-2">
-                <div className="flex items-center gap-2 mb-3">
-                  <div className="w-2 h-2 rounded-full bg-accent"/>
-                  <span className="text-xs font-display font-bold text-accent-light uppercase tracking-widest">Saldos combinados de cuentas</span>
-                </div>
-              <div className="space-y-2">
-                  <div className="bg-surface3 rounded-xl px-4 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                    <div>
-                      <div className="text-xs text-[var(--subtle)]">Total ARS</div>
-                      <div className="text-xs text-[var(--subtle)] mt-0.5">mis cuentas + {partner.name} + compartidas</div>
-                    </div>
-                    <div className={`font-mono font-bold sm:text-right min-w-0 max-w-full ${totalARS >= 0 ? 'text-income' : 'text-expense'}`}
-                      style={{fontSize:'clamp(12px, 2.5vw, 20px)'}}>
-                      {fmtARS(totalARS)}
-                    </div>
-                  </div>
-                  {totalUSD !== 0 && (
-                    <div className="bg-surface3 rounded-xl px-4 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                      <div>
-                        <div className="text-xs text-[var(--subtle)]">Total USD</div>
-                        <div className="text-xs text-[var(--subtle)] mt-0.5">mis cuentas + {partner.name} + compartidas</div>
-                      </div>
-                      <div className={`font-mono font-bold sm:text-right min-w-0 max-w-full ${totalUSD >= 0 ? 'text-accent-light' : 'text-expense'}`}
-                        style={{fontSize:'clamp(12px, 2.5vw, 20px)'}}>
-                        {fmtUSD(totalUSD)}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })()}
-        </div>
       </div>
+      <HouseholdAccounts groups={[
+        { name: 'Mis cuentas', accounts: myAccounts },
+        { name: partner.name, accounts: partnerAccounts },
+        { name: 'Compartidas', accounts: sharedAccts },
+      ]} />
 
       {/* Transactions */}
       <div>
@@ -546,7 +389,7 @@ export default function SharedDashboardPage() {
           <div className="flex gap-1 bg-surface3 p-1 rounded-xl border border-[var(--border)]">
             {[['combined','Ambos'],['mine','Yo'],['partner',partner.name?.split(' ')[0]||'Partner']].map(([v,l])=>(
               <button key={v} onClick={()=>{ setView(v); setPage(1); }}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-display font-semibold transition-all ${viewMode===v?'bg-accent text-[var(--on-primary)]':'text-[var(--muted)] hover:text-[var(--text)]'}`}>{l}</button>
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-display font-semibold transition-colors ${viewMode===v?'bg-accent text-[var(--on-primary)]':'text-[var(--muted)] hover:text-[var(--text)]'}`}>{l}</button>
             ))}
           </div>
         </div>
@@ -556,7 +399,7 @@ export default function SharedDashboardPage() {
             <table className="w-full text-sm">
               <thead><tr className="border-b border-[var(--border)]">
                 {['Fecha','Usuario','Tipo','Categoría','Cuenta','Pago','Comentario','Monto',''].map((h,i)=>(
-                  <th key={i} className={`px-3 py-3 text-xs font-display font-semibold text-[var(--subtle)] uppercase ${i===7?'text-right':i===8?'text-center':'text-left'}`}>{h}</th>
+                  <th key={i} className={`px-3 py-3 text-xs font-display font-semibold text-[var(--subtle)] ${i===7?'text-right':i===8?'text-center':'text-left'}`}>{h}</th>
                 ))}
               </tr></thead>
               <tbody className="divide-y divide-[var(--border)]">
@@ -596,8 +439,8 @@ export default function SharedDashboardPage() {
                       <td className="px-3 py-3 text-center">
                         {isMe?(
                           <div className="flex items-center justify-center gap-1 opacity-100 transition-opacity">
-                            <button onClick={()=>setTxModal({open:true,tx})} className="w-7 h-7 rounded-lg bg-surface3 hover:bg-accent/20 text-[var(--muted)] hover:text-accent-light flex items-center justify-center text-xs"><Icon name="wallet" size={30} /></button>
-                            <button aria-label="Eliminar movimiento" onClick={()=>deleteTransaction(tx)} className="w-7 h-7 rounded-lg bg-surface3 hover:bg-rose-500/20 text-[var(--muted)] hover:text-rose-400 flex items-center justify-center text-xs"><Icon name="wallet" size={30} /></button>
+                            <button aria-label="Editar movimiento" onClick={()=>setTxModal({open:true,tx})} className="w-7 h-7 rounded-lg bg-surface3 hover:bg-accent/20 text-[var(--muted)] hover:text-accent-light flex items-center justify-center text-xs"><Icon name="edit" size={17} /></button>
+                            <button aria-label="Eliminar movimiento" onClick={()=>deleteTransaction(tx)} className="w-7 h-7 rounded-lg bg-surface3 hover:bg-rose-500/20 text-[var(--muted)] hover:text-rose-400 flex items-center justify-center text-xs"><Icon name="trash" size={17} /></button>
                           </div>
                         ):<span className="text-xs text-[var(--subtle)]">👁️</span>}
                       </td>
@@ -632,8 +475,8 @@ export default function SharedDashboardPage() {
                     </div>
                     {isMe&&(
                       <div className="flex gap-2 flex-shrink-0">
-                        <button onClick={()=>setTxModal({open:true,tx})} className="w-8 h-8 rounded-lg bg-surface3 hover:bg-accent/20 text-[var(--muted)] hover:text-accent-light flex items-center justify-center text-xs"><Icon name="wallet" size={30} /></button>
-                        <button aria-label="Eliminar movimiento" onClick={()=>deleteTransaction(tx)} className="w-8 h-8 rounded-lg bg-surface3 hover:bg-rose-500/20 text-[var(--muted)] hover:text-rose-400 flex items-center justify-center text-xs"><Icon name="wallet" size={30} /></button>
+                        <button aria-label="Editar movimiento" onClick={()=>setTxModal({open:true,tx})} className="w-8 h-8 rounded-lg bg-surface3 hover:bg-accent/20 text-[var(--muted)] hover:text-accent-light flex items-center justify-center text-xs"><Icon name="edit" size={17} /></button>
+                        <button aria-label="Eliminar movimiento" onClick={()=>deleteTransaction(tx)} className="w-8 h-8 rounded-lg bg-surface3 hover:bg-rose-500/20 text-[var(--muted)] hover:text-rose-400 flex items-center justify-center text-xs"><Icon name="trash" size={17} /></button>
                       </div>
                     )}
                   </div>
