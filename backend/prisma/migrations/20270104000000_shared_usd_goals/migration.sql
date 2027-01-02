@@ -1,0 +1,1 @@
+ALTER TABLE "SharedBudgetPlan" ADD COLUMN "usdGoals" JSONB NOT NULL DEFAULT '[]';

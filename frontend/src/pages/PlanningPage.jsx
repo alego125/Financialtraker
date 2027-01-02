@@ -42,7 +42,15 @@ function Plan({ target }) {
   const [budgetForm, setBudget] = useState({ categoryId: '', limit: '' });
   const [goalForm, setGoal] = useState(defaultGoal);
   const usesUsd = !!plan && (goalForm.currency === 'USD' || plan.goals.some(goal => goal.currency === 'USD'));
-  const savings = useUsdSavings(usesUsd, plan?.partnershipId);
+  const savings = useUsdSavings(usesUsd || !!plan?.partnershipId && !editable, plan?.partnershipId);
+
+  // Refresh the shared target on the read-only side without resetting personal drafts.
+  useEffect(() => {
+    if (!savings.usdGoals || editable) return;
+    setPlan(previous => previous?.partnershipId && previous.partnershipId === savings.partnershipId
+      ? { ...previous, goals: [...previous.goals.filter(goal => goal.currency !== 'USD'), ...savings.usdGoals] }
+      : previous);
+  }, [savings.usdGoals, savings.partnershipId, editable]);
   const [rate, setRate] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -144,18 +152,18 @@ function Plan({ target }) {
     <header><h1 className="text-3xl font-bold">Planificación</h1><p className="text-muted text-sm mt-1">Presupuestos, metas y conversión de monedas.</p></header>
     {error && <p className="text-expense" role="alert">{error}</p>}
     {messageText && <p className="text-income" role="status">{messageText}</p>}
-    {error && !busy && <button className="btn-secondary" onClick={() => { setError(''); setPartnershipId(''); setCopyOpen(false); setBudget({ categoryId: '', limit: '' }); setReload(value => value + 1); }}>Volver a cargar</button>}
+    {error && !busy && <button className="btn-secondary" onClick={() => { setError(''); setPartnershipId(''); setGoal(defaultGoal); setCopyOpen(false); setBudget({ categoryId: '', limit: '' }); setReload(value => value + 1); }}>Volver a cargar</button>}
     {!plan && !error && <LoadingStatus variant="card">Cargando plan…</LoadingStatus>}
     {plan && <div className="grid grid-cols-1 gap-4">
       {plan.partnershipId && <section className="card overview-panel space-y-2">
         <h2 className="font-semibold">Presupuesto compartido con {plan.partnerships.find(link => link.id === plan.partnershipId)?.name}</h2>
         {plan.partnerships.length > 1 && <label>Vínculo
-          <select className="input" value={plan.partnershipId} disabled={busy} onChange={e => { setPartnershipId(e.target.value); selectMonth(month); }}>
+          <select className="input" value={plan.partnershipId} disabled={busy} onChange={e => { setPartnershipId(e.target.value); setGoal(defaultGoal); selectMonth(month); }}>
             {plan.partnerships.map(link => <option key={link.id} value={link.id}>{link.name}</option>)}
           </select>
         </label>}
         <p className="text-sm">{editable ? 'Vos administrás los límites y la cotización.' : 'Solo lectura. ' + plan.manager + ' administra los límites y la cotización.'}</p>
-        <p className="text-muted text-sm">Sumamos los gastos de ambos en las categorías del presupuesto que tienen el mismo nombre. Las metas de ahorro son personales.</p>
+        <p className="text-muted text-sm">Sumamos los gastos de ambos en las categorías del presupuesto que tienen el mismo nombre. Las metas en USD son de ambos. Las metas en pesos son personales.</p>
       </section>}
       <div className="plan-form">
         <label className="plan-month">Mes <input className="input" type="month" required disabled={busy} value={month} onChange={event => selectMonth(event.target.value)} /></label>
@@ -231,6 +239,9 @@ function Plan({ target }) {
       </section>
       <section className="card overview-panel space-y-4">
         <h2 className="font-semibold">Metas de ahorro</h2>
+        {plan.partnershipId && <p className="text-sm text-muted">{editable
+          ? 'Al elegir USD, ambos verán el nombre, el objetivo, la fecha y el progreso de la meta.'
+          : plan.manager + ' administra las metas en dólares de ambos. Podés crear tus propias metas en pesos.'}</p>}
         {usesUsd && <div className="rounded-xl bg-[var(--surface3)] p-4 space-y-1" role="status">
           <p className="text-sm">{plan.partnershipId ? 'Saldo neto en USD de ambos' : 'Saldo neto de tus cuentas en USD'}</p>
           {savings.error ? <div>No se pudo actualizar el saldo. <button type="button" className="btn-secondary" onClick={savings.retry}>Reintentar</button></div>
@@ -242,7 +253,7 @@ function Plan({ target }) {
           <label>Nombre <input className="input" required maxLength={80} value={goalForm.name} onChange={event => setGoal({ ...goalForm, name: event.target.value })} /></label>
           <label>Moneda de la meta <select className="input" value={goalForm.currency} onChange={event => setGoal({ ...goalForm, currency: event.target.value })}>
             <option value="ARS">ARS</option>
-            <option value="USD">USD</option>
+            {editable && <option value="USD">{plan.partnershipId ? 'USD compartida' : 'USD'}</option>}
           </select></label>
           <label>Objetivo en {goalForm.currency} <input className="input" required type="number" min=".01" step=".01" max="9999999999.99" value={goalForm.target} onChange={event => setGoal({ ...goalForm, target: event.target.value })} /></label>
           {goalForm.currency === 'ARS' && <label>Ahorrado en ARS <input className="input" required type="number" min="0" step=".01" max="9999999999.99" value={goalForm.saved} onChange={event => setGoal({ ...goalForm, saved: event.target.value })} /></label>}
@@ -252,12 +263,14 @@ function Plan({ target }) {
         </form>
         {!plan.goals.length && <p className="text-muted text-sm">Todavía no hay metas.</p>}
         {plan.goals.map(item => <article className="plan-item" key={item.id}>
-          <header><div><h3>{item.name}</h3><small>{formatDate(item.due)}</small></div><div className="flex gap-2">
+          <header><div><h3>{item.name}</h3><small>{formatDate(item.due)}</small>
+            {plan.partnershipId && <p className="text-sm text-muted">{item.currency === 'USD' ? 'Meta compartida en USD' : 'Meta personal en ARS'}</p>}
+          </div>{(editable || item.currency !== 'USD') && <div className="flex gap-2">
             <button type="button" className="btn-secondary" disabled={busy} onClick={() => setGoal({ ...defaultGoal, ...item })}>Editar</button>
-            <button type="button" className="btn-danger" disabled={busy} onClick={() => remove('¿Eliminar esta meta?', {
+            <button type="button" className="btn-danger" disabled={busy} onClick={() => remove(plan.partnershipId && item.currency === 'USD' ? '¿Eliminar esta meta para ambos?' : '¿Eliminar esta meta?', {
               goals: plan.goals.filter(entry => entry.id !== item.id),
             })}>Eliminar</button>
-          </div></header>
+          </div>}</header>
           {item.currency !== 'USD' ? <Progress label={item.name} value={item.saved} limit={item.target} />
             : savings.total == null ? <p>Objetivo de {formatCurrency(item.target, 'USD')}</p>
             : <>

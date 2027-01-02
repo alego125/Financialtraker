@@ -308,6 +308,7 @@ model FinancialPlan {
 }
 
 model SharedBudgetPlan {
+  usdGoals      Json        @default("[]")
   partnershipId String      @id
   budgets       Json        @default("[]")
   exchangeRate  Decimal?    @db.Decimal(12, 4)

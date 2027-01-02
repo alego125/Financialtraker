@@ -24,14 +24,17 @@ async function budgetScope(db, userId, partnershipId, writing = false) {
   const shared = link && await db.sharedBudgetPlan.findUnique({ where: { partnershipId: link.id } });
   const source = shared ?? (ownerId === userId ? personal :
     await db.financialPlan.findUnique({ where: { userId: ownerId }, select: amountFields }));
+  const ownGoals = personal?.goals ?? [];
+  // Standalone USD goals stay private and are restored after unlinking.
   return {
+    standaloneUsd: ownGoals.filter(goal => goal.currency === 'USD'),
     ownerId, memberIds: link ? [link.senderId, link.receiverId] : [userId],
     plan: {
       partnershipId: link?.id ?? null,
       partnerships: links.map(item => ({ id: item.id, name: item.senderId === userId ? item.receiver.name : item.sender.name })),
       manager: link?.sender.name ?? null, canEditBudgets: ownerId === userId,
       budgets: source?.budgets ?? [], exchangeRate: source?.exchangeRate?.toString() ?? null,
-      goals: personal?.goals ?? [],
+      goals: link ? [...ownGoals.filter(goal => goal.currency !== 'USD'), ...(shared?.usdGoals ?? [])] : ownGoals,
     },
   };
 }

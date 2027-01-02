@@ -36,7 +36,10 @@ router.get('/usd-savings', async (req, res, next) => {
   try {
     const result = await prisma.$transaction(async tx => {
       const { memberIds, plan } = await budgetScope(tx, req.userId, req.query.partnershipId);
-      return { ...await usdSavings(tx, memberIds), partnershipId: plan.partnershipId };
+      return {
+        ...await usdSavings(tx, memberIds), partnershipId: plan.partnershipId,
+        usdGoals: plan.goals.filter(goal => goal.currency === 'USD'),
+      };
     }, { isolationLevel: 'RepeatableRead' });
     res.json(result);
   } catch (error) { next(error); }
@@ -45,7 +48,7 @@ router.get('/usd-savings', async (req, res, next) => {
 router.put('/', async (req, res, next) => {
   try {
     const { budgets, goals, exchangeRate, previous } = req.body ?? {};
-    if (!Array.isArray(budgets) || !Array.isArray(goals) || budgets.length > 150 || goals.length > 100
+    if (!Array.isArray(budgets) || !Array.isArray(goals) || budgets.length > 150 || goals.length > (req.query.partnershipId ? 200 : 100)
       || !previous || typeof previous !== 'object') {
       return res.status(422).json({ error: 'Plan financiero inválido' });
     }
@@ -107,7 +110,24 @@ router.put('/', async (req, res, next) => {
         const count = await tx.category.count({ where: { id: { in: newIds }, userId: req.userId, type: 'EXPENSE' } });
         if (count !== newIds.length) return false;
       }
-      const { goals: personalGoals, ...budgetChanges } = changed;
+      const { goals: editedGoals, ...budgetChanges } = changed;
+      let personalGoals;
+      if (current.partnershipId && editedGoals) {
+        const usd = editedGoals.filter(goal => goal.currency === 'USD');
+        const ars = editedGoals.filter(goal => goal.currency !== 'USD');
+        // Personal and joint plans each retain their own 100-goal allowance.
+        if (usd.length > 100 || ars.length + scope.standaloneUsd.length > 100) {
+          reject(422, 'El máximo es de 100 metas personales y 100 compartidas.');
+        }
+        if (!same(usd, current.goals.filter(goal => goal.currency === 'USD'))) {
+          if (!current.canEditBudgets) reject(403, 'Solo quien envió la invitación puede modificar las metas compartidas.');
+          budgetChanges.usdGoals = usd;
+        }
+        if (!same(ars, current.goals.filter(goal => goal.currency !== 'USD'))) {
+          personalGoals = [...ars, ...scope.standaloneUsd];
+        }
+        changed.goals = [...ars, ...usd];
+      }
       if (current.partnershipId && Object.keys(budgetChanges).length) {
         const partnershipId = current.partnershipId;
         await tx.sharedBudgetPlan.upsert({
