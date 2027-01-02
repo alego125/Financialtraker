@@ -515,8 +515,24 @@ body .input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset
 .bank-main .currency-switch button:hover:not([aria-pressed=true]) { color: var(--primary); }
 .bank-main .period-tabs button { min-height: 40px; }
 body .btn-primary:disabled { opacity: 1; background: var(--control-disabled); color: var(--muted); cursor: not-allowed; }
-.transaction-actions { position: sticky; bottom: -16px; background: var(--surface2); padding-block: 12px; margin-bottom: -12px; }
-.transaction-form :is(input,select,button) { scroll-margin-block: 12px 80px; }
+.transaction-body, .transaction-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.transaction-fields {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  scroll-padding-block: 16px;
+}
+.transaction-actions {
+  flex-shrink: 0;
+  border-top: 1px solid var(--border);
+  padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+}
 .transaction-form fieldset button { min-height: 44px; }
 @media(min-width: 1131px), (min-width: 1000px) and (max-width: 1023px) {
   .overview-page .overview-grid { grid-template-columns: minmax(0,1fr) minmax(0,1.5fr); }
@@ -538,6 +554,7 @@ body .btn-primary:disabled { opacity: 1; background: var(--control-disabled); co
   .transaction-form .movement-amount .btn-secondary span { font-size: .8125rem; }
   .transaction-form .movement-amount input { padding-inline: 8px; }
 }
-@media(max-height: 510px) {
-  .transaction-actions { position: static; }
+@media (max-height: 240px) {
+  .transaction-form { overflow-y: auto; overscroll-behavior: contain; }
+  .transaction-fields { overflow: visible; flex-shrink: 0; }
 }

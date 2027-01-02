@@ -149,19 +149,20 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
   const typeLabel = { REGULAR: '', INVESTMENT: ' (inversión)', CREDIT: ' (crédito)' };
 
   return (
-    <Modal open={open} busy={loading} onClose={onClose} title={transaction ? 'Editar Transacción' : 'Nueva Transacción'}>
-      {error && (
-        <div role="alert" className={`rounded-xl px-4 py-2.5 text-sm mb-4 border ${
-          isBalanceError
-            ? 'bg-yellow-500/10 border-yellow-500/30 text-[var(--warning)]'
-            : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
-        }`}>
-          {isBalanceError && <span className="mr-1.5">⚠️</span>}
-          {error}
-        </div>
-      )}
-      {!ready && !error && <LoadingStatus variant="compact">Cargando cuentas y categorías…</LoadingStatus>}
+    <Modal open={open} bodyClassName="transaction-body" busy={loading} onClose={onClose} title={transaction ? 'Editar Transacción' : 'Nueva Transacción'}>
       <form className="transaction-form" onSubmit={handleSubmit}>
+        <div className="transaction-fields">
+          {error && (
+            <div role="alert" className={`rounded-xl px-4 py-2.5 text-sm mb-4 border ${
+              isBalanceError
+                ? 'bg-yellow-500/10 border-yellow-500/30 text-[var(--warning)]'
+                : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+            }`}>
+              {isBalanceError && <span className="mr-1.5">⚠️</span>}
+              {error}
+            </div>
+          )}
+          {!ready && !error && <LoadingStatus variant="compact">Cargando cuentas y categorías…</LoadingStatus>}
         <fieldset className="space-y-4 min-w-0" disabled={loading || !ready}>
 
         {/* Type toggle */}
@@ -287,6 +288,7 @@ export default function TransactionModal({ open, onClose, onSaved, transaction, 
         </div>
 
         </fieldset>
+        </div>
         <div className="transaction-actions flex gap-3">
           <button type="button" disabled={loading} onClick={onClose} className="btn-secondary flex-1">Cancelar</button>
           <button type="submit" disabled={loading || !ready} className="btn-primary flex-1">
