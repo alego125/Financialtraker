@@ -1,7 +1,10 @@
 import LoadingStatus from '../components/ui/LoadingStatus';
 import { useEffect, useState } from 'react';
 import api from '../services/api';
-import { formatCurrency, formatDate } from '../utils/format';
+import BudgetAlerts from '../components/BudgetAlerts';
+import Modal from '../components/ui/Modal';
+import { adjacentMonth, copyBudgets } from '../utils/budgets';
+import { formatCurrency, formatDate, formatMonth } from '../utils/format';
 
 import { reportingDay, withoutBudget, budgetSpent } from '../utils/reporting';
 
@@ -23,6 +26,8 @@ function Progress({ label, value, limit, budget }) {
 
 export default function PlanningPage() {
   const [month, setMonth] = useState(currentMonth);
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [replace, setReplace] = useState(false);
   const [plan, setPlan] = useState(null);
   const [categories, setCategories] = useState([]);
   const [history, setHistory] = useState(null);
@@ -100,6 +105,13 @@ export default function PlanningPage() {
     });
   }
 
+  function selectMonth(value) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return;
+    setMonth(value);
+    setBudget({ categoryId: '', limit: '' });
+    setMessage('');
+  }
+
   const period = history?.month === month ? history : null;
   const monthBudgets = (plan?.budgets || []).filter(item => item.month === month).map(item => {
     const category = categories.find(entry => entry.id === item.categoryId);
@@ -108,6 +120,17 @@ export default function PlanningPage() {
     const usd = find('categoryExpenseUSD');
     return { ...item, category, name, usd, spent: budgetSpent(find('categoryExpense'), usd, plan.exchangeRate) };
   });
+  const from = monthBudgets.some(item => item.category) ? month : adjacentMonth(month, -1);
+  const copy = copyBudgets(plan?.budgets || [], categories, from, replace);
+  const canCopy = copy.to && (copy.added > 0 || copy.conflicts > 0);
+  function applyCopy() {
+    save({ budgets: copy.budgets }, () => {
+      selectMonth(copy.to);
+      setCopyOpen(false);
+      setMessage('Presupuestos copiados a ' + formatMonth(copy.to) + '.');
+    });
+  }
+
   const used = monthBudgets.reduce((total, item) => total + Math.round(item.spent * 100), 0) / 100;
   const budgeted = monthBudgets.reduce((total, item) => total + Math.round(Number(item.limit) * 100), 0) / 100;
   const overLimit = monthBudgets.filter(item => item.spent > Number(item.limit)).length;
@@ -120,12 +143,40 @@ export default function PlanningPage() {
     {messageText && <p className="text-income" role="status">{messageText}</p>}
     {error && !busy && <button className="btn-secondary" onClick={() => { setError(''); setReload(value => value + 1); }}>Volver a cargar</button>}
     {!plan && !error && <LoadingStatus variant="card">Cargando plan…</LoadingStatus>}
-    {plan && <div className="grid gap-4">
-      {period?.charts && missingRate && <p role="status">Ingresá una cotización para calcular el disponible mensual con los gastos en USD.</p>}
+    {plan && <div className="grid grid-cols-1 gap-4">
+      <div className="plan-form">
+        <label className="plan-month">Mes <input className="input" type="month" required disabled={busy} value={month} onChange={event => selectMonth(event.target.value)} /></label>
+        <button type="button" className="btn-secondary" disabled={busy || !canCopy}
+          onClick={() => { setReplace(false); setError(''); setCopyOpen(true); }}>
+          {from === month && copy.to ? 'Copiar presupuesto a ' + formatMonth(copy.to) : 'Usar presupuesto del mes anterior'}
+        </button>
+      </div>
+      {!canCopy && copy.to && <p className="text-muted text-sm">
+        {from === month ? 'El mes siguiente ya tiene estos límites.' : 'No hay límites activos para copiar del mes anterior.'}
+      </p>}
+      {copyOpen && <Modal open busy={busy} size="sm" title="Copiar presupuesto" onClose={() => setCopyOpen(false)}>
+        <div className="space-y-4">
+          <p>De <strong>{formatMonth(from)}</strong> a <strong>{formatMonth(copy.to)}</strong></p>
+          <p>{copy.added === 1 ? 'Se agregará un límite nuevo.' : copy.added ? 'Se agregarán ' + copy.added + ' límites nuevos.' : 'Todas las categorías ya tienen un límite.'} Los gastos y las metas se mantienen sin cambios.</p>
+          {copy.conflicts > 0 && <label className="flex gap-2 items-start">
+            <input className="mt-1" type="checkbox" disabled={busy} checked={replace} onChange={event => setReplace(event.target.checked)} />
+            Reemplazar los límites diferentes del mes de destino ({copy.conflicts})
+          </label>}
+          {copy.budgets.length > 150 && <p role="alert">La copia superaría el máximo de 150 presupuestos del plan.</p>}
+          {error && <p role="alert" className="text-expense">{error}</p>}
+          <div className="flex flex-wrap gap-2 justify-end">
+            <button className="btn-secondary" disabled={busy} onClick={() => setCopyOpen(false)}>Cancelar</button>
+            <button className="btn-primary" disabled={busy || (!copy.added && !replace) || copy.budgets.length > 150} onClick={applyCopy}>
+              {busy ? 'Copiando…' : 'Aplicar presupuesto'}
+            </button>
+          </div>
+        </div>
+      </Modal>}
+      <BudgetAlerts items={monthBudgets} month={month} period={period} />
       {period?.charts && !missingRate && budgeted > 0 && <section className="card finance-panel finance-budget-summary">
         <div><h2>{used > budgeted ? 'Exceso del presupuesto mensual' : 'Disponible en el presupuesto mensual'}</h2>
           <strong>{formatCurrency(Math.abs(budgeted - used))}</strong>
-          <p>{overLimit > 0 ? `${overLimit} ${overLimit === 1 ? 'categoría supera' : 'categorías superan'} su límite.` : 'Todas las categorías están dentro de su límite.'}</p>
+          <p>{overLimit > 0 ? `${overLimit} ${overLimit === 1 ? 'categoría supera' : 'categorías superan'} su límite.` : 'Ninguna categoría superó su límite.'}</p>
         </div>
         <div><Progress label="Presupuesto mensual" budget value={used} limit={budgeted} />
         </div>
@@ -140,7 +191,6 @@ export default function PlanningPage() {
       </section>
       <section className="card overview-panel space-y-4">
         <h2 className="font-semibold">Presupuestos por categoría</h2>
-        <label className="plan-month">Mes <input className="input" type="month" required value={month} onChange={event => { if (event.target.value) { setMonth(event.target.value); setBudget({ categoryId: '', limit: '' }); } }} /></label>
         <form className="plan-form" onSubmit={submitBudget}>
           <label>Categoría <select aria-label="Categoría" className="input" required value={budgetForm.categoryId} onChange={event => setBudget({ ...budgetForm, categoryId: event.target.value })}>
             <option value="">Elegí una categoría</option>
