@@ -1,0 +1,123 @@
+/* Hallmark · component: alert center · genre: modern-minimal · theme: Sakura · states: 8 · v2.0.0 */
+/* critique: Let the ring show consumption while the amount explains the impact. */
+.notice-trigger {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: var(--round-field);
+  font-size: .9rem;
+  font-weight: 600;
+  color: var(--rail-accent);
+  background: var(--rail-active);
+  position: relative;
+}
+.notice-trigger strong {
+  margin-inline-start: auto;
+  color: var(--on-primary);
+  background: var(--primary);
+  font-size: .75rem;
+  line-height: 21px;
+  min-width: 21px;
+  border-radius: 20px;
+  padding-inline: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.notice-trigger.is-compact {
+  width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  align-self: center;
+  padding: 0;
+  background: none;
+}
+.notice-trigger.is-compact strong {
+  position: absolute;
+  inset-block-start: -3px;
+  inset-inline-end: -3px;
+  border: 2px solid var(--rail-bg);
+  line-height: 18px;
+  min-width: 22px;
+  padding-inline: 4px;
+}
+.notice-body {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+}
+.notice-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 20px 12px;
+}
+.notice-heading, .notice-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.notice-heading {
+  padding-block: 16px 8px;
+  justify-content: space-between;
+  font-size: .875rem;
+  color: var(--muted);
+}
+.notice-heading h3 { color: var(--text); font-weight: 650; min-width: 0; overflow-wrap: break-word; }
+.notice-scroll p { font-size: .9rem; padding: 12px 0 16px; color: var(--muted); }
+.notice-row {
+  --indicator: var(--primary);
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 16px;
+  padding-block: 16px;
+  width: 100%;
+  border-block-start: 1px solid var(--border);
+  text-align: start;
+  color: var(--muted);
+}
+.notice-row[data-tone="near"] { --indicator: var(--warning); }
+.notice-row[data-tone="over"] { --indicator: var(--expense); }
+.notice-copy { display: grid; gap: 2px; overflow-wrap: anywhere; font-size: .875rem; }
+.notice-copy strong { color: var(--text); font-size: 1rem; font-weight: 650; }
+.notice-copy small { font-size: .8125rem; color: var(--indicator); font-weight: 600; }
+.notice-meter {
+  display: grid;
+  place-items: center;
+  color: var(--indicator);
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  border-radius: 50%;
+  aspect-ratio: 1;
+  background: var(--accent-pale);
+}
+.notice-meter:has(circle) { background: none; }
+.notice-meter > * { grid-area: 1 / 1; }
+.notice-meter svg[viewBox="0 0 48 48"] { width: 100%; transform: rotate(-90deg); fill: none; stroke-width: 3; stroke: var(--border); }
+.notice-meter circle:last-child { stroke: currentColor; stroke-linecap: round; }
+.notice-footer { border-top: 1px solid var(--border); padding: 16px 20px; flex: none; }
+.notice-footer button { flex: 1 1 auto; }
+@media (hover: hover) {
+  .notice-row:hover, .notice-trigger:hover { background: var(--rail-hover); }
+}
+.notice-trigger:active, .notice-row:active { background: var(--surface3); }
+.notice-body button:focus-visible, .notice-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.notice-body button:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+@media (max-width: 540px), (max-height: 760px) {
+  .notice-row { padding-block: 12px; }
+  .notice-footer { padding-block: 12px; }
+}
+@media (max-width: 360px) {
+  .bank-mobile-header:has(.notice-trigger) { padding-inline: 8px; }
+  .notice-scroll { padding-inline: 12px; }
+  .notice-row { gap: 8px; }
+}
+@media (max-height: 300px) {
+  .notice-body { overflow-y: auto; }
+  .notice-scroll { flex: none; overflow: visible; }
+}

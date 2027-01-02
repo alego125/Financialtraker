@@ -35,3 +35,22 @@ test('budget alerts include 80%, exact cap and excess, sorted by severity', asyn
   rows.push({spent:200,category:null,limit:'100'});
   assert.deepEqual(budgetAlerts(rows).map(item=>item.remaining),[-0.01,0,10,20]);
 });
+
+test('global notices combine current shared limits without mixing partners, currencies or months', async () => {
+  const { budgetNotices } = await helpers;
+  const month = '2027-01';
+  const base = {
+    categories:[{ id:'c', name:'Compras' }],
+    partnerships:[{ id:'p', name:'A' },{ id:'q', name:'B' }],
+    budgets:[{month,categoryId:'c',limit:'100'},{month:'2026-12',categoryId:'c',limit:'1'},
+      {month,categoryId:'deleted',limit:'1'}],
+    expenses:{ c:{ARS:60,USD:2},deleted:{ARS:100} },
+  };
+  const plans = [{...base,partnershipId:'p',exchangeRate:'10'},{...base,partnershipId:'q',exchangeRate:'25'}];
+  const notices = budgetNotices(plans,month);
+  assert.deepEqual(notices.map(n=>[n.partner,n.remaining]),[['B',-10],['A',20]]);
+  assert.deepEqual(budgetNotices(plans,'2027-02'),[]);
+  const [rate] = budgetNotices([{...base,partnershipId:'q',exchangeRate:null}],month);
+  assert.deepEqual(rate.missing,['Compras']);
+  assert.equal(rate.partnershipId,'q');
+});

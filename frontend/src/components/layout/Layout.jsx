@@ -1,3 +1,4 @@
+import AlertCenter from '../alerts/AlertCenter';
 import useTheme from '../../hooks/useTheme';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useState, useEffect, useRef } from 'react';
@@ -20,7 +21,11 @@ export default function Layout() {
  const [sessionError, setSessionError] = useState('');
  const [loggingOut, setLoggingOut] = useState(false);
  const [partners, setPartners] = useState([]);
- const [pendingCount, setPendingCount] = useState(0);
+ const [invitations, setInvitations] = useState([]);
+ const pendingCount = invitations.length;
+ const [refresh, setRefresh] = useState(0);
+ const [linksError, setLinksError] = useState(false);
+ const refreshLinks = () => setRefresh(value => value + 1);
  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('ft-compact') === 'true');
  const [mobileOpen, setMobileOpen] = useState(false);
  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 1024);
@@ -53,13 +58,17 @@ export default function Layout() {
   const controller = new AbortController(); let active = true, pending = false;
   const load = async () => {
    if (pending) return; pending = true;
-   try { const { data } = await api.get('/partnerships', { signal: controller.signal }); if (!active) return; setPartners(data.filter(p => p.status === 'ACCEPTED' && p.partner)); setPendingCount(data.filter(p => p.status === 'PENDING' && !p.isSender).length); }
-   catch { if (active && !controller.signal.aborted) setSessionError('No se pudieron actualizar los vínculos'); }
+   try { const { data } = await api.get('/partnerships', { signal: controller.signal }); if (!active) return; setPartners(data.filter(p => p.status === 'ACCEPTED' && p.partner)); setInvitations(data.filter(p => p.status === 'PENDING' && !p.isSender)); setLinksError(false); }
+   catch { if (active && !controller.signal.aborted) setLinksError(true); }
    finally { pending = false; }
   };
+  const onResponse = api.interceptors.response.use(response => {
+   if (response.config.method !== 'get' && response.config.url.startsWith('/partnerships')) refreshLinks();
+   return response;
+  });
   load(); const interval = setInterval(load, 30000);
-  return () => { active = false; controller.abort(); clearInterval(interval); };
- }, []);
+  return () => { active = false; controller.abort(); clearInterval(interval); api.interceptors.response.eject(onResponse); };
+ }, [refresh]);
  const handleLogout = async () => {
   if (loggingOut) return; setSessionError(''); setLoggingOut(true);
   try { await logout(); navigate('/login'); }
@@ -71,14 +80,16 @@ export default function Layout() {
  useEffect(() => { mainRef.current?.scrollTo(0, 0); }, [location.pathname]);
  const renderLink = ([to, icon, label, end], extraLabel) => <NavLink key={to} to={to} end={end} className={({ isActive }) => `bank-nav-link${isActive ? ' is-active' : ''}`} title={compact ? (extraLabel || label) : undefined} aria-label={compact ? (extraLabel || label) : undefined}><Icon name={icon} /><span className="bank-nav-label">{label}</span>{to === '/partnerships' && pendingCount > 0 && <span className="bank-nav-badge" aria-label={`${pendingCount} invitaciones pendientes`}>{pendingCount}</span>}</NavLink>;
  const themeButton = <button type="button" className="bank-icon-button" onClick={toggleTheme} aria-label={dark ? 'Activar modo claro' : 'Activar modo oscuro'} title={dark ? 'Modo claro' : 'Modo oscuro'}><Icon name={dark ? 'sun' : 'moon'} /></button>;
+ const alerts = <AlertCenter compact={compact || isMobile} invitations={invitations} linksError={linksError} refreshLinks={refreshLinks} />;
  const sidebar = <>
   <div className="bank-brand-row"><NavLink to="/" className="bank-brand" aria-label="FinTrack, inicio"><img src={logoUrl} alt="" /><span className="bank-brand-copy"><strong>FinTrack</strong></span></NavLink><button type="button" className="bank-icon-button bank-collapse" aria-label={isMobile ? 'Cerrar menú' : compact ? 'Expandir navegación' : 'Contraer navegación'} onClick={() => isMobile ? setMobileOpen(false) : setCollapsed(c => !c)}><Icon name={isMobile ? 'close' : compact ? 'right' : 'left'} size={18} /></button></div>
+  {!isMobile && alerts}
   <nav className="bank-navigation" aria-label="Navegación principal">{GROUPS.map(group => <div className="bank-nav-group" key={group.label}><div className="bank-nav-heading">{group.label}</div>{group.items.map(item => renderLink(item))}</div>)}{partners.length > 0 && <div className="bank-nav-group"><div className="bank-nav-heading">Compartido</div>{partners.map(p => <div key={p.id}><div className="bank-partner-name">{p.partner.name}</div>{renderLink([`/shared/${p.partner.id}`, 'users', 'Dashboard conjunto'], `Dashboard conjunto de ${p.partner.name}`)}{renderLink([`/partner/${p.partner.id}`, 'wallet', 'Solo sus finanzas'], `Finanzas de ${p.partner.name}`)}</div>)}</div>}</nav>
   <div className="bank-sidebar-footer"><div className="bank-theme-row">{themeButton}<span className="bank-nav-label">{dark ? 'Modo oscuro' : 'Modo claro'}</span></div><div className="bank-user"><div className="bank-avatar" aria-hidden="true">{(user?.name || 'U').charAt(0).toUpperCase()}</div><div className="bank-user-copy"><strong>{user?.name}</strong><span>{user?.email}</span></div><button type="button" className="bank-icon-button" aria-label={loggingOut ? 'Cerrando sesión' : 'Cerrar sesión'} title="Cerrar sesión" disabled={loggingOut} onClick={handleLogout}><Icon name="logout" size={19} /></button></div></div>
  </>;
  return <div className={`bank-shell${compact ? ' bank-shell-compact' : ''}`}>
   {!isMobile && <aside className="bank-sidebar">{sidebar}</aside>}
-  {isMobile && <header className="bank-mobile-header" ref={headerRef}><div className="bank-brand"><img src={logoUrl} alt="" /><strong>FinTrack</strong></div><div className="bank-mobile-actions">{themeButton}<button type="button" className="bank-icon-button" aria-label="Abrir menú" aria-expanded={mobileOpen} aria-controls="bank-mobile-menu" onClick={() => setMobileOpen(true)}><Icon name="menu" /></button></div></header>}
+  {isMobile && <header className="bank-mobile-header" ref={headerRef}><div className="bank-brand"><img src={logoUrl} alt="" /><strong>FinTrack</strong></div><div className="bank-mobile-actions">{alerts}{themeButton}<button type="button" className="bank-icon-button" aria-label="Abrir menú" aria-expanded={mobileOpen} aria-controls="bank-mobile-menu" onClick={() => setMobileOpen(true)}><Icon name="menu" /></button></div></header>}
   {isMobile && mobileOpen && <div className="bank-drawer-backdrop" onClick={() => setMobileOpen(false)}><aside className="bank-sidebar bank-drawer" id="bank-mobile-menu" role="dialog" aria-modal="true" aria-label="Menú de navegación" ref={drawerRef} onClick={e => e.stopPropagation()}>{sidebar}</aside></div>}
   {isMobile && !mobileOpen && <nav className="bank-bottom" aria-label="Accesos rápidos">
     {GROUPS[0].items.slice(0, 3).map(item => renderLink(item))}

@@ -1,12 +1,13 @@
+import { useLocation } from 'react-router-dom';
 import LoadingStatus from '../components/ui/LoadingStatus';
 import { useEffect, useState } from 'react';
 import api from '../services/api';
 import BudgetAlerts from '../components/BudgetAlerts';
 import Modal from '../components/ui/Modal';
-import { adjacentMonth, copyBudgets } from '../utils/budgets';
+import { adjacentMonth, copyBudgets, monthlyBudgets } from '../utils/budgets';
 import { formatCurrency, formatDate, formatMonth } from '../utils/format';
 
-import { reportingDay, withoutBudget, budgetSpent } from '../utils/reporting';
+import { reportingDay, withoutBudget } from '../utils/reporting';
 
 const currentMonth = () => reportingDay().slice(0, 7);
 const defaultGoal = { name: '', target: '', saved: '0', due: '' };
@@ -25,11 +26,16 @@ function Progress({ label, value, limit, budget }) {
 }
 
 export default function PlanningPage() {
+  const location = useLocation();
+  return <Plan key={location.key} target={location.state?.budgetAlert} />;
+}
+
+function Plan({ target }) {
   const [month, setMonth] = useState(currentMonth);
   const [copyOpen, setCopyOpen] = useState(false);
   const [replace, setReplace] = useState(false);
   const [plan, setPlan] = useState(null);
-  const [partnershipId, setPartnershipId] = useState('');
+  const [partnershipId, setPartnershipId] = useState(target?.partnershipId || '');
   const categories = plan?.categories ?? [];
   const editable = plan?.canEditBudgets === true;
   const [budgetForm, setBudget] = useState({ categoryId: '', limit: '' });
@@ -53,6 +59,15 @@ export default function PlanningPage() {
       });
     return () => controller.abort();
   }, [month, partnershipId, reload]);
+
+  useEffect(() => {
+    if (!target || !plan || month !== currentMonth() || plan.partnershipId !== target.partnershipId) return;
+    const el = document.getElementById(target.categoryId ? 'budget-' + target.categoryId : 'plan-rate');
+    if (el) {
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({ block: 'center' });
+    }
+  }, [target, !!plan, month, partnershipId]);
 
   async function save(change, done) {
     if (busy) return;
@@ -103,12 +118,7 @@ export default function PlanningPage() {
     setMessage('');
   }
 
-  const monthBudgets = (plan?.budgets || []).filter(item => item.month === month).map(item => {
-    const category = categories.find(entry => entry.id === item.categoryId);
-    const name = category?.name || 'Categoría eliminada';
-    const { ARS = 0, USD = 0 } = plan.expenses?.[item.categoryId] ?? {};
-    return { ...item, category, name, usd: USD, spent: budgetSpent(ARS, USD, plan.exchangeRate) };
-  });
+  const monthBudgets = monthlyBudgets(plan, month);
   const from = monthBudgets.some(item => item.category) ? month : adjacentMonth(month, -1);
   const copy = copyBudgets(plan?.budgets || [], categories, from, replace);
   const canCopy = copy.to && (copy.added > 0 || copy.conflicts > 0);
@@ -180,7 +190,7 @@ export default function PlanningPage() {
         <div><Progress label="Presupuesto mensual" budget value={used} limit={budgeted} />
         </div>
       </section>}
-      <section className="card overview-panel space-y-4">
+      <section id="plan-rate" tabIndex={-1} className="card overview-panel space-y-4">
         <h2 className="font-semibold">Tipo de cambio de referencia</h2>
         {editable ? <form className="plan-form" onSubmit={event => { event.preventDefault(); save({ exchangeRate: rate || null }); }}>
           <label>ARS por USD <input className="input" type="number" min=".0001" step=".0001" max="99999999.9999" value={rate} onChange={event => setRate(event.target.value)} /></label>
@@ -202,7 +212,7 @@ export default function PlanningPage() {
         {!plan.budgets.some(item => item.month === month) && <p className="text-muted text-sm">Todavía no hay presupuestos para este mes.</p>}
         {monthBudgets.map(item => {
           const { category, name, spent, usd } = item;
-          return <article className="plan-item" key={item.categoryId}>
+          return <article className="plan-item" id={`budget-${item.categoryId}`} tabIndex={-1} key={item.categoryId}>
             <header><h3>{name}</h3>{editable && <div className="flex gap-2">
               {category && <button type="button" className="btn-secondary" disabled={busy} onClick={() => setBudget({ categoryId: item.categoryId, limit: item.limit })}>Editar</button>}
               <button type="button" className="btn-danger" disabled={busy} onClick={() => remove('¿Eliminar este presupuesto?', {
