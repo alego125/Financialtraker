@@ -98,3 +98,52 @@ test('shared totals, accounts, transfers and exports respect the selected relati
   await request(report, 403, a);
   await request('/partnerships/partner/' + a.id + '/accounts', 403, b);
 });
+
+test('only the inviter manages shared budgets, totals include both and goals stay private', async () => {
+  const [a,b,c] = users;
+  const month = '2026-07';
+  const personal = '/planning?month=' + month;
+  const cat = async (user, name) => prisma.category.create({data:{userId:user.id,type:'EXPENSE',name}});
+  const ca = await cat(a,'Café familiar'), cb = await cat(b,'CAFÉ FAMILIAR');
+  const empty = { budgets:[],goals:[],exchangeRate:null };
+  const limit = { categoryId:ca.id, month, limit:'100' };
+  const goal = { id:randomUUID(),name:'Viaje',target:'100',saved:'0',due:'2028-12-01' };
+  const original = { budgets:[limit],goals:[goal],exchangeRate:'10' };
+  await request(personal,200,a,'PUT',{...original,previous:empty});
+  const link = await request('/partnerships',201,a,'POST',{email:b.email});
+  const shared = personal + '&partnershipId=' + link.id;
+  await request(shared,403,b);
+  await request('/partnerships/'+link.id+'/respond',200,b,'PATCH',{action:'accept'});
+  await request(shared,403,c);
+  for (const [user,category,amount,currency] of [[a,ca,55,'ARS'],[b,cb,25,'ARS'],[b,cb,3,'USD']]) {
+    await prisma.transaction.create({data:{userId:user.id,categoryId:category.id,amount,currency,type:'EXPENSE',date:new Date('2026-07-10')}});
+  }
+  const owner = await request(personal,200,a), viewer = await request(personal,200,b);
+  assert.equal(owner.canEditBudgets,true);
+  assert.equal(viewer.canEditBudgets,false);
+  assert.deepEqual(viewer.goals,[]);
+  assert.deepEqual(owner.goals,[goal]);
+  assert.deepEqual(viewer.budgets,[limit]);
+  assert.deepEqual(owner.expenses,viewer.expenses);
+  assert.deepEqual(viewer.expenses[ca.id],{ARS:80,USD:3});
+  const previous = {...original,goals:[]};
+  for (const change of [{budgets:[]},{exchangeRate:'500'},{budgets:[{...limit,limit:'50'}]},
+    {budgets:[limit,{...limit,month:'2026-08'}]}]) {
+    await request(shared,403,b,'PUT',{...previous,previous,...change,canEditBudgets:true});
+  }
+  const ownGoal = {...goal,id:randomUUID(),name:'Ahorros'};
+  await request(shared,200,b,'PUT',{...previous,previous,goals:[ownGoal]});
+  const edited = {...original,budgets:[{...limit,limit:'90'}],exchangeRate:'12'};
+  await request(shared,200,a,'PUT',{...edited,previous:original});
+  await request(shared,409,a,'PUT',{...edited,previous:original});
+  const updated = await request(shared,200,b);
+  assert.deepEqual(updated.budgets,edited.budgets);
+  assert.equal(updated.exchangeRate,'12');
+  assert.deepEqual(updated.goals,[ownGoal]);
+  assert.deepEqual((await request(shared,200,a)).goals,[goal]);
+  await request('/partnerships/'+link.id,200,a,'DELETE');
+  await request(shared,403,b);
+  await request(shared,403,a,'PUT',{...original,previous:edited});
+  assert.deepEqual((await request(personal,200,a)).budgets,[limit]);
+  assert.deepEqual((await request(personal,200,b)).budgets,[]);
+});

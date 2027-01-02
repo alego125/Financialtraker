@@ -66,6 +66,7 @@ model User {
 }
 
 model Partnership {
+  budgetPlan SharedBudgetPlan?
   id         String            @id @default(uuid())
   senderId   String
   receiverId String
@@ -304,4 +305,11 @@ model FinancialPlan {
   budgets      Json     @default("[]")
   goals        Json     @default("[]")
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SharedBudgetPlan {
+  partnershipId String      @id
+  budgets       Json        @default("[]")
+  exchangeRate  Decimal?    @db.Decimal(12, 4)
+  partnership   Partnership @relation(fields: [partnershipId], references: [id], onDelete: Cascade)
 }

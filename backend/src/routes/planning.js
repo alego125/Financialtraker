@@ -3,6 +3,8 @@ const { isDeepStrictEqual: same } = require('node:util');
 const { authenticate } = require('../middlewares/auth');
 const prisma = require('../utils/prisma');
 
+const { budgetScope, planningView, reject } = require('../utils/budgetScope');
+
 router.use(authenticate);
 
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -21,8 +23,11 @@ const validDate = value => {
 
 router.get('/', async (req, res, next) => {
   try {
-    const plan = await prisma.financialPlan.findUnique({ where: { userId: req.userId } });
-    res.json(plan || { budgets: [], goals: [], exchangeRate: null });
+    const view = await prisma.$transaction(async tx => {
+      const scope = await budgetScope(tx, req.userId, req.query.partnershipId);
+      return planningView(tx, scope, req.query.month);
+    }, { isolationLevel: 'RepeatableRead' });
+    res.json(view);
   } catch (error) { next(error); }
 });
 
@@ -66,8 +71,12 @@ router.put('/', async (req, res, next) => {
     const result = await prisma.$transaction(async tx => {
       // Lock the user's planning mutations and compare only the sections being changed.
       await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${req.userId} FOR UPDATE`;
-      const existing = await tx.financialPlan.findUnique({ where: { userId: req.userId } });
-      const current = existing || { budgets: [], goals: [], exchangeRate: null };
+      const scope = await budgetScope(tx, req.userId, req.query.partnershipId, true);
+      const current = scope.plan;
+      if (!current.canEditBudgets && (!same(updates.budgets, previous.budgets)
+        || updates.exchangeRate !== previous.exchangeRate)) {
+        reject(403, 'Solo quien envió la invitación puede modificar el presupuesto o la cotización.');
+      }
       const changed = {};
       for (const key of ['budgets', 'goals', 'exchangeRate']) {
         if (same(updates[key], previous[key])) continue;
@@ -83,7 +92,21 @@ router.put('/', async (req, res, next) => {
         const count = await tx.category.count({ where: { id: { in: newIds }, userId: req.userId, type: 'EXPENSE' } });
         if (count !== newIds.length) return false;
       }
-      return tx.financialPlan.upsert({ where: { userId: req.userId }, create: { userId: req.userId, ...changed }, update: changed });
+      const { goals: personalGoals, ...budgetChanges } = changed;
+      if (current.partnershipId && Object.keys(budgetChanges).length) {
+        const partnershipId = current.partnershipId;
+        await tx.sharedBudgetPlan.upsert({
+          where: { partnershipId },
+          create: { partnershipId, budgets: current.budgets, exchangeRate: current.exchangeRate, ...budgetChanges },
+          update: budgetChanges,
+        });
+      }
+      const personal = current.partnershipId ? (personalGoals ? { goals: personalGoals } : {}) : changed;
+      if (Object.keys(personal).length) {
+        await tx.financialPlan.upsert({ where: { userId: req.userId },
+          create: { userId: req.userId, ...personal }, update: personal });
+      }
+      return planningView(tx, { ...scope, plan: { ...current, ...changed } }, req.query.month);
     });
     if (result === null) return res.status(409).json({ error: 'El plan cambió en otra sesión. Recargá para volver a intentarlo.' });
     if (result === false) return res.status(422).json({ error: 'Elegí una categoría de gasto propia' });

@@ -29,8 +29,9 @@ export default function PlanningPage() {
   const [copyOpen, setCopyOpen] = useState(false);
   const [replace, setReplace] = useState(false);
   const [plan, setPlan] = useState(null);
-  const [categories, setCategories] = useState([]);
-  const [history, setHistory] = useState(null);
+  const [partnershipId, setPartnershipId] = useState('');
+  const categories = plan?.categories ?? [];
+  const editable = plan?.canEditBudgets === true;
   const [budgetForm, setBudget] = useState({ categoryId: '', limit: '' });
   const [goalForm, setGoal] = useState(defaultGoal);
   const [rate, setRate] = useState('');
@@ -41,28 +42,17 @@ export default function PlanningPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([api.get('/planning', { signal: controller.signal }), api.get('/categories', { signal: controller.signal })])
-      .then(([response, categoryResponse]) => {
+    setPlan(null);
+    api.get('/planning', { params: { month, partnershipId: partnershipId || undefined }, signal: controller.signal })
+      .then(({ data }) => {
         if (controller.signal.aborted) return;
-        setPlan(response.data);
-        setRate(response.data.exchangeRate ?? '');
-        setCategories(categoryResponse.data.filter(category => category.type === 'EXPENSE'));
+        setPlan(data);
+        setRate(data.exchangeRate ?? '');
       }).catch(error => {
-        if (!controller.signal.aborted) setError(error.response?.status === 404
-          ? 'El servidor todavía está actualizando la planificación.' : 'No se pudo consultar el plan.');
+        if (!controller.signal.aborted) setError(error.response?.data?.error || 'No se pudo consultar el plan.');
       });
     return () => controller.abort();
-  }, [reload]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    api.get('/dashboard', { params: { month }, signal: controller.signal }).then(({ data }) => {
-      if (!controller.signal.aborted) setHistory({ month, charts: data.charts });
-    }).catch(() => {
-      if (!controller.signal.aborted) setHistory({ month, error: true });
-    });
-    return () => controller.abort();
-  }, [month, reload]);
+  }, [month, partnershipId, reload]);
 
   async function save(change, done) {
     if (busy) return;
@@ -72,7 +62,7 @@ export default function PlanningPage() {
     const { budgets, goals, exchangeRate } = plan;
     const previous = { budgets, goals, exchangeRate };
     try {
-      const { data } = await api.put('/planning', { ...previous, ...change, previous });
+      const { data } = await api.put('/planning', { ...previous, ...change, previous }, { params: { month, partnershipId: plan.partnershipId } });
       setPlan(data);
       setRate(data.exchangeRate ?? '');
       setMessage('Cambios guardados.');
@@ -107,18 +97,17 @@ export default function PlanningPage() {
 
   function selectMonth(value) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return;
+    setError('');
     setMonth(value);
     setBudget({ categoryId: '', limit: '' });
     setMessage('');
   }
 
-  const period = history?.month === month ? history : null;
   const monthBudgets = (plan?.budgets || []).filter(item => item.month === month).map(item => {
     const category = categories.find(entry => entry.id === item.categoryId);
     const name = category?.name || 'Categoría eliminada';
-    const find = key => category ? Number(period?.charts?.[key]?.find(row => row.name === name)?.value ?? 0) : 0;
-    const usd = find('categoryExpenseUSD');
-    return { ...item, category, name, usd, spent: budgetSpent(find('categoryExpense'), usd, plan.exchangeRate) };
+    const { ARS = 0, USD = 0 } = plan.expenses?.[item.categoryId] ?? {};
+    return { ...item, category, name, usd: USD, spent: budgetSpent(ARS, USD, plan.exchangeRate) };
   });
   const from = monthBudgets.some(item => item.category) ? month : adjacentMonth(month, -1);
   const copy = copyBudgets(plan?.budgets || [], categories, from, replace);
@@ -141,20 +130,30 @@ export default function PlanningPage() {
     <header><h1 className="text-3xl font-bold">Planificación</h1><p className="text-muted text-sm mt-1">Presupuestos, metas y conversión de monedas.</p></header>
     {error && <p className="text-expense" role="alert">{error}</p>}
     {messageText && <p className="text-income" role="status">{messageText}</p>}
-    {error && !busy && <button className="btn-secondary" onClick={() => { setError(''); setReload(value => value + 1); }}>Volver a cargar</button>}
+    {error && !busy && <button className="btn-secondary" onClick={() => { setError(''); setPartnershipId(''); setCopyOpen(false); setBudget({ categoryId: '', limit: '' }); setReload(value => value + 1); }}>Volver a cargar</button>}
     {!plan && !error && <LoadingStatus variant="card">Cargando plan…</LoadingStatus>}
     {plan && <div className="grid grid-cols-1 gap-4">
+      {plan.partnershipId && <section className="card overview-panel space-y-2">
+        <h2 className="font-semibold">Presupuesto compartido con {plan.partnerships.find(link => link.id === plan.partnershipId)?.name}</h2>
+        {plan.partnerships.length > 1 && <label>Vínculo
+          <select className="input" value={plan.partnershipId} disabled={busy} onChange={e => { setPartnershipId(e.target.value); selectMonth(month); }}>
+            {plan.partnerships.map(link => <option key={link.id} value={link.id}>{link.name}</option>)}
+          </select>
+        </label>}
+        <p className="text-sm">{editable ? 'Vos administrás los límites y la cotización.' : 'Solo lectura. ' + plan.manager + ' administra los límites y la cotización.'}</p>
+        <p className="text-muted text-sm">Sumamos los gastos de ambos en las categorías del presupuesto que tienen el mismo nombre. Las metas de ahorro son personales.</p>
+      </section>}
       <div className="plan-form">
         <label className="plan-month">Mes <input className="input" type="month" required disabled={busy} value={month} onChange={event => selectMonth(event.target.value)} /></label>
-        <button type="button" className="btn-secondary" disabled={busy || !canCopy}
+        {editable && <button type="button" className="btn-secondary" disabled={busy || !canCopy}
           onClick={() => { setReplace(false); setError(''); setCopyOpen(true); }}>
           {from === month && copy.to ? 'Copiar presupuesto a ' + formatMonth(copy.to) : 'Usar presupuesto del mes anterior'}
-        </button>
+        </button>}
       </div>
-      {!canCopy && copy.to && <p className="text-muted text-sm">
+      {editable && !canCopy && copy.to && <p className="text-muted text-sm">
         {from === month ? 'El mes siguiente ya tiene estos límites.' : 'No hay límites activos para copiar del mes anterior.'}
       </p>}
-      {copyOpen && <Modal open busy={busy} size="sm" title="Copiar presupuesto" onClose={() => setCopyOpen(false)}>
+      {editable && copyOpen && <Modal open busy={busy} size="sm" title="Copiar presupuesto" onClose={() => setCopyOpen(false)}>
         <div className="space-y-4">
           <p>De <strong>{formatMonth(from)}</strong> a <strong>{formatMonth(copy.to)}</strong></p>
           <p>{copy.added === 1 ? 'Se agregará un límite nuevo.' : copy.added ? 'Se agregarán ' + copy.added + ' límites nuevos.' : 'Todas las categorías ya tienen un límite.'} Los gastos y las metas se mantienen sin cambios.</p>
@@ -172,8 +171,8 @@ export default function PlanningPage() {
           </div>
         </div>
       </Modal>}
-      <BudgetAlerts items={monthBudgets} month={month} period={period} />
-      {period?.charts && !missingRate && budgeted > 0 && <section className="card finance-panel finance-budget-summary">
+      <BudgetAlerts items={monthBudgets} month={month} />
+      {!missingRate && budgeted > 0 && <section className="card finance-panel finance-budget-summary">
         <div><h2>{used > budgeted ? 'Exceso del presupuesto mensual' : 'Disponible en el presupuesto mensual'}</h2>
           <strong>{formatCurrency(Math.abs(budgeted - used))}</strong>
           <p>{overLimit > 0 ? `${overLimit} ${overLimit === 1 ? 'categoría supera' : 'categorías superan'} su límite.` : 'Ninguna categoría superó su límite.'}</p>
@@ -183,37 +182,36 @@ export default function PlanningPage() {
       </section>}
       <section className="card overview-panel space-y-4">
         <h2 className="font-semibold">Tipo de cambio de referencia</h2>
-        <form className="plan-form" onSubmit={event => { event.preventDefault(); save({ exchangeRate: rate || null }); }}>
+        {editable ? <form className="plan-form" onSubmit={event => { event.preventDefault(); save({ exchangeRate: rate || null }); }}>
           <label>ARS por USD <input className="input" type="number" min=".0001" step=".0001" max="99999999.9999" value={rate} onChange={event => setRate(event.target.value)} /></label>
           <button className="btn-primary" disabled={busy}>Guardar cotización</button>
-        </form>
+        </form> : <p>{plan.exchangeRate ? '1 USD = ' + Number(plan.exchangeRate).toLocaleString('es-AR', { maximumFractionDigits: 4 }) + ' ARS' : 'Sin cotización registrada.'}</p>}
         <p className="text-muted text-sm">La cotización convierte el gasto USD de los presupuestos. Las transferencias conservan el tipo de cambio registrado.</p>
       </section>
       <section className="card overview-panel space-y-4">
         <h2 className="font-semibold">Presupuestos por categoría</h2>
-        <form className="plan-form" onSubmit={submitBudget}>
+        {editable && <form className="plan-form" onSubmit={submitBudget}>
           <label>Categoría <select aria-label="Categoría" className="input" required value={budgetForm.categoryId} onChange={event => setBudget({ ...budgetForm, categoryId: event.target.value })}>
             <option value="">Elegí una categoría</option>
             {categories.map(category => <option value={category.id} key={category.id}>{category.name}</option>)}
           </select></label>
           <label>Límite en ARS <input className="input" required type="number" min=".01" step=".01" max="9999999999.99" value={budgetForm.limit} onChange={event => setBudget({ ...budgetForm, limit: event.target.value })} /></label>
           <button className="btn-primary" disabled={busy || !categories.length}>Guardar presupuesto</button>
-        </form>
-        {!categories.length && <p className="text-muted text-sm">Creá una categoría de gasto para asignarle un presupuesto.</p>}
+        </form>}
+        {editable && !categories.length && <p className="text-muted text-sm">Creá una categoría de gasto para asignarle un presupuesto.</p>}
         {!plan.budgets.some(item => item.month === month) && <p className="text-muted text-sm">Todavía no hay presupuestos para este mes.</p>}
         {monthBudgets.map(item => {
           const { category, name, spent, usd } = item;
           return <article className="plan-item" key={item.categoryId}>
-            <header><h3>{name}</h3><div className="flex gap-2">
+            <header><h3>{name}</h3>{editable && <div className="flex gap-2">
               {category && <button type="button" className="btn-secondary" disabled={busy} onClick={() => setBudget({ categoryId: item.categoryId, limit: item.limit })}>Editar</button>}
               <button type="button" className="btn-danger" disabled={busy} onClick={() => remove('¿Eliminar este presupuesto?', {
                 budgets: withoutBudget(plan.budgets, item.month, item.categoryId),
               })}>Eliminar</button>
-            </div></header>
-            {period?.charts ? <>
+            </div>}</header>
               {spent !== null ? <Progress label={name} budget value={spent} limit={item.limit} /> : <p>Límite de {formatCurrency(item.limit)}</p>}
               {usd > 0 && !plan.exchangeRate && <p className="text-muted text-sm">Falta la cotización para incluir {formatCurrency(usd, 'USD')}.</p>}
-            </> : period?.error ? <p className="text-muted text-sm">No se pudo consultar el gasto del mes.</p> : <LoadingStatus variant="compact">Cargando gastos…</LoadingStatus>}
+
           </article>;
         })}
       </section>
