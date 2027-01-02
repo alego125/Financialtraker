@@ -1,3 +1,4 @@
+import useUsdSavings from '../hooks/useUsdSavings';
 import { useLocation } from 'react-router-dom';
 import LoadingStatus from '../components/ui/LoadingStatus';
 import { useEffect, useState } from 'react';
@@ -10,16 +11,16 @@ import { formatCurrency, formatDate, formatMonth } from '../utils/format';
 import { reportingDay, withoutBudget } from '../utils/reporting';
 
 const currentMonth = () => reportingDay().slice(0, 7);
-const defaultGoal = { name: '', target: '', saved: '0', due: '' };
+const defaultGoal = { currency: 'ARS', name: '', target: '', saved: '0', due: '' };
 const message = error => error.response?.data?.error || 'No se pudo guardar el plan.';
 
-function Progress({ label, value, limit, budget }) {
-  const percent = Number(value) / Number(limit) * 100;
+function Progress({ label, value, limit, budget, currency = 'ARS' }) {
+  const percent = Math.max(0, Number(value)) / Number(limit) * 100;
   const status = budget && percent >= 100 ? 'over' : budget && percent >= 80 ? 'warn' : budget ? 'ok' : 'goal';
   const text = budget ? (percent > 100 ? 'Presupuesto superado' : percent === 100 ? 'Límite alcanzado' : percent >= 80 ? 'Cerca del límite' : 'Dentro del límite') : (percent >= 100 ? 'Meta alcanzada' : '');
   const rounded = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 }).format(percent) + '%';
   return <div className={`plan-progress plan-progress-${status}`}>
-    <div className="plan-progress-summary"><strong>{formatCurrency(value)}</strong><span>de {formatCurrency(limit)}</span></div>
+    <div className="plan-progress-summary"><strong>{formatCurrency(value, currency)}</strong><span>de {formatCurrency(limit, currency)}</span></div>
     <progress max={100} value={Math.min(100, percent)} aria-label={label} aria-valuetext={rounded} />
     <div className="plan-progress-summary"><span>{text}</span><strong>{rounded}</strong></div>
   </div>;
@@ -40,6 +41,8 @@ function Plan({ target }) {
   const editable = plan?.canEditBudgets === true;
   const [budgetForm, setBudget] = useState({ categoryId: '', limit: '' });
   const [goalForm, setGoal] = useState(defaultGoal);
+  const usesUsd = !!plan && (goalForm.currency === 'USD' || plan.goals.some(goal => goal.currency === 'USD'));
+  const savings = useUsdSavings(usesUsd, plan?.partnershipId);
   const [rate, setRate] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -98,7 +101,8 @@ function Plan({ target }) {
   function submitGoal(event) {
     event.preventDefault();
     const id = goalForm.id || crypto.randomUUID();
-    const goal = { ...goalForm, id };
+    const { name, target, due, currency, saved } = goalForm;
+    const goal = { name, target, due, id, ...(currency === 'USD' ? { currency } : { saved }) };
     const goals = goalForm.id ? plan.goals.map(item => item.id === id ? goal : item) : [...plan.goals, goal];
     save({ goals }, () => setGoal(defaultGoal));
   }
@@ -227,10 +231,21 @@ function Plan({ target }) {
       </section>
       <section className="card overview-panel space-y-4">
         <h2 className="font-semibold">Metas de ahorro</h2>
+        {usesUsd && <div className="rounded-xl bg-[var(--surface3)] p-4 space-y-1" role="status">
+          <p className="text-sm">{plan.partnershipId ? 'Saldo neto en USD de ambos' : 'Saldo neto de tus cuentas en USD'}</p>
+          {savings.error ? <div>No se pudo actualizar el saldo. <button type="button" className="btn-secondary" onClick={savings.retry}>Reintentar</button></div>
+            : savings.total == null ? <LoadingStatus variant="compact">Consultando saldos…</LoadingStatus>
+            : <strong className="text-xl">{formatCurrency(savings.total, 'USD')}</strong>}
+          <p className="text-muted text-sm">Cada meta en USD usa el saldo actual completo{plan.partnershipId ? ' de las cuentas personales y compartidas de este vínculo' : ''}, descontando deudas. El dinero sigue en las cuentas.</p>
+        </div>}
         <form className="plan-form" onSubmit={submitGoal}>
           <label>Nombre <input className="input" required maxLength={80} value={goalForm.name} onChange={event => setGoal({ ...goalForm, name: event.target.value })} /></label>
-          <label>Objetivo en ARS <input className="input" required type="number" min=".01" step=".01" max="9999999999.99" value={goalForm.target} onChange={event => setGoal({ ...goalForm, target: event.target.value })} /></label>
-          <label>Ahorrado en ARS <input className="input" required type="number" min="0" step=".01" max="9999999999.99" value={goalForm.saved} onChange={event => setGoal({ ...goalForm, saved: event.target.value })} /></label>
+          <label>Moneda de la meta <select className="input" value={goalForm.currency} onChange={event => setGoal({ ...goalForm, currency: event.target.value })}>
+            <option value="ARS">ARS</option>
+            <option value="USD">USD</option>
+          </select></label>
+          <label>Objetivo en {goalForm.currency} <input className="input" required type="number" min=".01" step=".01" max="9999999999.99" value={goalForm.target} onChange={event => setGoal({ ...goalForm, target: event.target.value })} /></label>
+          {goalForm.currency === 'ARS' && <label>Ahorrado en ARS <input className="input" required type="number" min="0" step=".01" max="9999999999.99" value={goalForm.saved} onChange={event => setGoal({ ...goalForm, saved: event.target.value })} /></label>}
           <label>Fecha objetivo <input className="input" required type="date" value={goalForm.due} onChange={event => setGoal({ ...goalForm, due: event.target.value })} /></label>
           <button className="btn-primary" disabled={busy}>{goalForm.id ? 'Actualizar meta' : 'Crear meta'}</button>
           {goalForm.id && <button className="btn-secondary" type="button" onClick={() => setGoal(defaultGoal)}>Cancelar</button>}
@@ -238,12 +253,17 @@ function Plan({ target }) {
         {!plan.goals.length && <p className="text-muted text-sm">Todavía no hay metas.</p>}
         {plan.goals.map(item => <article className="plan-item" key={item.id}>
           <header><div><h3>{item.name}</h3><small>{formatDate(item.due)}</small></div><div className="flex gap-2">
-            <button type="button" className="btn-secondary" disabled={busy} onClick={() => setGoal(item)}>Editar</button>
+            <button type="button" className="btn-secondary" disabled={busy} onClick={() => setGoal({ ...defaultGoal, ...item })}>Editar</button>
             <button type="button" className="btn-danger" disabled={busy} onClick={() => remove('¿Eliminar esta meta?', {
               goals: plan.goals.filter(entry => entry.id !== item.id),
             })}>Eliminar</button>
           </div></header>
-          <Progress label={item.name} value={item.saved} limit={item.target} />
+          {item.currency !== 'USD' ? <Progress label={item.name} value={item.saved} limit={item.target} />
+            : savings.total == null ? <p>Objetivo de {formatCurrency(item.target, 'USD')}</p>
+            : <>
+              <Progress label={item.name} value={savings.total} limit={item.target} currency="USD" />
+              {savings.total < Number(item.target) && <p className="text-sm text-muted">Faltan {formatCurrency(Number(item.target) - savings.total, 'USD')}</p>}
+            </>}
         </article>)}
       </section>
     </div>}

@@ -3,6 +3,7 @@ const { isDeepStrictEqual: same } = require('node:util');
 const { authenticate } = require('../middlewares/auth');
 const prisma = require('../utils/prisma');
 
+const { usdSavings } = require('../utils/usdSavings');
 const { budgetScope, planningView, reject } = require('../utils/budgetScope');
 
 router.use(authenticate);
@@ -28,6 +29,16 @@ router.get('/', async (req, res, next) => {
       return planningView(tx, scope, req.query.month);
     }, { isolationLevel: 'RepeatableRead' });
     res.json(view);
+  } catch (error) { next(error); }
+});
+
+router.get('/usd-savings', async (req, res, next) => {
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const { memberIds, plan } = await budgetScope(tx, req.userId, req.query.partnershipId);
+      return { ...await usdSavings(tx, memberIds), partnershipId: plan.partnershipId };
+    }, { isolationLevel: 'RepeatableRead' });
+    res.json(result);
   } catch (error) { next(error); }
 });
 
@@ -57,7 +68,8 @@ router.put('/', async (req, res, next) => {
     for (const goal of goals) {
       if (!goal || !validId(goal.id) || goalIds.has(goal.id) || typeof goal.name !== 'string'
         || !goal.name.trim() || goal.name.trim().length > 80 || !money(goal.target)
-        || !money(goal.saved, true) || !validDate(goal.due)) {
+        || (goal.currency !== undefined && !['ARS', 'USD'].includes(goal.currency))
+        || (goal.currency !== 'USD' && !money(goal.saved, true)) || !validDate(goal.due)) {
         return res.status(422).json({ error: 'Revisá el nombre, importe y fecha de las metas' });
       }
       goalIds.add(goal.id);
@@ -65,7 +77,10 @@ router.put('/', async (req, res, next) => {
 
     const updates = {
       budgets: budgets.map(({ categoryId, month, limit }) => ({ categoryId, month, limit })),
-      goals: goals.map(({ id, name, target, saved, due }) => ({ id, name: name.trim(), target, saved, due })),
+      goals: goals.map(({ id, name, target, saved, due, currency }) => ({
+        id, name: name.trim(), target, due,
+        ...(currency === 'USD' ? { currency } : { saved }),
+      })),
       exchangeRate,
     };
     const result = await prisma.$transaction(async tx => {

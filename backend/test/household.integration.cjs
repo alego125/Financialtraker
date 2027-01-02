@@ -147,3 +147,49 @@ test('only the inviter manages shared budgets, totals include both and goals sta
   assert.deepEqual((await request(personal,200,a)).budgets,[limit]);
   assert.deepEqual((await request(personal,200,b)).budgets,[]);
 });
+
+test('USD goals use both current ledgers once and never persist a balance snapshot', async () => {
+  const [a,b,c] = users;
+  const { localDay, shift } = require('../src/utils/liquidity');
+  const date = localDay();
+  const account = (userId, initialBalanceUSD, accountType = 'REGULAR') =>
+    prisma.account.create({data:{userId, initialBalanceUSD, accountType, name:randomUUID()}});
+  const mine = await account(a.id,100.10);
+  const theirs = await account(b.id,20.20,'INVESTMENT');
+  await account(b.id,-5,'CREDIT');
+  await account(c.id,900);
+  const shared = await prisma.sharedAccount.create({data:{name:'USD',userAId:b.id,userBId:a.id,initialBalanceUSD:25}});
+  await prisma.sharedAccount.create({data:{name:'Other USD',userAId:c.id,userBId:a.id,initialBalanceUSD:800}});
+  const path = '/planning/usd-savings';
+  assert.equal((await request(path,200,a)).total,100.10);
+  const link = await request('/partnerships',201,a,'POST',{email:b.email});
+  const query = '?partnershipId=' + link.id;
+  const total = async user => (await request(path+query,200,user)).total;
+  await request(path+query,403,b);
+  await request('/partnerships/'+link.id+'/respond',200,b,'PATCH',{action:'accept'});
+  await request(path+query,403,c);
+  assert.equal(await total(a),140.30);
+  assert.equal(await total(b),140.30);
+  await request('/transfers',201,a,'POST',{
+    fromAccountId:mine.id,toAccountId:theirs.id,amount:5,currency:'USD',date:date.toISOString().slice(0,10),
+  });
+  assert.equal(await total(b),140.30);
+  const cat = await prisma.category.findFirst({where:{userId:b.id,type:'EXPENSE'}});
+  const expense = {userId:b.id,categoryId:cat.id,type:'EXPENSE',sharedAccountId:shared.id,date,currency:'USD',amount:2.15};
+  await prisma.transaction.createMany({data:[expense,{...expense,date:shift(date,1)},{...expense,currency:'ARS'}]});
+  assert.equal(await total(a),138.15);
+  await prisma.currencyExchange.create({data:{userId:a.id,accountId:mine.id,date,usdAmount:1.25,arsAmount:1250,rate:1000}});
+  assert.equal(await total(b),139.40);
+  const { budgets,goals,exchangeRate } = await request('/planning'+query,200,b);
+  const previous = { budgets,goals,exchangeRate };
+  const goal = {id:randomUUID(),name:'Ahorro USD',target:'150',currency:'USD',due:'2029-12-31'};
+  const save = (item,status) => request('/planning'+query,status,b,'PUT',{...previous,previous,goals:[...goals,item]});
+  await save({...goal,currency:'EUR'},422);
+  const plan = await save({...goal,saved:'1000'},200);
+  assert.deepEqual(plan.goals,[...goals,goal]);
+  assert.deepEqual((await request('/planning'+query,200,b)).goals,plan.goals);
+  assert.equal(await total(b),139.40);
+  await request('/partnerships/'+link.id,200,a,'DELETE');
+  await request(path+query,403,b);
+  assert.equal((await request(path,200,a)).total,96.35);
+});
